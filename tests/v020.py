@@ -239,8 +239,9 @@ with sync_playwright() as p:
 
     # ---------------- 5. Mission 2: Helix strikes back; learned steps stay quiet ----------------
     pg.wait_for_selector('.twrap'); pg.wait_for_timeout(1500)
-    b = pg.evaluate("(()=>{const b=window.__game.state.tactics; return {intro:b.intro,label:b.label,pvp:b.pvp,foes:b.units.filter(u=>u.side==='enemy').map(u=>u.hero), jacket:b.units.find(u=>u.hero==='rook').maxHp}})()")
+    b = pg.evaluate("(()=>{const b=window.__game.state.tactics; return {intro:b.intro,label:b.label,pvp:b.pvp,foes:b.units.filter(u=>u.side==='enemy').map(u=>u.hero), jacket:b.units.find(u=>u.hero==='rook').maxHp, map:b.map&&b.map.name, mid:b.map&&b.map.id}})()")
     print('m2', b); assert b['intro'] == 2 and b['label'] == 'Helix strikes back' and not b['pvp'] and len(b['foes']) == 2
+    assert b.get('map') == 'The hideout yard' or b.get('mid') == 'hideout_yard', b
     # the raiders may win initiative: wait for Rook's turn
     for _ in range(40):
         if pg.evaluate("(()=>{const b=window.__game.state.tactics; return b.side==='player'})()"): break

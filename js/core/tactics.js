@@ -18,6 +18,40 @@ export function unitAt(b, x, y) {
   return b.units.find((u) => u.hp > 0 && u.x === x && u.y === y) || null;
 }
 
+// v0.22.3: fallen rivals leave ammo and salvage on their tile. Walking onto it picks them up.
+export function dropLoot(b, u) {
+  if (!u || u.side !== 'enemy' || u.dropped) return null;
+  u.dropped = 1;
+  b.drops ||= [];
+  const ammo = gunOf(u) ? 2 : 1;
+  const hit = b.drops.find((d) => d.x === u.x && d.y === u.y);
+  if (hit) { hit.ammo = (hit.ammo || 0) + ammo; return hit; }
+  const d = { x: u.x, y: u.y, ammo, scrap: 'scrap' };
+  b.drops.push(d);
+  return d;
+}
+export function collectDrops(b, u, events = []) {
+  if (!u || u.hp <= 0 || u.side !== 'player' || !(b.drops || []).length) return events;
+  const got = b.drops.filter((d) => d.x === u.x && d.y === u.y);
+  if (!got.length) return events;
+  b.drops = b.drops.filter((d) => d.x !== u.x || d.y !== u.y);
+  b.salvage ||= [];
+  for (const d of got) {
+    if (d.ammo) u.ammo = Math.min(12, (u.ammo || 0) + d.ammo);
+    if (d.scrap) b.salvage.push(d.scrap);
+    events.push({ typ: 'loot', uid: u.uid, ammo: d.ammo || 0, scrap: d.scrap || '', x: d.x, y: d.y });
+    const bits = [];
+    if (d.ammo) bits.push(`${d.ammo} round${d.ammo === 1 ? '' : 's'}`);
+    if (d.scrap) bits.push('salvage');
+    log(b, `${nameOf(u)} picks up ${bits.join(' and ')}.`);
+  }
+  return events;
+}
+function onKo(b, u) {
+  if (u.side === 'enemy') dropLoot(b, u);
+}
+
+
 export function walkable(b, x, y, ignoreUid) {
   if (!inB(b.map, x, y)) return false;
   const t = tile(b.map, x, y);
@@ -439,6 +473,7 @@ function stepMove(b, u, path) {
     const from = { x: u.x, y: u.y };
     u.x = step.x; u.y = step.y; u.facing = step.x > from.x ? 0 : step.x < from.x ? 2 : step.y > from.y ? 1 : 3;
     events.push({ typ: 'step', uid: u.uid, from, to: { x: u.x, y: u.y } });
+    collectDrops(b, u, events);
     // v0.19 Tripwire: the first foe onto a rigged tile takes 4, stops dead and is Slowed next turn
     const ti = (b.traps || []).findIndex((t) => t.x === u.x && t.y === u.y && t.side !== u.side);
     if (ti >= 0) {
@@ -447,7 +482,7 @@ function stepMove(b, u, path) {
       u.hp -= dmg; u.slowed = 2; // tripped on their own turn: limps through the next one too
       log(b, `${nameOf(u)} hits a tripwire (-${dmg}).`);
       const ev = { typ: 'trap', uid: u.uid, x: u.x, y: u.y, dmg, by: tr.uid, halted: 1 };
-      if (u.hp <= 0) { u.ko = 1; u.overwatch = false; ev.ko = 1; log(b, `${nameOf(u)} is down.`); checkEnd(b); }
+      if (u.hp <= 0) { u.ko = 1; u.overwatch = false; ev.ko = 1; onKo(b, u); log(b, `${nameOf(u)} is down.`); checkEnd(b); }
       events.push(ev);
       return events;
     }
@@ -504,7 +539,7 @@ function resolveHit(b, att, def, mode, prev) {
     gd.hp = Math.max(0, gd.hp - share);
     ev.guard = { uid: gd.uid, dmg: share };
     log(b, `${nameOf(gd)} takes ${share} for ${nameOf(def)}.`);
-    if (gd.hp <= 0) { gd.ko = 1; gd.overwatch = false; gd.guarding = null; def.guardedBy = null; ev.guard.ko = 1; log(b, `${nameOf(gd)} is down.`); }
+    if (gd.hp <= 0) { gd.ko = 1; gd.overwatch = false; gd.guarding = null; def.guardedBy = null; ev.guard.ko = 1; onKo(b, gd); log(b, `${nameOf(gd)} is down.`); }
   }
   if (tdef.species === 'Badger' && !def.stubbornUsed && def.hp - dmg <= 0) {
     ev.stubborn = 1;
@@ -536,6 +571,7 @@ function resolveHit(b, att, def, mode, prev) {
   log(b, `${nameOf(att)} hit ${nameOf(def)} for ${dmg}${ev.crit ? ' (crit)' : ''}.`);
   if (def.hp <= 0) {
     def.ko = 1; def.overwatch = false; ev.ko = 1; def.hidden = 0;
+    onKo(b, def);
     log(b, `${nameOf(def)} is down.`);
     att.kills = (att.kills || 0) + 1;
     if (defOf(att.hero).passive?.id === 'hot') att.ap = Math.min(att.maxAp, att.ap + 2);
@@ -1009,14 +1045,14 @@ function startUnitTurn(b, u) {
     u.bleed -= 1;
     log(b, `${nameOf(u)} bleeds.`);
     events.push({ typ: 'bleed', uid: u.uid, hp: u.hp });
-    if (u.hp <= 0) { u.ko = 1; checkEnd(b); if (b.status !== 'active') return { ok: true, events, status: b.status }; return advanceQueue(b, events); }
+    if (u.hp <= 0) { u.ko = 1; onKo(b, u); checkEnd(b); if (b.status !== 'active') return { ok: true, events, status: b.status }; return advanceQueue(b, events); }
   }
   if (u.venom > 0) {
     u.hp = Math.max(0, u.hp - 1);
     u.venom -= 1;
     log(b, `${nameOf(u)} takes venom damage.`);
     events.push({ typ: 'venom', uid: u.uid, hp: u.hp });
-    if (u.hp <= 0) { u.ko = 1; checkEnd(b); if (b.status !== 'active') return { ok: true, events, status: b.status }; return advanceQueue(b, events); }
+    if (u.hp <= 0) { u.ko = 1; onKo(b, u); checkEnd(b); if (b.status !== 'active') return { ok: true, events, status: b.status }; return advanceQueue(b, events); }
   }
   if (d.species === 'Otter') { u.bleed = 0; u.venom = 0; } // v0.19 Slick: one tick and it washes off
   if (d.passive?.id === 'kit' && u.lastFired !== b.turn && u.hp > 0) {
@@ -1178,7 +1214,7 @@ function blastUnits(b, centers, radius, dmg, events) {
     }
     events.push({ typ: 'boomhit', uid: u.uid, dmg: take, x: u.x, y: u.y });
     log(b, `${nameOf(u)} is caught in the blast (${take}).`);
-    if (u.hp <= 0) { u.ko = 1; }
+    if (u.hp <= 0) { u.ko = 1; onKo(b, u); }
   }
   checkEnd(b);
 }
@@ -1450,6 +1486,10 @@ export function resolveTactics(s, b) {
   }
   // unused ammo / medkits come back; spent rounds stay gone (ops issue their own ammo)
   res.returned = b.freeAmmo ? { ammo: 0, medkits: 0 } : returnUnused(s, b.units);
+  // salvage picked up in the fight (and leftovers on a win) goes to the stash
+  const scraps = [...(b.salvage || [])];
+  if (b.status === 'win') for (const d of (b.drops || [])) if (d.scrap) scraps.push(d.scrap);
+  if (scraps.length) { for (const id of scraps) addItem(s, id, 1); res.salvage = scraps; }
   if (b.status === 'win') {
     res.cash = b.reward?.cash || 0;
     res.influence = isUnlocked(s, 'rep') ? (b.reward?.influence || 0) : 0;

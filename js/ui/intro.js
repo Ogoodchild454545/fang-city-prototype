@@ -6,7 +6,7 @@
 // State: s.intro = { step, beat?, b0?, crafted?, replay? }. Old saves have no s.intro and never see it.
 // Steps: story -> m1 -> base -> craft -> m2 -> done. ?intro=1 replays it on any save.
 import * as T from '../core/tactics.js';
-import { opMap } from '../core/ops.js';
+import { hideoutYardMap } from '../core/tmaps.js';
 import { ITEMS, QUALITY, addItem, statsFor, targetSlot, SLOT_BY_ID, defaultEquip } from '../core/items.js';
 import { itemImg } from './character.js';
 import { esc, ico } from './fmt.js';
@@ -17,7 +17,7 @@ export const STEPS = ['story', 'm1', 'base', 'craft', 'equip', 'm2', 'tour', 'do
 // Battle teaching steps are re-armed when the intro starts, so the guided fight always teaches.
 const TEACH = ['tour', 'turn', 'move', 'cover', 'special', 'target', 'odds', 'end', 'look',
   // v0.20.2 Mission 2 notes (js/ui/tactics.js ADV_STEPS)
-  'adv-order', 'adv-overwatch', 'adv-cover', 'adv-threat', 'adv-flank', 'adv-status', 'adv-barrel', 'adv-hunker', 'adv-cooldown', 'adv-heal', 'adv-ammo'];
+  'adv-order', 'adv-overwatch', 'adv-cover', 'adv-threat', 'adv-flank', 'adv-status', 'adv-barrel', 'adv-hunker', 'adv-cooldown', 'adv-heal', 'adv-ammo', 'loot-drop'];
 
 // kb = Ken Burns pan: [scale, x%, y%] from -> to. cap: 'tl' | 'br' | 'bl' | 'tr' where the caption boxes sit.
 export const PANELS = [
@@ -234,8 +234,7 @@ export function startM1(ctx) {
 }
 export function startM2(ctx) {
   const s = ctx.state;
-  const map = opMap({ map: 'back_streets' }, 1, 2);
-  map.name = 'Outside the hideout';
+  const map = hideoutYardMap();
   const b = T.startBattle({
     map, player: ['rook'], enemy: ['knack', 'hook'], seed: (s.rng >>> 0) || 1,
     label: 'Helix strikes back', kind: 'op', pvp: false, reward: { cash: 250, influence: 0 },
@@ -264,7 +263,7 @@ export const INTRO_BATTLE_STEPS = [
   { id: 'intro-m2', once: false,
     when: ({ b, a }) => b.intro === 2 && b.turn === 1 && !a.moved && !a.acted,
     done: ({ u, a }) => !!(u.preview || a.moved || a.acted),
-    html: () => '<b>Helix found the hideout.</b> Two hired guns. You know the drill now: cover, close in, hit hard.' },
+    html: () => '<b>Helix found the hideout.</b> They’re in the yard. Cover, close in, hit hard.' },
 ];
 
 // The step card on the hideout (replaces Boss's orders while the intro runs).

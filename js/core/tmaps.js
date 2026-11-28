@@ -3,6 +3,7 @@
 import { rngInt } from './rng.js';
 import { mapFromJson } from './mapfmt.js';
 import { DOCKLANDS } from './maps/docklands.js';
+import { HIDEOUT_YARD } from './maps/hideout_yard.js';
 
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const DIRS4 = DIRS;
@@ -36,6 +37,16 @@ export function docklandsMap() {
 }
 
 // Same yard, with Rook west of a crate and Hook behind it, plus a clear southern flank.
+export function hideoutYardMap() {
+  const m = mapFromJson(HIDEOUT_YARD);
+  m.flavour = 'hideout';
+  m.id = 'hideout_yard';
+  m.name = 'The hideout yard';
+  const st = { player: [{ x: 7, y: 8 }], enemy: [{ x: 14, y: 8 }, { x: 14, y: 7 }] };
+  m.start = st;
+  return m;
+}
+
 export function tutorialMap() {
   const m = docklandsMap();
   m.start = {

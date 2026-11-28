@@ -1091,6 +1091,7 @@ test('v0.9 new game: the crew is only Rook (Wolf Bruiser) with his starter kit; 
 test('v0.9 items: 12 slots (13 before v0.14), quality tiers, equip/unequip moves items between stash and slots', () => {
   assert.equal(IT.SLOTS.length, 12);
   for (const [id, it] of Object.entries(IT.ITEMS)) {
+    if (it.kind === 'salvage') continue;
     assert.ok(IT.QUALITY[it.q], id + ' quality'); assert.ok(IT.SLOTS.some((s) => s.kind === it.slot), id + ' slot');
     if (['primary', 'melee'].includes(it.slot)) assert.ok(it.wpn && it.wpn.dmg[1] >= it.wpn.dmg[0], id + ' weapon');
   }
@@ -1107,9 +1108,10 @@ test('v0.9 items: 12 slots (13 before v0.14), quality tiers, equip/unequip moves
 });
 
 test('v0.11 rarity, 62 items with art, level gates, sources, blueprints and the Factory', () => {
-  assert.equal(IT.ITEM_IDS.length, 62);
+  const gear = IT.ITEM_IDS.filter((id) => IT.ITEMS[id].kind !== 'salvage');
+  assert.equal(gear.length, 62);
   assert.deepEqual(Object.values(IT.QUALITY).map((q) => q.name), ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary']);
-  for (const id of IT.ITEM_IDS) {
+  for (const id of gear) {
     const it = IT.ITEMS[id];
     assert.ok(it.lv >= 1 && it.text && ['loot', 'level', 'reward'].includes(it.src), id);
     assert.ok(readFileSync(new URL('../' + IT.itemIcon(id), import.meta.url)).length > 1000, id + ' icon');
@@ -1882,4 +1884,34 @@ test('v0.22.2 cover is directional: a prop next to the target covers shots from 
   b.map.tiles[4][5] = { ...b.map.tiles[4][5], decor: 'container', cover: 2, block: 1 }; // add full cover to the north
   assert.equal(cov(2, 2), 2, 'north-west: the better of the two props');
   assert.equal(cov(5, 1), 2, 'north: the container');
+});
+
+test('v0.22.3 hideout yard map loads; fallen enemies drop ammo and salvage, walking on the tile collects them', () => {
+  const m = TM.hideoutYardMap();
+  assert.equal(m.id, 'hideout_yard');
+  assert.equal(m.name, 'The hideout yard');
+  assert.ok(m.start.player.length && m.start.enemy.length);
+  const b = T.startBattle({ map: tutorialMap(), player: ['rook'], enemy: ['hook'], seed: 1, label: 'x', kind: 'custom', pvp: false,
+    loadout: { recs: {}, ammo: { rook: 1 }, medkits: {} } });
+  const rook = b.units.find((u) => u.hero === 'rook');
+  const foe = b.units.find((u) => u.side === 'enemy');
+  rook.ammo = 1;
+  foe.hp = 0; foe.ko = 1;
+  const d = T.dropLoot(b, foe);
+  assert.ok(d && d.scrap === 'scrap' && d.ammo >= 1, d);
+  assert.equal(b.drops.length, 1);
+  assert.equal(T.dropLoot(b, foe), null, 'a body only drops once');
+  rook.x = foe.x; rook.y = foe.y;
+  const evs = [];
+  T.collectDrops(b, rook, evs);
+  assert.equal(b.drops.length, 0);
+  assert.equal(rook.ammo, 1 + d.ammo);
+  assert.deepEqual(b.salvage, ['scrap']);
+  assert.ok(evs.some((e) => e.typ === 'loot' && e.ammo === d.ammo));
+  const s = newGame(T0, 4);
+  s.stash = {};
+  b.status = 'win';
+  const res = T.resolveTactics(s, b);
+  assert.equal(s.stash.scrap, 1);
+  assert.deepEqual(res.salvage, ['scrap']);
 });

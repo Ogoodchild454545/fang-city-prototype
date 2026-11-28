@@ -191,24 +191,36 @@ function fromScreen(u, sx, sy) {
   return { x: Math.round(gx), y: Math.round(gy) };
 }
 
-// Tap target for units: the whole floor tile (58x29 world px, far larger than the 21 px body)
-// plus the body itself, so tapping a head that overlaps the tile behind still picks the unit.
-function pickAt(u, b, sx, sy) {
-  const base = fromScreen(u, sx, sy);
-  if (!b || T.unitAt(b, base.x, base.y)) return base;
-  const cam = u.cam, z = cam.z;
-  const mx = (sx - cam.x) / z, my = (sy - cam.y) / z;
+// v0.22.3: the floor tile under the finger wins unless the tap is on a figure's body itself.
+// The body box is tight (the 21px figure, not the whole neighbouring diamond) so a tile
+// between you and an adjacent rival can be previewed as a move.
+function onFigureBody(b, mx, my) {
   let best = null, bd = 1e9;
   for (const un of b.units) {
     if (un.hp <= 0) continue;
     const p = toWorld(un.x, un.y);
-    const h = Actors.actorHeight(un.hero) + 12;
-    if (mx > p.x - 14 && mx < p.x + 14 && my > p.y - h && my < p.y + 4) {
-      const d = Math.abs(mx - p.x) + Math.abs(my - (p.y - h / 2));
-      if (d < bd) { bd = d; best = { x: un.x, y: un.y }; }
+    const h = Actors.actorHeight(un.hero);
+    if (mx > p.x - 8 && mx < p.x + 8 && my > p.y - h && my < p.y + 2) {
+      const d = Math.abs(mx - p.x) + Math.abs(my - (p.y - h * 0.55));
+      if (d < bd) { bd = d; best = { x: un.x, y: un.y, uid: un.uid }; }
     }
   }
-  return best || base;
+  return best;
+}
+function pickAt(u, b, sx, sy) {
+  const base = fromScreen(u, sx, sy);
+  if (!b) return base;
+  if (T.unitAt(b, base.x, base.y)) return base;
+  const cam = u.cam, z = cam.z;
+  const mx = (sx - cam.x) / z, my = (sy - cam.y) / z;
+  const body = onFigureBody(b, mx, my);
+  const sel = T.actingUnit(b);
+  const pending = !!(sel && sel.side === 'player' && sel.hp > 0 && !u.busy && b.side === 'player'
+    && T.walkable(b, base.x, base.y, sel.uid)
+    && (u.preview || (cachedReach(u, b, sel).dist || new Map()).has(`${base.x},${base.y}`)));
+  if (pending && !body) return base;
+  if (body) return { x: body.x, y: body.y };
+  return base;
 }
 
 // Screen-space safe rect (device px) that the HUD never covers: top bar + turn-order strip
@@ -476,6 +488,23 @@ function drawAimLine(g, b, a, t, pr, z, now) {
     g.fillStyle = 'rgba(120,20,14,.9)'; g.beginPath(); g.roundRect(mx - w / 2, my - 7 * z, w, 12 * z, 3 * z); g.fill();
     g.fillStyle = '#fff'; g.fillText('FLANKED', mx, my + 2 * z);
   }
+  g.restore();
+}
+
+function drawDrop(g, d, z, now) {
+  const p = toWorld(d.x, d.y);
+  const x = p.x * z, y = (p.y + 5) * z, k = 0.5 + 0.5 * Math.sin(now / 280);
+  g.save();
+  g.translate(x, y);
+  // olive ammo tin
+  g.fillStyle = '#3a4a32'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 0.8 * z;
+  g.beginPath(); g.roundRect(-7 * z, -4 * z, 9 * z, 6 * z, 1.2 * z); g.fill(); g.stroke();
+  g.fillStyle = '#c4a24a'; g.fillRect(-5 * z, -3 * z, 5 * z, 1.3 * z);
+  // scrap sack
+  g.fillStyle = '#6a4e32'; g.beginPath(); g.ellipse(6 * z, 0, 5 * z, 3.6 * z, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.55)'; g.stroke();
+  g.fillStyle = `rgba(255,210,90,${0.35 + 0.35 * k})`;
+  g.beginPath(); g.arc(0, -8 * z, 2.2 * z, 0, Math.PI * 2); g.fill();
   g.restore();
 }
 
@@ -1235,6 +1264,7 @@ function draw(ctx) {
   drawTags(g, tagQ, barR, z);
   drawBubbles(g, bubQ, z, now, barR.concat(tagQ));
 
+  for (const d of (b.drops || [])) drawDrop(g, d, z, now);
   // v0.22.2 aim line: shooter -> inspected rival, with a shield where the shot meets his cover (red when flanked)
   if (sel && sel.side === 'player' && u.inspect && b.status === 'active' && !u.busy) {
     const tg = b.units.find((q) => q.uid === u.inspect && q.side !== sel.side && q.hp > 0);
@@ -2028,6 +2058,17 @@ async function playV019(ctx, u, b, ev, wait, cv) {
     await wait(560); return;
   }
   if (ev.typ === 'trapset') { call(by, 'TRIPWIRE', 'overwatch'); Audio.play('move'); await wait(320); return; }
+  if (ev.typ === 'loot') {
+    const un = ev.uid && b.units.find((x) => x.uid === ev.uid);
+    if (un) {
+      const p = toWorld(un.x, un.y);
+      const bits = [];
+      if (ev.ammo) bits.push(`+${ev.ammo} AMMO`);
+      if (ev.scrap) bits.push('SALVAGE');
+      u.floats.push({ t: performance.now(), x: p.x * (u.cam?.z || 1), y: (p.y - Actors.actorHeight(un.hero) * 0.7) * (u.cam?.z || 1), z0: u.cam?.z || 1, text: bits.join(' · ') || 'LOOT', heal: 1 });
+    }
+    return;
+  }
   if (ev.typ === 'trap') {
     const v = by; if (!v) return;
     const h = head(v);
@@ -2615,6 +2656,10 @@ export const ADV_STEPS = [
   { id: 'adv-ammo',
     when: ({ b, a }) => b.intro === 2 && !!T.gunOf(a) && (a.ammo || 0) <= 2,
     html: ({ a }) => `${a.ammo || 0} bullet${a.ammo === 1 ? '' : 's'} left (the count on Rook’s bar). Out of <b>ammo</b> means no shooting: Strike and Pounce still work.` },
+  { id: 'loot-drop',
+    when: ({ b }) => (b.drops || []).length,
+    spot: ({ b }) => { const d = (b.drops || [])[0]; return d ? { x: d.x, y: d.y } : null; },
+    html: () => 'A fallen rival dropped <b>ammo</b> and <b>salvage</b>. Walk onto the pouch to pick them up.' },
 ];
 export const ADV_IDS = ADV_STEPS.map((s) => s.id);
 
@@ -2629,7 +2674,11 @@ function pickHint(b, u, actor) {
   if (b.intro === 1) return lesson1(b, u, actor) || coach(b, u);
   const h = battleHint(b, u, actor);
   if (h) return h;
-  if (b.intro === 2 && actor && actor.side === 'player' && b.side === 'player' && !u.busy && b.status === 'active') { const a = runSteps(ADV_STEPS, { b, u, a: actor }, u.hintOff || {}); if (a) return a; }
+  if (actor && actor.side === 'player' && b.side === 'player' && !u.busy && b.status === 'active') {
+    const loot = runSteps(ADV_STEPS.filter((s) => s.id === 'loot-drop'), { b, u, a: actor }, u.hintOff || {});
+    if (loot) return loot;
+    if (b.intro === 2) { const a = runSteps(ADV_STEPS, { b, u, a: actor }, u.hintOff || {}); if (a) return a; }
+  }
   return coach(b, u);
 }
 

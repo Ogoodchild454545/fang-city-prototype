@@ -58,6 +58,8 @@ const MOD_KEYS = ['hp', 'armor', 'mdmg', 'rdmg', 'aim', 'crit', 'dodge', 'speed'
 const W = (name, dmg, range, typ) => ({ name, dmg, range, typ });
 // slot = paper-doll kind; wpn = weapon profile for weapon slots; give = where it drops from.
 export const ITEMS = {
+  // --- salvage (not worn; picked off fallen rivals, broken down at the bench) ---
+  scrap: { name: 'Salvage', q: 'worn', kind: 'salvage', src: 'drop', text: 'Picked off a fallen rival. Break it down for parts.' },
   // --- primary guns ---
   carbine: { name: 'Dockside Carbine', slot: 'primary', q: 'street', wpn: W('Carbine', [3, 5], 8, 'rifle'), carry: 2, text: 'Old but true. Ammo goes further.' },
   sawnoff: { name: 'Sawn-off Shotgun', slot: 'primary', q: 'street', wpn: W('Sawn-off', [4, 6], 4, 'shotgun'), text: 'Brutal across a table, useless across a yard.' },
@@ -138,7 +140,11 @@ for (const id of ['pumpgun', 'stabvest', 'machete', 'helmet', 'trench']) ITEMS[i
 for (const [id, it] of Object.entries(ITEMS)) { it.id = id; it.lv ||= QUALITY[it.q].lv; it.src ||= 'loot'; }
 export const ITEM_IDS = Object.keys(ITEMS);
 export const itemDef = (id) => ITEMS[id] || null;
-export const itemIcon = (id) => `assets/items/${ITEMS[id] || id === 'blueprint' ? id : 'parts'}.webp`;
+export const itemIcon = (id) => {
+  const it = ITEMS[id];
+  const file = id === 'blueprint' ? 'blueprint' : (it && (it.art || (it.kind === 'salvage' ? 'parts' : id)));
+  return `assets/items/${file || 'parts'}.webp`;
+};
 export const rarityOf = (id) => QUALITY[(ITEMS[id] || {}).q] || QUALITY.worn;
 // Where an item comes from, in words (item detail view).
 export function sourceText(id) {
@@ -146,6 +152,7 @@ export function sourceText(id) {
   const bits = [];
   if (it.src === 'level') bits.push(`Unlocked at player Lv ${it.unlockLv}`);
   else if (it.src === 'reward') bits.push('Won only: Rookie Track, High Stakes and vault crates');
+  else if (it.src === 'drop') bits.push('Picked off fallen rivals in a fight');
   else bits.push('Found in op loot and crates');
   if (it.bp) bits.push('craftable in the Factory with its blueprint');
   return bits.join(' · ');
@@ -293,7 +300,7 @@ export function previewEquip(s, heroId, itemId, slotId) {
 const DROP_W = { worn: 6, street: 5, tuned: 2, custom: 0.6, legend: 0.12 };
 export function rollItem(holder, { minQ = 0, bonus = 0, rewards = false } = {}) {
   // level-unlock items never drop; reward-only items only drop from reward rolls (vault crates)
-  const pool = ITEM_IDS.filter((id) => QUALITY[ITEMS[id].q].rank >= minQ && ITEMS[id].src !== 'level' && (rewards || ITEMS[id].src !== 'reward'));
+  const pool = ITEM_IDS.filter((id) => QUALITY[ITEMS[id].q].rank >= minQ && !['level', 'drop'].includes(ITEMS[id].src) && ITEMS[id].kind !== 'salvage' && (rewards || ITEMS[id].src !== 'reward'));
   const w = pool.map((id) => DROP_W[ITEMS[id].q] * (QUALITY[ITEMS[id].q].rank >= 2 ? 1 + bonus : 1));
   let r = rngNext(holder) * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i]; }
