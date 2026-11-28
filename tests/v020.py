@@ -69,8 +69,10 @@ with sync_playwright() as p:
             if sb(pg)['tag'] == s['tag']: pg.mouse.click(420, VH // 2); pg.wait_for_timeout(150)
     text = ' '.join(' '.join(s['caps']) for s in seen)
     print('tags', [s['tag'] for s in seen])
-    for must in ['PIGS', 'HEARTS AND KIDNEYS', 'TRANSPLANTS', 'SMARTER AND STRONGER', 'CHEAP MUSCLE', 'WORLD WAR THREE', 'NUCLEAR WAR', 'GENE DRIVE', 'FALLOUT', 'EVERY SPECIES', 'SLIP', 'ICE', 'HELIX', 'VALE', 'RATIONS', 'SLIPPING', 'HALE', 'REBELS', 'ROOK', 'DOCKS']: assert must in text.upper(), must
+    for must in ['PIG HEARTS', 'DNA', 'VIABLE ORGANS', 'SMARTER AND STRONGER', 'CHEAP MUSCLE', 'WORLD WAR THREE', 'NUCLEAR WAR', 'DRAIN', 'WATER', 'EVERY ANIMAL', 'INSTINCTS', 'HYENAS', 'LIONS', 'PACT', 'SLIP', 'ICE', 'HELIX', 'VALE', 'RATIONS', 'SLIPPING', 'HALE', 'REBELS', 'ROOK', 'DOCKS']: assert must in text.upper(), must
     assert seen[1]['tag'].upper() == 'WORLD WAR THREE' and '2c-nuke' in seen[1]['img'], seen[1]
+    assert seen[2]['tag'].upper() == 'IN THE WATER' and '2d-drain' in seen[2]['img'], seen[2]
+    assert 'NOBODY' not in text.upper() and 'GENE DRIVE' not in text.upper()
     assert 'CONTRABAND' not in text.upper() and 'THAW' not in (text + ' '.join(s['tag'] for s in seen)).upper()
     assert seen[-1]['next'].upper().startswith('TAKE THE JOB'), seen[-1]
     # every panel image is served
