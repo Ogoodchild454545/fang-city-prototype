@@ -1,4 +1,5 @@
 // Hideout: the free-build isometric base. Pan/zoom the wasteland, clear junk, place and upgrade buildings.
+import * as SN from '../core/season.js';
 import { BUILDINGS, OBSTACLES, CATS, costOf, timeOf, rateOf, tillOf, storeOf, housingOf, turretOf, lvCap, spriteFor } from '../core/buildings.js';
 import * as BS from '../core/base.js';
 import * as E from '../core/economy.js';
@@ -32,6 +33,7 @@ export function render(ctx) {
   const stockOn = P.isUnlocked(s, 'stockpile');
   const sp = stockOn ? P.stockpile(s, now) : null;
   const nx = O.nextOp(s);
+  const pm = !Intro.active(s) && SN.nextMission(s);
   return `
   <div class="basewrap" id="basewrap">
     <canvas id="basecv"></canvas>
@@ -55,7 +57,8 @@ export function render(ctx) {
       <button class="pillbtn ${ad ? 'gold' : ''}" data-act="adBoost">${ad ? `x2 cash · <span data-live="adleft"></span>` : '▶ x2 cash (ad)'}</button>
     </div>
     <div class="hud hud-br">
-      <button class="bigbtn gold nextop${Intro.glow(s, 'nextop')}" data-act="startOp" data-id="${nx.id}" title="${esc(nx.name)}"><span class="i">🎯</span>${nx.tut ? 'Next op' : 'Next op'}<small>${esc(nx.name)}${nx.tut ? ' · free' : ' · ⚡1'}</small></button>
+      ${pm ? `<button class="bigbtn gold nextop${Intro.glow(s, 'nextop')}" data-act="prologueGo" data-n="${pm.n}" title="${esc(pm.name)}"><span class="i">🎯</span>Next op<small>Prologue ${pm.n}/5 · ${esc(pm.name)}</small></button>`
+        : `<button class="bigbtn gold nextop${Intro.glow(s, 'nextop')}" data-act="startOp" data-id="${nx.id}" title="${esc(nx.name)}"><span class="i">🎯</span>${nx.tut ? 'Next op' : 'Next op'}<small>${esc(nx.name)}${nx.tut ? ' · free' : ' · ⚡1'}</small></button>`}
       <button class="bigbtn" data-act="nav" data-tab="missions"><span class="i">🗂️</span>Ops</button>
       <button class="bigbtn${Intro.glow(s, 'build')}" data-act="openBuild"><span class="i">🔨</span>Build</button>
       ${trackOn ? '<button class="bigbtn" data-act="openTrack"><span class="i">🛤️</span>Track</button>' : `<button class="bigbtn off" data-act="openTrack"><span class="i">🔒</span>Track<small>Lv ${P.unlockLv('track')}</small></button>`}

@@ -1328,3 +1328,19 @@ em.up{color:#7bd36a}em.dn{color:#ff6b5e}
 @keyframes lbbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
 @keyframes lbshake{0%{transform:rotate(-7deg)}50%{transform:rotate(7deg) scale(1.06)}100%{transform:rotate(-7deg)}}
 @keyframes lbburst{0%{transform:scale(.7);filter:brightness(2.2)}60%{transform:scale(1.08)}100%{transform:scale(1);filter:none}}
+/* v0.24.0 seasons + prologue */
+.seasons{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}
+.season{background:#141110;border:1px solid var(--line);border-radius:8px;padding:8px}
+.season.locked{opacity:.6}
+.snhead{display:flex;align-items:baseline;gap:4px;margin-bottom:6px}
+.snhead .snprog{margin-left:auto;white-space:nowrap}
+.snlist{display:flex;flex-direction:column;gap:4px}
+.snrow{display:grid;grid-template-columns:22px 1fr auto;gap:6px;align-items:center;background:#0e0c0b;border:1px solid var(--line);border-radius:6px;padding:5px 6px}
+.snrow .grow{display:flex;flex-direction:column;min-width:0}
+.snrow .mn{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;border:1px solid var(--line);background:#1b1715}
+.snrow.complete{border-color:#2f6b25}.snrow.complete .mn{background:#2f6b25;border-color:var(--green);color:#fff}
+.snrow.unlocked{border-color:var(--red2)}.snrow.unlocked .mn{background:var(--red2);border-color:var(--red);color:#fff}
+.snrow.locked{opacity:.55}
+.ptour{position:fixed;inset:0;z-index:8500;background:rgba(0,0,0,.55);display:grid;place-items:center}
+.ptour .pcap{position:static;width:min(320px,calc(100vw - 24px))}
+.ptour .pcap .h{font-size:17px;margin-top:2px}

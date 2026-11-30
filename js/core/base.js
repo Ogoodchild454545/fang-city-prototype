@@ -1,5 +1,6 @@
 // Base-building rules: the wasteland map, obstacles, placing/moving buildings, builders and timers,
 // production into tills, storage caps. Pure functions over the JSON state; `now` is always injected.
+import { buildLock } from './prologue-locks.js';
 import { MAP_N, BUILDINGS, OBSTACLES, lvCap, costOf, timeOf, rateOf, tillOf, storeOf, housingOf } from './buildings.js';
 import { DISTRICTS } from './data.js';
 import { rngNext, rngInt, rngPick } from './rng.js';
@@ -143,6 +144,8 @@ export function unlockInfo(state, type) {
   const dl = denLevel(state);
   if (d.plv && ((state.player && state.player.lv) || 1) < d.plv) return { ok: false, reason: `Unlocks at player Lv ${d.plv}` };
   if (dl < d.unlock) return { ok: false, reason: `Needs The Den level ${d.unlock}` };
+  const pl = buildLock(state, type);
+  if (pl) return pl;
   if (d.req && state.districts[d.req]?.owner !== 'player') {
     const dist = DISTRICTS.find((x) => x.id === d.req);
     return { ok: false, reason: `Take ${dist.name} in the City` };

@@ -64,6 +64,7 @@ export const ACTORS = {
   // separate classic sprite or rig), so switching Settings → Unit style never 404s or vanishes.
   grat: { idle: 'assets/actors/grat-fig.webp', height: 70, breath: 2.0, walk: 0.40, origin: [0.48, 0.992], gunTip: [0.78, 0.39], colour: '#3a2e28' },
   gboar: { idle: 'assets/actors/gboar-fig.webp', height: 84, breath: 2.9, walk: 0.60, origin: [0.48, 0.992], gunTip: [0.62, 0.70], colour: '#3a3030', melee: 1 },
+  anvilhx: { idle: 'assets/actors/anvilhx-fig.webp', height: 92, breath: 2.6, walk: 0.4, origin: [0.46, 0.992], gunTip: [0.98, 0.58], colour: '#2a3236' },
   ghound: { idle: 'assets/actors/ghound-fig.webp', height: 78, breath: 2.2, walk: 0.46, origin: [0.43, 0.992], gunTip: [0.98, 0.56], colour: '#24304a' },
   sledge: { idle: 'assets/actors/sledge-fig.webp', height: 88, breath: 3.0, walk: 0.64, origin: [0.48, 0.992], gunTip: [0.08, 0.40], colour: '#5a3a26', melee: 1 },
   vigil: { idle: 'assets/actors/vigil-fig.webp', height: 78, breath: 1.9, walk: 0.42, origin: [0.40, 0.992], gunTip: [0.97, 0.62], colour: '#4a5a3a' },
@@ -520,6 +521,7 @@ export const FIGS = {
   ash: { img: 'assets/actors/ash-fig.webp', origin: [0.381, 0.992], gunTip: [0.60, 0.50], head: [0.44, 0.06], h: 1.0 },
   grat: { img: 'assets/actors/grat-fig.webp', origin: [0.48, 0.992], gunTip: [0.78, 0.39], head: [0.56, 0.06], h: 0.94 },
   gboar: { img: 'assets/actors/gboar-fig.webp', origin: [0.48, 0.992], gunTip: [0.62, 0.70], head: [0.62, 0.06], h: 1.08 },
+  anvilhx: { img: 'assets/actors/anvilhx-fig.webp', origin: [0.46, 0.992], gunTip: [0.98, 0.58], head: [0.62, 0.06], h: 1.0 },
   ghound: { img: 'assets/actors/ghound-fig.webp', origin: [0.43, 0.992], gunTip: [0.98, 0.50], head: [0.42, 0.06], h: 1.0 },
   sledge: { img: 'assets/actors/sledge-fig.webp', origin: [0.48, 0.992], gunTip: [0.08, 0.40], head: [0.47, 0.07], h: 1.06 },
   vigil: { img: 'assets/actors/vigil-fig.webp', origin: [0.40, 0.992], gunTip: [0.97, 0.62], head: [0.42, 0.06], h: 1.0 },

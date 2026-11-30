@@ -2,6 +2,7 @@
 import * as LB from './lootbox.js';
 import { runSteps, learn, learned } from './tutor.js';
 import { INTRO_BATTLE_STEPS, onFightEnd as introFightEnd } from './intro.js';
+import { onFightEnd as prologueFightEnd } from './prologue.js';
 import { ITEMS, QUALITY } from '../core/items.js';
 import { itemImg } from './character.js';
 import * as T from '../core/tactics.js';
@@ -856,7 +857,7 @@ function modeApCost(mode, def) {
   if (!mode) return 0;
   if (mode === 'aimed') return 3;
   if (mode === 'hunker' || mode === 'fortify') return 1;
-  if (mode === 'medkit') return 2;
+  if (mode === 'medkit' || mode === 'bandage') return 2;
   if (mode === 'overwatch' || mode === 'dash' || mode === 'sprint') return 2;
   const a = (def && def.abilities || []).find((x) => x.id === mode || x.kind === mode);
   return a && a.ap || (mode === 'shot' || mode === 'breach' ? 2 : 0);
@@ -1517,7 +1518,7 @@ function setInspect(ctx, uid) {
 }
 const EXPLICIT_ATTACK = ['shot', 'aimed', 'melee', 'knife', 'roll', 'venom', 'suppress', 'pounce', 'maul', 'lunge', 'smash', 'backstab', 'hamstring', 'mark', 'bribe'];
 // v0.19 targeting families for the new kits
-const ALLY_MODES = ['patch', 'medkit', 'heal', 'revive', 'guard', 'stim', 'resupply'];
+const ALLY_MODES = ['patch', 'medkit', 'bandage', 'heal', 'revive', 'guard', 'stim', 'resupply'];
 const MELEE_MODES = ['melee', 'knife', 'lunge', 'roll', 'pounce', 'maul', 'smash', 'cleave', 'backstab', 'hamstring'];
 
 function clickTile(ctx, x, y) {
@@ -1567,10 +1568,10 @@ function clickTile(ctx, x, y) {
   if (['guard', 'stim', 'resupply'].includes(u.mode) && occ && occ.side === 'player') {
     return doAct(ctx, { type: u.mode, uid: sel.uid, target: occ.uid });
   }
-  if ((u.mode === 'patch' || u.mode === 'medkit' || u.mode === 'heal' || u.mode === 'revive') && (occ || down)) {
+  if ((u.mode === 'patch' || u.mode === 'medkit' || u.mode === 'heal' || u.mode === 'revive' || u.mode === 'bandage') && (occ || down)) {
     const t = occ || down;
     if (t.side === 'player') {
-      const typ = (u.mode === 'heal' || u.mode === 'patch') ? 'heal' : 'medkit';
+      const typ = (u.mode === 'heal' || u.mode === 'patch') ? 'heal' : u.mode === 'bandage' ? 'bandage' : 'medkit';
       return doAct(ctx, { type: typ, uid: sel.uid, target: t.uid });
     }
   }
@@ -1818,7 +1819,7 @@ async function playEvents(ctx, events) {
           if (ev.unhide) statusPop(u, att, 'REVEALED', 100);
           // v0.17: say when armour (or a shield, hide or a bodyguard) soaked part of the blow
           if (ev.blocked) Vfx.spawnCallout(u.fx, tx - fac * 18 * zz, (tw.y - tH * 0.35) * zz, `ARMOUR −${ev.blocked}`, 'armour');
-          if (ev.bleed && !ev.ko) statusPop(u, def, 'BLEEDING', 250);
+          if (ev.bleed && !ev.ko) { statusPop(u, def, 'BLEEDING', 250); Vfx.spawnBlood(u.fx, tx, (tw.y - tH * 0.55) * zz, tw.y * zz, zz, 8); }
           if (ev.mode === 'suppress' && def.suppressed && !ev.ko) statusPop(u, def, 'SUPPRESSED', 300);
           if (ev.stubborn) statusPop(u, def, 'STUBBORN', 200);
           if (ev.exposed && !ev.ko) statusPop(u, def, 'EXPOSED', 260);
@@ -1914,6 +1915,7 @@ async function playEvents(ctx, events) {
         const q = toWorld(bu.x, bu.y);
         Audio.play('bleed');
         u.floats.push({ t: performance.now(), x: q.x * u.cam.z, y: (q.y - Actors.actorHeight(bu.hero) * 0.7) * u.cam.z, z0: u.cam.z, text: '-1 bleed', heal: 0, dmg: 1 });
+        Vfx.spawnBlood(Vfx.ensure(u), q.x * u.cam.z, (q.y - Actors.actorHeight(bu.hero) * 0.55) * u.cam.z, q.y * u.cam.z, u.cam.z, 10);
         Actors.playClip(bu, bu.hp <= 0 ? 'ko' : 'hit');
         await wait(260);
       }
@@ -2183,6 +2185,7 @@ function finish(ctx) {
   const squad = fight ? fight.units.filter((x) => x.side === 'player').map((x) => ({ hero: x.hero, hp: x.hp, kills: x.kills || 0 })) : [];
   const res = T.resolveTactics(ctx.state, fight);
   introFightEnd(ctx, fight, res);
+  prologueFightEnd(ctx, fight, res);
   ctx.save();
   ctx.sub.tactics = null;
   if (!res) { ctx.go('base'); return; }
@@ -2660,6 +2663,10 @@ export const ADV_STEPS = [
   { id: 'adv-ammo',
     when: ({ b, a }) => b.intro === 2 && !!T.gunOf(a) && (a.ammo || 0) <= 2,
     html: ({ a }) => `${a.ammo || 0} bullet${a.ammo === 1 ? '' : 's'} left (the count on Rook’s bar). Out of <b>ammo</b> means no shooting: Strike and Pounce still work.` },
+  { id: 'bleed',
+    when: ({ b }) => b.units.some((q) => q.hp > 0 && q.bleed > 0),
+    spot: ({ b }) => { const q = b.units.find((x) => x.hp > 0 && x.bleed > 0); return q ? { x: q.x, y: q.y } : null; },
+    html: ({ b }) => { const q = b.units.find((x) => x.hp > 0 && x.bleed > 0); return `<b>${nm(q)} is bleeding:</b> blades and claws can open a wound. It costs 1 HP at the start of each turn. A <b>Bandage</b> (2 AP) stops it.`; } },
   { id: 'loot-drop',
     when: ({ b }) => (b.drops || []).length,
     spot: ({ b }) => { const d = (b.drops || [])[0]; return d ? { x: d.x, y: d.y } : null; },
@@ -2870,6 +2877,7 @@ const ICONS = {
   resupply: '<rect x="3" y="9" width="18" height="11" rx="1"/><path d="M3 13h18M9 9V6h6v3"/><path d="M8 16h2M14 16h2"/>',
   comms: '<rect x="8" y="9" width="8" height="12" rx="2"/><path d="M12 9V4"/><path d="M6 6a8 8 0 0112 0M8 8a5 5 0 018 0"/>',
   bribe: '<rect x="3" y="6" width="18" height="12" rx="1"/><path d="M3 6l9 7 9-7"/><path d="M12 15v3"/>',
+  bandage: '<circle cx="9" cy="10" r="6"/><circle cx="9" cy="10" r="2"/><path d="M15 10v8a3 3 0 003 3h3"/><path d="M15 15h6M15 19h3"/>',
 };
 export function abilityIcon(kind) {
   const d = ICONS[kind] || ICONS.shot;
@@ -2942,6 +2950,7 @@ export function render(ctx) {
         + (a.gun && T.gunOf(sel) ? ` (${T.gunOf(sel).name} ${T.gunOf(sel).dmg[0]}–${T.gunOf(sel).dmg[1]}, range ${T.gunOf(sel).range})` : '') + (a.cd ? ` Cooldown ${a.cd} turns.` : ''),
     })),
     ...(sel.medkits ? [{ id: 'medkit', kind: 'heal', name: 'Medkit', ap: 2, text: `Heal yourself or an adjacent ally. ${sel.medkits} left.`, act: 'tmode', count: sel.medkits }] : []),
+    ...(sel.bandages ? [{ id: 'bandage', kind: 'bandage', name: 'Bandage', ap: 2, text: `Stop the bleeding on yourself or an adjacent ally (+1 HP). ${sel.bandages} left.`, act: 'tmode', count: sel.bandages }] : []),
     { id: 'hunker', kind: 'hunker', name: 'Hunker', ap: 1, text: 'Brace in cover: harder to hit until your next turn.', act: 'doHunker' },
   ] : [];
   const trayBtns = trayItems.map((a) => {
@@ -3051,6 +3060,7 @@ export const actions = {
     if (!u.sel) return;
     if (inst.includes(mode)) return doAct(ctx, { type: mode, uid: u.sel });
     if (mode === 'medkit' && u.mode === 'medkit') return doAct(ctx, { type: 'medkit', uid: u.sel, target: u.sel });
+    if (mode === 'bandage' && u.mode === 'bandage') return doAct(ctx, { type: 'bandage', uid: u.sel, target: u.sel });
     u.mode = mode; u.modePicked = true; ctx.render();
   },
   doHunker(ctx) {

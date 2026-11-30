@@ -1649,7 +1649,7 @@ test('v0.18: saved image paths move from .jpg/.png to .webp; kept files and othe
 
 // ---------------------------------------------------------------- v0.19 New Operators Day
 import { catchUpOperators } from '../js/core/progression.js';
-import { opGrants, isShardHero, canRecruit, recruit, unlockHint, NEW_OPS_V019 } from '../js/core/heroes.js';
+import { opGrants, isShardHero, canRecruit, recruit, unlockHint, NEW_OPS_V019, defOf, HELIX_BOSSES } from '../js/core/heroes.js';
 import { statsFor } from '../js/core/items.js';
 const squadFight = (heroes, enemy = ['hook', 'knack'], alv = 5) => {
   const recs = {}, ammo = {};
@@ -2003,4 +2003,62 @@ test('v0.23.2 loot boxes: five tiers, rarer is rarer, harder missions tilt up, e
   b.status = 'win';
   const res = T.resolveTactics(newGame(T0, 6), b);
   assert.ok(res.box && LB.TIERS.includes(res.box.q), res.box);
+});
+
+test('v0.24.0 bleeding: blades and claws can open a wound, it ticks each turn and stacks to 4, a Bandage (2 AP) stops it', () => {
+  assert.ok(T.sharpHit({ hero: 'rook' }, 'pounce', { melee: true, weapon: 'Tyre iron' }), 'claw attack');
+  assert.ok(T.sharpHit({ hero: 'hook' }, 'melee', { melee: true, weapon: 'Machete' }), 'blade');
+  assert.ok(!T.sharpHit({ hero: 'rook' }, 'melee', { melee: true, weapon: 'Tyre iron' }), 'blunt');
+  assert.ok(!T.sharpHit({ hero: 'rook' }, 'shot', { melee: false, weapon: 'Snub revolver' }), 'gun');
+  const s = newGame(T0, 3); s.stash = { dressings: 3 };
+  const b = T.startBattle({ map: tutorialMap(), player: ['rook'], enemy: ['grat'], seed: 4, label: 'x', kind: 'custom', pvp: false,
+    loadout: { recs: { rook: T.packFromState(s, 'rook') }, ammo: { rook: 6 }, medkits: {} } });
+  const r = b.units.find((u) => u.hero === 'rook'), f = b.units.find((u) => u.side === 'enemy');
+  assert.equal(r.bandages, 2, 'two bandages from the stash');
+  // pounces until one bleeds (35% each)
+  let bled = 0;
+  for (let i = 0; i < 40 && !bled; i++) { const h = { ...f, hp: 99, maxHp: 99, bleed: 0 }; b.units[b.units.indexOf(f)] = h; r.x = h.x - 2; r.y = h.y; r.ap = 9; r.cd = {}; b.acting = r.uid; b.side = 'player';
+    const res = T.apply(b, { type: 'pounce', uid: r.uid, target: h.uid, mode: 'pounce' }); if (res.ok && h.bleed) bled = h.bleed; b.units[b.units.indexOf(h)] = f; }
+  assert.equal(bled, 2);
+  r.bleed = 4; r.hp = 10; r.ap = 4; b.acting = r.uid;
+  const ok = T.apply(b, { type: 'bandage', uid: r.uid, target: r.uid });
+  assert.ok(ok.ok && r.bleed === 0 && r.hp === 11 && r.ap === 2 && r.bandages === 1);
+  b.status = 'win'; T.resolveTactics(s, b);
+  assert.equal(s.stash.dressings, 2, 'used bandage comes out of the stash');
+});
+
+test('v0.24.0 Season 1 prologue: 5 missions, 3-5 harder each time, tours unlock buildings, Anvil joins after 5', async () => {
+  const SN = await import('../js/core/season.js');
+  const BS = await import('../js/core/base.js');
+  assert.equal(SN.SEASONS[0].length, 5); assert.equal(SN.PROLOGUE.length, 5);
+  assert.ok(SN.SEASONS.slice(1).every((x) => x.length === 10), 'later seasons hold 10');
+  const [m3, m4, m5] = [3, 4, 5].map(SN.missionOf);
+  assert.ok(m3.elv < m4.elv && m4.elv < m5.elv && m3.foes.length <= m4.foes.length && m3.boxDiff < m4.boxDiff && m4.boxDiff < m5.boxDiff);
+  assert.equal(m4.map, 'rail_sidings'); assert.equal(m5.map, 'foundry'); assert.equal(m5.boss, 'anvilhx');
+  assert.equal(defOf('anvilhx').faction, 'helix');
+  const s = newGame(T0, 9); s.prologue = { n: 0, gate: 1, taught: {} }; s.intro = { step: 'done' }; s.heroes.tutorialDone = true;
+  assert.equal(SN.done(s), 2); assert.equal(SN.missionState(s, 3), 'unlocked'); assert.equal(SN.missionState(s, 4), 'locked');
+  assert.match(BS.unlockInfo(s, 'scrapyard').reason || '', /prologue mission 3/);
+  // the Lv 10 free Anvil is gone for new crews
+  s.player.lv = 10; PG.grantsFor(s, 10); assert.ok(!s.heroes.owned.anvil);
+  const b3 = SN.startMission(s, 3, 5);
+  assert.equal(b3.units.filter((u) => u.side === 'player').length, 2, 'crew of two');
+  assert.ok(b3.units.find((u) => u.hero === 'sledge').lent);
+  const b4 = SN.startMission(s, 4, 5);
+  assert.ok(b4.units.filter((u) => u.side === 'enemy' && u.overwatch).length === 2, 'overwatch traps');
+  b3.status = 'win'; const r3 = T.resolveTactics(s, b3);
+  assert.ok(r3.box && r3.prologue.n === 3 && s.prologue.tour === 3);
+  assert.ok(!s.heroes.owned.sledge, 'the rebel is only lent');
+  SN.teach(s, 'mats'); assert.ok(!BS.unlockInfo(s, 'scrapyard').reason || !/prologue/.test(BS.unlockInfo(s, 'scrapyard').reason));
+  assert.match(BS.unlockInfo(s, 'factory').reason || 'x', /prologue mission 4|Lv|Den/);
+  SN.finishMission(s, 4);
+  const b5 = SN.startMission(s, 5, 5);
+  const boss = b5.units.find((u) => u.hero === 'anvilhx');
+  assert.ok(boss && boss.maxHp >= 30);
+  b5.status = 'win'; const r5 = T.resolveTactics(s, b5);
+  assert.equal(r5.prologue.joined, 'anvil'); assert.ok(s.heroes.owned.anvil && r5.joined[0].id === 'anvil');
+  assert.ok(SN.complete(s) && !SN.nextMission(s) && !SN.buildLock(s, 'factory'));
+  // an old save already past the intro keeps its Anvil and has no locks
+  const o = newGame(T0, 2); o.heroes.tutorialDone = true; PG.grantsFor(o, 10);
+  assert.equal(SN.done(o), 2); assert.equal(SN.buildLock(o, 'factory'), null);
 });

@@ -9,6 +9,7 @@ import * as O from '../core/ops.js';
 import * as P from '../core/progression.js';
 import { HEROES, defOf } from '../core/heroes.js';
 import { BUILTIN_BY_ID } from '../core/maps/index.js';
+import * as Prologue from './prologue.js';
 
 function stageRow(ctx, gi, si, campLocked) {
   const m = MISSIONS[gi], stage = m.stages[si];
@@ -102,6 +103,7 @@ export function render(ctx) {
   return `
   <div class="opsscreen">
   <div class="title"><span class="h">Ops</span><span class="sub">/ Short fights · 3–5 minutes</span></div>
+  ${Prologue.seasonCard(ctx)}
   ${opsList(ctx)}
   ${camps}
   </div>`;

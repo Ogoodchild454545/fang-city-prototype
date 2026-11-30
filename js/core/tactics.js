@@ -1,5 +1,6 @@
 // XCOM-style 4v4 tactics: action points, half/full cover, hitchance, flanking,
 // overwatch, and a simple enemy AI. Outcomes depend on positioning and decisions.
+import { finishMission } from './season.js';
 import { addPlayerXp, ensureProgress, isUnlocked, admit } from './progression.js';
 import { rngNext, rngInt, newSeed } from './rng.js';
 import { defOf, HEROES, matchup, synergiesFor, opGrants } from './heroes.js';
@@ -21,6 +22,17 @@ export function unitAt(b, x, y) {
 }
 
 // v0.22.3: fallen rivals leave ammo and salvage on their tile. Walking onto it picks them up.
+// v0.24.0 Bleeding from blades and claws
+export const BLEED_CHANCE = 0.35, BLEED_CAP = 4;
+const CLAW_MODES = ['pounce', 'lunge', 'maul', 'backstab', 'hamstring', 'knife'];
+const CLAWED = ['Wolf', 'Fox', 'Cat', 'Bear', 'Badger', 'Hyena', 'Lion', 'Owl', 'Raccoon'];
+const SHARP_RE = /knife|machete|cleaver|karambit|hook|blade|claw|shiv|knux|bayonet/i;
+export function sharpHit(att, mode, prev) {
+  if (!prev || !prev.melee) return false;
+  if (CLAW_MODES.includes(mode)) return true;
+  if (SHARP_RE.test(prev.weapon || '')) return true;
+  return CLAWED.includes(defOf(att.hero).species) && /fist|claw|bare/i.test(prev.weapon || 'Fists');
+}
 export function dropLoot(b, u) {
   if (!u || u.side !== 'enemy' || u.dropped) return null;
   u.dropped = 1;
@@ -343,7 +355,7 @@ function freshUnit(hero, side, x, y, uid, opts = {}) {
     ap: st.ap, maxAp: st.ap, move, baseMove: move,
     speed: st.speed, init: 0, classId: d.classId || '',
     ammo: opts.ammo == null ? (side === 'enemy' ? 8 : 0) : opts.ammo,
-    medkits: opts.medkits || 0, kills: 0,
+    medkits: opts.medkits || 0, bandages: side === 'player' ? opts.bandages || 0 : 0, kills: 0,
     overwatch: false, moved: 0, acted: 0, fired: 0, lastFired: 0,
     suppressed: 0, fortify: 0, venom: 0, dashUsed: 0, rollUsed: 0, sprint: 0,
     ko: 0, facing: side === 'player' ? 0 : 2,
@@ -355,7 +367,8 @@ function freshUnit(hero, side, x, y, uid, opts = {}) {
 
 export function packFromState(s, id) {
   const rec = s.heroes.owned[id] || {};
-  return { stars: rec.stars || 1, lv: rec.lv || 1, alv: (s.player && s.player.lv) || 1, perks: rec.perks || [], gear: rec.gear || null, equip: rec.equip ? { ...rec.equip } : null };
+  const band = Math.min(2, ((s.stash || {}).dressings || 0) + ((s.stash || {}).ws_dressings || 0));
+  return { stars: rec.stars || 1, lv: rec.lv || 1, alv: (s.player && s.player.lv) || 1, perks: rec.perks || [], gear: rec.gear || null, equip: rec.equip ? { ...rec.equip } : null, bandages: band };
 }
 
 export function startBattle({ map, player, enemy, seed, label, tutorial, reward, kind, stars, loadout, highStakes, pvp, opponent, enemyRecs }) {
@@ -568,6 +581,8 @@ function resolveHit(b, att, def, mode, prev) {
   if (mode === 'hamstring' && def.hp > 0) { def.slowed = 1; ev.slowed = 1; }
   if (mode === 'venom' || defOf(att.hero).species === 'Snake') def.venom = Math.max(def.venom || 0, 2);
   if (prev.bleed && def.hp > 0) { def.bleed = Math.max(def.bleed || 0, prev.bleed); ev.bleed = prev.bleed; }
+  // v0.24.0: sharp blades and claws can open a wound: 35% to add 2 bleed (stacks to 4), 1 HP lost per turn
+  else if (def.hp > 0 && sharpHit(att, mode, prev) && rngNext(b) < BLEED_CHANCE) { def.bleed = Math.min(BLEED_CAP, (def.bleed || 0) + 2); ev.bleed = 2; }
   // Bruiser Grit: melee hits patch the bruiser up.
   if (prev.melee && defOf(att.hero).passive?.id === 'grit' && att.hp > 0 && att.hp < att.maxHp) { att.hp += 1; ev.leech = 1; }
   log(b, `${nameOf(att)} hit ${nameOf(def)} for ${dmg}${ev.crit ? ' (crit)' : ''}.`);
@@ -950,6 +965,18 @@ export function apply(b, action) {
     return { ok: true, events, status: b.status };
   }
 
+  // v0.24.0 Bandage (2 AP): stops bleeding on yourself or an adjacent ally and heals 1
+  if (action.type === 'bandage') {
+    if ((u.bandages || 0) < 1) return { ok: false, reason: 'No bandages' };
+    const t = action.target ? b.units.find((x) => x.uid === action.target) : u;
+    if (!t || t.side !== u.side || t.hp <= 0) return { ok: false, reason: 'No ally there' };
+    if (MANH(u.x, u.y, t.x, t.y) > 1) return { ok: false, reason: 'Must be adjacent or self' };
+    if (!spend(u, 2)) return { ok: false, reason: 'Not enough AP' };
+    const heal = Math.min(1, t.maxHp - t.hp);
+    t.bleed = 0; t.hp += heal; u.bandages -= 1; u.bandUsed = (u.bandUsed || 0) + 1; u.acted = 1;
+    log(b, `${nameOf(u)} bandages ${nameOf(t)}.`);
+    return { ok: true, events: [{ typ: 'heal', uid: u.uid, target: t.uid, heal, bandage: 1 }], status: b.status };
+  }
   if (action.type === 'medkit' || action.type === 'revive') {
     if ((u.medkits || 0) < 1) return { ok: false, reason: 'No medkit loaded' };
     const t = action.target ? b.units.find((x) => x.uid === action.target) : u;
@@ -1488,6 +1515,9 @@ export function resolveTactics(s, b) {
   }
   // unused ammo / medkits come back; spent rounds stay gone (ops issue their own ammo)
   res.returned = b.freeAmmo ? { ammo: 0, medkits: 0 } : returnUnused(s, b.units);
+  // bandages used in the fight come out of the stash (Bandage Rolls, workshop ones first)
+  let usedB = b.units.filter((x) => x.side === 'player').reduce((a, x) => a + (x.bandUsed || 0), 0);
+  for (const id of ['ws_dressings', 'dressings']) { const k = Math.min(usedB, (s.stash || {})[id] || 0); if (k) { s.stash[id] -= k; if (!s.stash[id]) delete s.stash[id]; usedB -= k; } }
   // salvage picked up in the fight (and leftovers on a win) goes to the stash
   const scraps = [...(b.salvage || [])];
   if (b.status === 'win') for (const d of (b.drops || [])) if (d.scrap) scraps.push(d.scrap);
@@ -1562,6 +1592,10 @@ export function resolveTactics(s, b) {
     if (win && b.units.filter((u) => u.side === 'player').length >= 2) s.stats.duoWins = (s.stats.duoWins || 0) + 1;
     const tut = OPS_XP[opId];
     res.playerXp = addPlayerXp(s, tut ? (win && first ? tut : win ? Math.round(tut / 2) : 10) : (win ? 30 + (first ? 30 : 0) : 10));
+  } else if (b.prologue) {
+    // v0.24.0 prologue missions 3-5 (js/core/season.js): XP, progress, and Anvil joining after 5
+    res.playerXp = addPlayerXp(s, win ? 40 + 20 * b.prologue : 10);
+    if (win) { res.prologue = { n: b.prologue, ...finishMission(s, b.prologue) }; if (res.prologue.joined) res.joined = [{ id: res.prologue.joined, name: defOf(res.prologue.joined).name }]; }
   } else if (b.kind === 'street') {
     res.playerXp = addPlayerXp(s, win ? 40 : 15);
   }

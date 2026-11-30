@@ -28,6 +28,7 @@ import { THEMES, loadTheme, saveTheme, themeAttr } from '../core/themes.js';
 import * as P from '../core/progression.js';
 import * as Actors from './actors.js';
 import * as Intro from './intro.js';
+import * as Prologue from './prologue.js';
 
 const params = new URLSearchParams(location.search);
 const storage = makeLocalStorage(window.localStorage);
@@ -117,6 +118,7 @@ function render() {
   live();
   flushTips();
   Intro.afterRender(ctx);
+  if (!Intro.active(ctx.state)) Prologue.afterRender(ctx);
 }
 
 // ---------------------------------------------------------------- theme (Settings)
@@ -272,6 +274,7 @@ const GLOBAL_ACTIONS = {
   lockedFeature: (c, el) => { const u = P.UNLOCKS.find((x) => x.id === el.dataset.id); toast(u ? `${u.name} unlocks at player level ${u.lv}` : 'Locked'); },
   collectStockHud: (c) => { const r = P.collectStockpile(c.state, c.now()); if (!r.ok) return toast(r.reason); Audio.play('collect'); toast(`Stockpile: +${money(r.cash)}${r.ammo ? ` · +${r.ammo} ammo` : ''}`); render(); },
   ...Intro.actions,
+  ...Prologue.actions,
   openEditor: (c, el) => { c.sub.editorBack = c.tab === 'editor' ? (c.sub.editorBack || 'heroes') : c.tab; c.closeModal && c.closeModal(); const id = el && el.dataset && el.dataset.id; loadEditor().then((Ed) => Ed.openEditor(c, id)).catch(() => toast('Could not load the editor')); },
 };
 function unlockAudio() { Audio.unlock(); syncBattleMute(); }

@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.23.2)
+# Fang City: Animal Gangs (playable prototype v0.24.0)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,13 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.0 (Season 1 prologue + bleeding)
+- **Seasons** (`js/core/season.js`): Season 1 is a 5-mission prologue; later seasons hold 10 (length is per-season data). The Ops screen shows each mission as complete / unlocked / locked.
+- Prologue 1-2 are the intro fights. **3 The Helix lab** (crew of two: Rook plus Sledge, lent by Hale), **4 The rail yard** (Rail Sidings, Helix guns start on Overwatch, barrels and cover), **5 The depot** (Foundry, boss **Anvil** as a Helix commander). Harder each time, with a loot box after each, and story beats before and after.
+- After 3: hideout tour of the Scrap Yard / Stitch Shop / Chem Shed and recruiting. After 4: the Factory and defences. A new crew's buildings stay locked until shown; everything opens after 5.
+- Beating Anvil: he joins the crew. New crews no longer get him free at Lv 10; saves that have him keep him.
+- **Bleeding**: blades and claw attacks (35%) open a wound (2 stacks, max 4): 1 HP at the start of each turn, blood spatter, a chip on the unit, shown in the stats bar and long-press info. **Bandage** (2 AP, from stash Bandage Rolls, up to 2 a fight) stops it and heals 1. First-time tip.
 
 ## v0.23.2 (Loot boxes)
 

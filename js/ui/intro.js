@@ -20,7 +20,7 @@ export const STEPS = ['story', 'm1', 'base', 'craft', 'equip', 'm2', 'tour', 'do
 // Battle teaching steps are re-armed when the intro starts, so the guided fight always teaches.
 const TEACH = ['tour', 'turn', 'move', 'cover', 'special', 'target', 'odds', 'end', 'look',
   // v0.20.2 Mission 2 notes (js/ui/tactics.js ADV_STEPS)
-  'adv-order', 'adv-overwatch', 'adv-cover', 'adv-threat', 'adv-flank', 'adv-status', 'adv-barrel', 'adv-hunker', 'adv-cooldown', 'adv-heal', 'adv-ammo', 'loot-drop'];
+  'adv-order', 'adv-overwatch', 'adv-cover', 'adv-threat', 'adv-flank', 'adv-status', 'adv-barrel', 'adv-hunker', 'adv-cooldown', 'adv-heal', 'adv-ammo', 'loot-drop', 'bleed'];
 
 // kb = Ken Burns pan: [scale, x%, y%] from -> to. cap: 'tl' | 'br' | 'bl' | 'tr' where the caption boxes sit.
 export const PANELS = [
@@ -61,6 +61,8 @@ export function begin(s, replay = false) {
   s.intro = { step: 'story', crafted: 0, replay: replay ? 1 : 0 };
   forget(TEACH);
   if (!replay) freshStart(s);
+  // v0.24.0 a new crew plays the Season 1 prologue: buildings open as it shows them, and Anvil joins in mission 5
+  if (!replay && !(s.player && s.player.lv > 1)) s.prologue = { n: 0, gate: 1, taught: {} };
 }
 // v0.20.2 a brand-new crew starts lean: Rook carries only his tyre iron and snub revolver (the docks job needs
 // both), the stash is empty, and his gear slots open with HIS level (Lv 1: weapons, jacket, boots). Only a
@@ -109,7 +111,7 @@ export function onFightEnd(ctx, b, res) {
   const s = ctx.state;
   if (!b || !b.intro || !s.intro || !res || !res.win) return;
   if (b.intro === 1 && s.intro.step === 'm1') { goStep(s, 'base'); s.intro.beat = 'paid'; }
-  if (b.intro === 2 && s.intro.step === 'm2') { goStep(s, 'tour'); s.intro.beat = 'end'; s.intro.seen ||= {}; s.intro.tourI = 0; }
+  if (b.intro === 2 && s.intro.step === 'm2') { if (s.prologue && s.prologue.n < 2) s.prologue.n = 2;  goStep(s, 'tour'); s.intro.beat = 'end'; s.intro.seen ||= {}; s.intro.tourI = 0; }
 }
 // After the base renders: play a waiting story beat (never over a modal or a fight).
 export function afterRender(ctx) {
@@ -302,7 +304,7 @@ export const glow = (s, what) => ((active(s) && what === 'build' && s.intro.step
 // on Next op (the story) left open for the player to start.
 export const BASE_TOUR = [
   { f: 'den', building: 'den', text: '<b>The Den</b>: the heart of the hideout. Upgrade it to raise every other building’s max level.' },
-  { f: 'workshop', building: 'workshop', text: 'Your <b>Workshop</b>: break salvage from fights into metal, cloth, parts and chemicals, then make gear. Build a Scrap Yard, Stitch Shop or Chem Shed for more.' },
+  { f: 'workshop', building: 'workshop', text: 'Your <b>Workshop</b>: break salvage from fights into metal, cloth, parts and chemicals, then make gear. The prologue shows you how to keep it fed.' },
   { f: 'stall', building: 'stall', text: 'Your <b>Knock-off Stall</b> makes Cash over time. Tap the coin bubble over it to collect.' },
   { f: 'buildings', sel: '.hud-br [data-act="openBuild"]', text: '<b>Build</b>: new buildings and upgrades. More open as your Den and level grow. Tap any building to upgrade it.' },
   { f: 'builders', sel: '[data-act="builders"]', text: '<b>Builders</b>: every build or upgrade keeps one busy until it’s done.' },

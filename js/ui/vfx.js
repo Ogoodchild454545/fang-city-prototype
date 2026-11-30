@@ -42,6 +42,15 @@ export function spawnCasings(fx, x, y, facing, n = 1) {
   }
 }
 
+// v0.24.0 bleeding: dark red drops fall off the figure and splat at its feet
+export function spawnBlood(fx, x, y, floorY, z = 1, n = 9) {
+  const now = performance.now();
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+    const sp = 0.4 + Math.random() * 1.4;
+    fx.bits.push({ typ: 'blood', x: x + (Math.random() - 0.5) * 6 * z, y, vx: Math.cos(a) * sp * 0.6, vy: Math.sin(a) * sp, t0: now + i * 25, life: 650 + Math.random() * 300, r: (0.7 + Math.random() * 0.9) * z, floor: floorY });
+  }
+}
 export function spawnSparks(fx, x, y, n = 10) {
   const now = performance.now();
   for (let i = 0; i < n; i++) {
@@ -205,6 +214,10 @@ export function tick(fx, dt) {
     const age = now - b.t0;
     if (age < 0) { left.push(b); continue; } // not started (staggered smoke)
     if (age > b.life) continue;
+    if (b.typ === 'blood') {
+      b.x += b.vx * dt * 60; b.y += b.vy * dt * 60; b.vy += 0.16 * dt * 60;
+      if (b.y >= b.floor) { b.y = b.floor; b.vx = 0; b.vy = 0; b.splat = 1; }
+    }
     if (b.typ === 'casing' || b.typ === 'debris' || b.typ === 'spark' || b.typ === 'ember' || b.typ === 'smoke' || b.typ === 'dust') {
       b.x += b.vx * dt * 60;
       b.y += b.vy * dt * 60;
@@ -278,6 +291,15 @@ function drawBit(g, b, z, now) {
       g.fillRect(-1.4 * z, -0.6 * z, 2.8 * z, 1.2 * z);
       g.fillStyle = '#e8d08a';
       g.fillRect(-1.4 * z, -0.6 * z, 0.7 * z, 1.2 * z);
+      g.restore();
+    } else if (b.typ === 'blood') {
+      const fade = 1 - u * u;
+      g.save();
+      g.fillStyle = `rgba(150,10,14,${0.9 * fade})`;
+      g.beginPath();
+      if (b.splat) g.ellipse(b.x, b.y, b.r * 2.4, b.r * 0.9, 0, 0, Math.PI * 2);
+      else g.ellipse(b.x, b.y, b.r, b.r * 1.5, 0, 0, Math.PI * 2);
+      g.fill();
       g.restore();
     } else if (b.typ === 'spark') {
       const fade = 1 - u;

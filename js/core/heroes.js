@@ -665,7 +665,26 @@ export const GRUNTS = {
   },
 };
 
-export const defOf = (id) => HEROES[id] || RIVALS[id] || GRUNTS[id];
+// v0.24.0 Helix commanders: the prologue bosses, in Helix colours.
+export const HELIX_BOSSES = {
+  anvilhx: {
+    id: 'anvilhx', name: 'Anvil', species: 'Rhino', role: 'Helix commander', boss: 1, faction: 'helix',
+    portrait: 'assets/actors/anvilhx-thumb.webp', thumb: 'assets/actors/anvilhx-thumb.webp',
+    hp: 30, ap: 4, move: 3, aim: 64, armor: 2, speed: 4,
+    weapon: { name: 'Riot shotgun', dmg: [3, 5], range: 5, typ: 'shotgun' },
+    abilities: [
+      { id: 'shot', name: 'Riot shotgun', ap: 2, kind: 'shot', text: '' },
+      { id: 'melee', name: 'Horn Strike', ap: 2, kind: 'melee', range: 1, melee: true, text: '' },
+      { id: 'pounce', name: 'Gore Charge', ap: 2, kind: 'pounce', range: 4, cd: 3, aim: 5, dmgAdd: 2, melee: true, text: '' },
+      { id: 'overwatch', name: 'Overwatch', ap: 2, kind: 'overwatch', text: '' },
+    ],
+    classId: 'tank',
+    passive: { id: 'none', name: '', text: '' },
+    tags: ['boss', 'rhino'],
+  },
+};
+
+export const defOf = (id) => HEROES[id] || RIVALS[id] || GRUNTS[id] || HELIX_BOSSES[id];
 // Operators that come from crates/shards. Level, op and Market operators join another way (v0.19).
 export const isShardHero = (id) => !!HEROES[id] && id !== 'rook' && !['level', 'op', 'market'].includes(HEROES[id].unlock?.kind);
 // v0.19: op-unlock operators join on the first clear of their op (also catches up older saves).

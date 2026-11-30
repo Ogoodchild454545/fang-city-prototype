@@ -61,7 +61,8 @@ export function grantsFor(s, lv) {
     grantHero(s, 'vesper');
     s.player.gotMedic = 1;
   }
-  if (lv >= 10 && !s.heroes.owned.anvil && !s.player.gotTank) {
+  // v0.24.0: new crews earn Anvil in prologue mission 5 instead (saves that already have him keep him)
+  if (lv >= 10 && !s.heroes.owned.anvil && !s.player.gotTank && !(s.prologue && s.prologue.gate)) {
     grantHero(s, 'anvil');
     s.player.gotTank = 1;
   }
