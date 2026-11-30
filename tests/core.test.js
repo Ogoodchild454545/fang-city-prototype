@@ -1898,7 +1898,7 @@ test('v0.22.3 hideout yard map loads; fallen enemies drop ammo and salvage, walk
   rook.ammo = 1;
   foe.hp = 0; foe.ko = 1;
   const d = T.dropLoot(b, foe);
-  assert.ok(d && d.scrap === 'scrap' && d.ammo >= 1, d);
+  assert.ok(d && IT.ITEMS[d.scrap] && IT.ITEMS[d.scrap].kind === 'salvage' && d.ammo >= 1, d);
   assert.equal(b.drops.length, 1);
   assert.equal(T.dropLoot(b, foe), null, 'a body only drops once');
   rook.x = foe.x; rook.y = foe.y;
@@ -1906,14 +1906,14 @@ test('v0.22.3 hideout yard map loads; fallen enemies drop ammo and salvage, walk
   T.collectDrops(b, rook, evs);
   assert.equal(b.drops.length, 0);
   assert.equal(rook.ammo, 1 + d.ammo);
-  assert.deepEqual(b.salvage, ['scrap']);
+  assert.deepEqual(b.salvage, [d.scrap]);
   assert.ok(evs.some((e) => e.typ === 'loot' && e.ammo === d.ammo));
   const s = newGame(T0, 4);
   s.stash = {};
   b.status = 'win';
   const res = T.resolveTactics(s, b);
-  assert.equal(s.stash.scrap, 1);
-  assert.deepEqual(res.salvage, ['scrap']);
+  assert.equal(s.stash[d.scrap], 1);
+  assert.deepEqual(res.salvage, [d.scrap]);
 });
 
 test('v0.22.5 generic grunts: non-playable, not PvP rivals, fill out ops behind one named mini-boss, and can fight', async () => {
@@ -1936,4 +1936,42 @@ test('v0.22.5 generic grunts: non-playable, not PvP rivals, fill out ops behind 
     loadout: { recs: {}, ammo: { rook: 6 }, medkits: {} }, enemyRecs: [{ lv: 1 }, { lv: 1 }, { lv: 1 }] });
   T.autoplay(b, 400);
   assert.ok(['win', 'loss'].includes(b.status), b.status);
+});
+
+test('v0.23.0 workshop: salvage breaks down into materials, recipes spend different mixes, mission-only circuits, resource buildings', async () => {
+  const WS = await import('../js/core/workshop.js');
+  const { BUILDINGS } = await import('../js/core/buildings.js');
+  const s = newGame(T0, 7);
+  assert.equal(s.metal, 0); assert.equal(s.circuit, 0);
+  for (const id of Object.keys(WS.SALVAGE)) assert.equal(IT.ITEMS[id].kind, 'salvage', id);
+  const seen = new Set(); for (let i = 0; i < 200; i++) seen.add(WS.rollSalvage(i / 200));
+  assert.deepEqual([...seen].sort(), Object.keys(WS.SALVAGE).sort());
+  // only Helix cases give circuits, and they only drop in fights
+  for (const [id, sv] of Object.entries(WS.SALVAGE)) assert.equal(!!sv.gives.circuit, id === 'hcase');
+  assert.ok(WS.RECIPES.some(WS.needsMission) && WS.RECIPES.some((r) => !WS.needsMission(r)));
+  assert.ok(new Set(WS.RECIPES.map((r) => JSON.stringify(r.need))).size === WS.RECIPES.length, 'recipes use different amounts');
+  for (const r of WS.RECIPES) assert.ok(r.res || IT.ITEMS[r.id], r.id);
+  // no Workshop, no crafting
+  assert.equal(WS.canMake(s, 'bat').ok, false);
+  s.base.buildings.push({ id: 'bw', t: 'workshop', x: 2, y: 2, lv: 1, till: 0, job: null, lt: false });
+  IT.addItem(s, 'scrap', 2); IT.addItem(s, 'rags', 1); IT.addItem(s, 'hcase', 2);
+  const r1 = WS.breakDown(s, 'scrap', 1);
+  assert.deepEqual(r1.got, { metal: 3, parts: 1 }); assert.equal(s.stash.scrap, 1);
+  const all = WS.breakAll(s);
+  assert.equal(all.n, 4); assert.ok(!s.stash.scrap && !s.stash.hcase);
+  assert.equal(s.metal, 6); assert.equal(s.cloth, 3); assert.equal(s.circuit, 2);
+  const parts0 = s.parts;
+  assert.ok(WS.make(s, 'bat').ok); assert.equal(s.stash.bat >= 1, true); assert.equal(s.metal, 3); assert.equal(s.parts, parts0 - 1);
+  const ammo0 = s.ammo; s.chem = 1;
+  assert.ok(WS.make(s, 'ammo').ok); assert.equal(s.ammo, ammo0 + 6); assert.equal(s.chem, 0);
+  assert.equal(WS.make(s, 'medkit').ok, false);
+  // resource buildings make the new materials, and the Workshop stores them
+  for (const [t, res] of [['scrapyard', 'metal'], ['stitch', 'cloth'], ['chemshed', 'chem'], ['workshop', 'parts']]) assert.equal(BUILDINGS[t].produce.res, res);
+  s.base.buildings.push({ id: 'by', t: 'scrapyard', x: 6, y: 2, lv: 1, till: 5, job: null, lt: false });
+  const m0 = s.metal;
+  const c = BS.collect(s, 'by');
+  assert.ok(c.ok && s.metal === m0 + 5, c);
+  // old saves get the new materials at 0
+  const old = JSON.parse(serialize(newGame(T0, 3))); for (const k of ['metal', 'cloth', 'chem', 'circuit']) delete old[k];
+  const back = deserialize(JSON.stringify(old)); assert.equal(back.cloth, 0); assert.equal(back.circuit, 0);
 });

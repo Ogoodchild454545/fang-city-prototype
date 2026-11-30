@@ -59,7 +59,11 @@ const W = (name, dmg, range, typ) => ({ name, dmg, range, typ });
 // slot = paper-doll kind; wpn = weapon profile for weapon slots; give = where it drops from.
 export const ITEMS = {
   // --- salvage (not worn; picked off fallen rivals, broken down at the bench) ---
-  scrap: { name: 'Salvage', q: 'worn', kind: 'salvage', src: 'drop', text: 'Picked off a fallen rival. Break it down for parts.' },
+  scrap: { name: 'Scrap bundle', q: 'worn', kind: 'salvage', src: 'drop', art: 'sv-scrap', text: 'Bent pipe and rebar off a fallen rival. Breaks down into scrap metal and parts at the Workshop.' },
+  rags: { name: 'Torn jacket', q: 'worn', kind: 'salvage', src: 'drop', art: 'sv-rags', text: 'Ripped off a fallen rival. Breaks down into cloth at the Workshop.' },
+  battery: { name: 'Cracked battery', q: 'worn', kind: 'salvage', src: 'drop', art: 'sv-battery', text: 'Still sloshing. Breaks down into chemicals and scrap metal at the Workshop.' },
+  radio: { name: 'Busted radio', q: 'worn', kind: 'salvage', src: 'drop', art: 'sv-radio', text: 'Dead, but full of parts. Breaks down at the Workshop.' },
+  hcase: { name: 'Helix case', q: 'street', kind: 'salvage', src: 'drop', art: 'sv-case', text: 'A sealed Helix kit case. Only found in fights. Breaks down into a Helix circuit and parts.' },
   // --- primary guns ---
   carbine: { name: 'Dockside Carbine', slot: 'primary', q: 'street', wpn: W('Carbine', [3, 5], 8, 'rifle'), carry: 2, text: 'Old but true. Ammo goes further.' },
   sawnoff: { name: 'Sawn-off Shotgun', slot: 'primary', q: 'street', wpn: W('Sawn-off', [4, 6], 4, 'shotgun'), text: 'Brutal across a table, useless across a yard.' },

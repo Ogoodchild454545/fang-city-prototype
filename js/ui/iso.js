@@ -41,7 +41,7 @@ export function spriteNames(st) {
 export function preload(onAll, names = ALL_SPRITES) {
   const list = [...new Set(names)];
   const tex = ['ground', 'grass', 'asphalt'];
-  const icons = { icon_cash: 'assets/icons/cash.webp', icon_influence: 'assets/icons/rep.webp', icon_ammo: 'assets/icons/ammo.webp', icon_medkits: 'assets/icons/medkit.webp', icon_parts: 'assets/icons/parts.webp' };
+  const icons = { icon_cash: 'assets/icons/cash.webp', icon_influence: 'assets/icons/rep.webp', icon_ammo: 'assets/icons/ammo.webp', icon_medkits: 'assets/icons/medkit.webp', icon_parts: 'assets/icons/parts.webp', icon_metal: 'assets/icons/metal.webp', icon_cloth: 'assets/icons/cloth.webp', icon_chem: 'assets/icons/chem.webp' };
   let need = list.length + tex.length + Object.keys(icons).length;
   const done = () => { loaded++; if (--need === 0) onAll?.(); };
   for (const n of list) want(n, done);

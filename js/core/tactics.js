@@ -10,6 +10,7 @@ import { inB, tile, tutorialMap, avenueMap, alleyMap, crossingMap, pickDeploys, 
 import { mapFromJson } from './mapfmt.js';
 import { propDef } from './catalog.js';
 import { findMatch, pvpStake, settlePvp, opponentLabel } from './pvp.js';
+import { rollSalvage } from './workshop.js';
 import { statsFor, defaultEquip, rollBattleLoot, rollBlueprintLoot, rollItem, addItem, ITEMS } from './items.js';
 
 export const MANH = (ax, ay, bx, by) => Math.abs(ax - bx) + Math.abs(ay - by);
@@ -26,7 +27,7 @@ export function dropLoot(b, u) {
   const ammo = gunOf(u) ? 2 : 1;
   const hit = b.drops.find((d) => d.x === u.x && d.y === u.y);
   if (hit) { hit.ammo = (hit.ammo || 0) + ammo; return hit; }
-  const d = { x: u.x, y: u.y, ammo, scrap: 'scrap' };
+  const d = { x: u.x, y: u.y, ammo, scrap: rollSalvage(rngNext(b)) };
   b.drops.push(d);
   return d;
 }

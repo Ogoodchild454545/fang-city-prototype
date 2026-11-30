@@ -12,6 +12,9 @@ import { itemImg } from './character.js';
 import { esc, ico } from './fmt.js';
 import { forget } from './tutor.js';
 import * as Audio from './audio.js';
+import * as WSC from '../core/workshop.js';
+import * as WSU from './workshop.js';
+import * as BS from '../core/base.js';
 
 export const STEPS = ['story', 'm1', 'base', 'craft', 'equip', 'm2', 'tour', 'done'];
 // Battle teaching steps are re-armed when the intro starts, so the guided fight always teaches.
@@ -278,7 +281,7 @@ export function baseCard(ctx) {
   else if (it.step === 'base') {
     line = place ? 'Drag it to a clear spot, then tap <b>✔</b> to build.' : 'Ice doesn’t pay rent. Cash does. Build a <b>Knock-off Stall</b>.';
     cta = place ? '' : '<button class="btn sm red" data-act="openBuild">Build</button>';
-  } else if (it.step === 'craft') { line = 'The crate had more than Ice: scrap and tools. Make Rook something useful.'; cta = '<button class="btn sm red" data-act="introBench">Open the bench</button>'; }
+  } else if (it.step === 'craft') { line = 'The crate had salvage too. Set up a <b>Workshop</b>: break it down, then make Rook something useful.'; cta = '<button class="btn sm red" data-act="introBench">Open the Workshop</button>'; }
   else if (it.step === 'equip') {
     const nm = esc((ITEMS[it.item] || {}).name || 'new gear');
     line = equipped(s) ? 'Rook’s geared up. Helix won’t wait.' : `Gear sitting in the stash does nothing. Put the <b>${nm}</b> on Rook.`;
@@ -299,6 +302,7 @@ export const glow = (s, what) => ((active(s) && what === 'build' && s.intro.step
 // on Next op (the story) left open for the player to start.
 export const BASE_TOUR = [
   { f: 'den', building: 'den', text: '<b>The Den</b>: the heart of the hideout. Upgrade it to raise every other building’s max level.' },
+  { f: 'workshop', building: 'workshop', text: 'Your <b>Workshop</b>: break salvage from fights into metal, cloth, parts and chemicals, then make gear. Build a Scrap Yard, Stitch Shop or Chem Shed for more.' },
   { f: 'stall', building: 'stall', text: 'Your <b>Knock-off Stall</b> makes Cash over time. Tap the coin bubble over it to collect.' },
   { f: 'buildings', sel: '.hud-br [data-act="openBuild"]', text: '<b>Build</b>: new buildings and upgrades. More open as your Den and level grow. Tap any building to upgrade it.' },
   { f: 'builders', sel: '[data-act="builders"]', text: '<b>Builders</b>: every build or upgrade keeps one busy until it’s done.' },
@@ -400,35 +404,21 @@ function baseTour(ctx) {
   draw();
 }
 
-// ---------------------------------------------------------------- scrap bench (a light Factory preview)
+// ---------------------------------------------------------------- first craft at the Workshop (v0.23.0)
+// The crate's salvage goes to a Workshop Rook sets up next to the Den: break it down, make two things.
 export const BENCH = ['leather', 'workboots', 'bat'];
-export const BENCH_PARTS = 3, BENCH_GIFT = 6;
-function benchHtml(ctx) {
-  const s = ctx.state, it = s.intro;
-  const done = it.made || [];
-  const left = Math.max(0, Math.floor(s.parts || 0));
-  const rows = BENCH.map((id) => {
-    const item = ITEMS[id], q = QUALITY[item.q];
-    const made = done.includes(id);
-    const worn = Object.values(s.heroes.owned.rook.equip || {}).includes(id);
-    const bits = [item.hp ? `+${item.hp} HP` : '', item.dodge ? `+${item.dodge} dodge` : '', item.mdmg ? `+${item.mdmg} melee` : '', item.wpn ? `${item.wpn.dmg[0]}–${item.wpn.dmg[1]} dmg` : ''].filter(Boolean).join(' · ');
-    const btn = made ? `<span class="tiny gold">${worn ? 'On Rook ✔' : 'Made ✔ · in the stash'}</span>`
-      : `<button class="btn sm red" data-act="introCraft" data-id="${id}" ${left < BENCH_PARTS || done.length >= 2 ? 'disabled' : ''}>Craft · ${ico('parts')} ${BENCH_PARTS}</button>`;
-    return `<div class="benchrow ${made ? 'made' : ''}"><span class="iframe q-${item.q}">${itemImg(id)}</span>
-      <div class="grow"><b style="color:${q.col}">${esc(item.name)}</b><div class="tiny dim">${esc(q.name)} · ${bits}</div></div>${btn}</div>`;
-  }).join('');
-  return `<div class="facp introbenchp"><div class="fachead"><img loading="lazy" decoding="async" src="assets/base/factory.webp" alt=""><div><div class="h" style="font-size:22px">Scrap bench</div>
-      <div class="tiny dim">Scrap from the Helix crate: ${ico('parts')} <b>${left}</b> parts · craft up to 2</div></div></div>
-    <div class="benchlist">${rows}</div>
-    <div class="row" style="margin-top:8px;align-items:center"><div class="tiny faint grow">Parts + a blueprint make gear. The full Factory opens at player Lv 7.</div>
-    <button class="btn ${done.length ? 'red' : ''}" data-act="introBenchDone" ${done.length ? '' : 'disabled'}>${done.length ? 'That’ll do' : 'Craft one first'}</button></div></div>`;
-}
+export const BENCH_GIFT = { scrap: 2, rags: 2 };
+const benchOpts = (s) => () => ({ recipes: BENCH, made: s.intro.made || [] });
 export function openBench(ctx) {
   const s = ctx.state;
-  if (!s.intro.gift) { s.parts = (s.parts || 0) + BENCH_GIFT; s.intro.gift = 1; ctx.save(); }
-  ctx.modal(benchHtml(ctx), { cls: 'facmodal introbench' });
+  if (!WSC.workshopBuilt(s)) {
+    const spot = BS.findFreeSpot(s.base, 'workshop', BS.DEN_POS.x + 4, BS.DEN_POS.y);
+    if (spot) s.base.buildings.push({ id: 'b' + s.base.nextId++, t: 'workshop', x: spot.x, y: spot.y, lv: 1, till: 0, job: null, lt: false });
+  }
+  if (!s.intro.gift) { for (const [id, n] of Object.entries(BENCH_GIFT)) addItem(s, id, n); s.intro.gift = 1; }
+  ctx.save();
+  WSU.openWorkshop(ctx, benchOpts(s));
 }
-const refreshBench = (ctx) => { const el = document.querySelector('.introbench .sheet'); if (el) el.innerHTML = '<button class="x" data-act="closeModal">✕</button>' + benchHtml(ctx); };
 
 export const actions = {
   introM1: (ctx) => startM1(ctx),
@@ -442,11 +432,11 @@ export const actions = {
     const s = ctx.state, it = s.intro, id = el.dataset.id;
     it.made ||= [];
     if (!BENCH.includes(id) || it.made.includes(id) || it.made.length >= 2) return;
-    if ((s.parts || 0) < BENCH_PARTS) return ctx.toast(`Need ${BENCH_PARTS} parts`);
-    s.parts -= BENCH_PARTS; addItem(s, id, 1); it.made.push(id); it.crafted = it.made.length;
-    s.stats.crafted = (s.stats.crafted || 0) + 1;
-    Audio.play('collect'); ctx.toast(`${ITEMS[id].name} crafted`);
-    ctx.save(); refreshBench(ctx);
+    const r = WSC.make(s, id, { bench: 1 });
+    if (!r.ok) return ctx.toast(r.reason);
+    it.made.push(id); it.crafted = it.made.length;
+    Audio.play('collect'); ctx.toast(`${ITEMS[id].name} made`);
+    ctx.save(); WSU.refreshWorkshop(ctx);
   },
   introEquipDone: (ctx) => {
     const s = ctx.state;

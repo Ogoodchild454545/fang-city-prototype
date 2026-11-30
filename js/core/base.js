@@ -3,7 +3,7 @@
 import { MAP_N, BUILDINGS, OBSTACLES, lvCap, costOf, timeOf, rateOf, tillOf, storeOf, housingOf } from './buildings.js';
 import { DISTRICTS } from './data.js';
 import { rngNext, rngInt, rngPick } from './rng.js';
-const RES_LABEL = { cash: 'Cash', influence: 'Rep', teeth: 'Ice', ammo: 'Ammo', medkits: 'Medkits', parts: 'Parts' };
+const RES_LABEL = { cash: 'Cash', influence: 'Rep', teeth: 'Ice', ammo: 'Ammo', medkits: 'Medkits', parts: 'Parts', metal: 'Scrap metal', cloth: 'Cloth', chem: 'Chemicals' };
 
 const N = MAP_N;
 export const DEN_POS = { x: 18, y: 18 };
@@ -159,9 +159,9 @@ export function buildersBusy(state) {
 }
 export const buildersFree = (state) => state.base.builders - buildersBusy(state);
 
-export const STOCK_RES = ['cash', 'influence', 'ammo', 'medkits', 'parts'];
+export const STOCK_RES = ['cash', 'influence', 'ammo', 'medkits', 'parts', 'metal', 'cloth', 'chem'];
 export function caps(state) {
-  const c = { cash: 0, influence: 0, ammo: 0, medkits: 0, parts: 0 };
+  const c = { cash: 0, influence: 0, ammo: 0, medkits: 0, parts: 0, metal: 0, cloth: 0, chem: 0 };
   for (const b of state.base.buildings) {
     for (const r of STOCK_RES) c[r] += storeOf(b.t, b.lv, r);
   }
@@ -188,9 +188,9 @@ export function gain(state, res, amount) {
   if (amount <= 0) return 0;
   if (res === 'teeth') { state.teeth += amount; return amount; }
   const cap = caps(state)[res];
-  const room = Math.max(0, cap - state[res]);
+  const room = Math.max(0, cap - (state[res] || 0));
   const v = Math.min(room, amount);
-  state[res] += v;
+  state[res] = (state[res] || 0) + v;
   if (res === 'cash') { state.lifetime += v; state.runEarnings = (state.runEarnings || 0) + v; }
   return v;
 }

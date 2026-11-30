@@ -199,10 +199,16 @@ with sync_playwright() as p:
     assert pg.evaluate("window.__game.state.intro.step") == 'craft'
     card = pg.locator('.introcard').inner_text(); print('card', card); assert 'INTRO 3/5' in card.upper()
 
-    # ---------------- 4. scrap bench: craft two, put one on Rook ----------------
-    tap(pg, '[data-act="introBench"]'); pg.wait_for_selector('.introbench')
-    assert pg.evaluate("window.__game.state.parts") >= 6
+    # ---------------- 4. v0.23.0 Workshop: Rook sets one up, breaks the crate's salvage down, makes two things ----------------
+    tap(pg, '[data-act="introBench"]'); pg.wait_for_selector('.introbench.wsmodal')
+    st0 = pg.evaluate("(()=>{const s=window.__game.state; return {ws: s.base.buildings.filter(b=>b.t==='workshop'&&b.lv>=1).length, scrap: s.stash.scrap||0, rags: s.stash.rags||0}})()")
+    print('workshop', st0); assert st0['ws'] == 1 and st0['scrap'] >= 2 and st0['rags'] >= 2, st0
     assert pg.locator('.introbench [data-act="introBenchDone"][disabled]').count() == 1
+    assert pg.locator('[data-act="introCraft"][data-id="leather"][disabled]').count() == 1, 'nothing to make with before breaking down'
+    shot(pg, 'workshop-salvage')
+    tap(pg, '[data-act="wsBreakAll"]'); pg.wait_for_timeout(200)
+    m = pg.evaluate("(()=>{const s=window.__game.state; return {metal:s.metal, cloth:s.cloth, parts:s.parts, scrap:s.stash.scrap||0}})()"); print('mats', m)
+    assert m['metal'] >= 6 and m['cloth'] >= 6 and m['scrap'] == 0, m
     tap(pg, '[data-act="introCraft"][data-id="leather"]'); tap(pg, '[data-act="introCraft"][data-id="workboots"]')
     assert pg.locator('[data-act="introCraft"][data-id="bat"][disabled]').count() == 1, 'only two crafts'
     stash = pg.evaluate("window.__game.state.stash"); assert stash.get('leather') == 1 and stash.get('workboots') == 1, stash
@@ -325,7 +331,7 @@ with sync_playwright() as p:
         if f == 'story': shot(pg, 'base-tour-story'); assert 'Next op' in cap.inner_text() and 'story' in cap.inner_text()
         tap(pg, '[data-tour="next"]')
     print('tour', feats)
-    for must in ['den', 'stall', 'buildings', 'builders', 'crew', 'ops', 'energy', 'level', 'story']: assert must in feats, must
+    for must in ['den', 'workshop', 'stall', 'buildings', 'builders', 'crew', 'ops', 'energy', 'level', 'story']: assert must in feats, must
     assert feats[-1] == 'story'
     assert intro(pg)['step'] == 'done' and not pg.locator('.introlock').count()
     assert pg.locator('.nextop.introglow').count() == 1, 'Next op is left glowing for the story'

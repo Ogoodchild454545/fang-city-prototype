@@ -12,6 +12,7 @@ import * as P from '../core/progression.js';
 import * as O from '../core/ops.js';
 import { TROOPS_UI } from './crew.js';
 import * as FAC from './facilities.js';
+import * as WS from './workshop.js';
 import * as Intro from './intro.js';
 
 let view = null;
@@ -135,6 +136,7 @@ function onTap(ctx, hit) {
     const b = hit.kind === 'building' && BS.byId(s, hit.id);
     if (b && b.lv >= 1 && b.t === 'clinic' && P.clinicBuilt(s)) FAC.openClinic(ctx);
     if (b && b.lv >= 1 && b.t === 'factory') FAC.openFactory(ctx);
+    if (b && b.lv >= 1 && b.t === 'workshop') WS.openWorkshop(ctx);
     return;
   }
   u.sel = null; syncGhost(ctx); panel(ctx);
@@ -220,6 +222,7 @@ function buildingPanel(ctx, b, now) {
   if ((b.t === 'gym' || b.t === 'bunk') && TROOPS_UI) btns.push(`<button class="act2" data-act="gotoCrew" data-sub="army"><span class="i">🐾</span>Crew<span class="c">train</span></button>`);
   if (b.t === 'armoury') btns.push(`<button class="act2" data-act="gotoCrew" data-sub="upgrades"><span class="i">🔫</span>Troops<span class="c">upgrade</span></button>`);
   if (b.t === 'clinic' && b.lv >= 1 && P.clinicBuilt(s)) btns.push(`<button class="act2 red" data-act="openClinic"><span class="i">🛏</span>Beds<span class="c">${s.clinic.length}/${P.clinicSlots(s)}</span></button>`);
+  if (b.t === 'workshop' && b.lv >= 1) btns.push(`<button class="act2 red" data-act="openWorkshop"><span class="i">${ico('metal')}</span>Workshop<span class="c">craft</span></button>`);
   if (b.t === 'factory' && b.lv >= 1) btns.push(`<button class="act2 red" data-act="openFactory"><span class="i">⚙</span>Bench<span class="c">craft</span></button>`);
   if (b.t === 'family') btns.push(`<button class="act2" data-act="family"><span class="i">🤝</span>Family<span class="c">soon</span></button>`);
   if (d.turret || b.t === 'den') btns.push(`<button class="act2" data-act="gotoCity"><span class="i">⚔</span>Raid<span class="c">rivals</span></button>`);
@@ -304,7 +307,7 @@ function infoModal(ctx, b) {
   const rows = [];
   const row = (k, a, c) => rows.push(`<tr><td class="dim">${k}</td><td>${a}</td><td class="green">${c ?? ''}</td></tr>`);
   const can = nx <= d.maxLv;
-  if (d.produce) row(d.produce.res === 'cash' ? 'Cash per hour' : 'Rep per hour', fmt(rateOf(b.t, lv) * 3600), can ? fmt(rateOf(b.t, nx) * 3600) : null);
+  if (d.produce) row(`${resName(d.produce.res)} per hour`, fmt(rateOf(b.t, lv) * 3600), can ? fmt(rateOf(b.t, nx) * 3600) : null);
   if (d.produce) row('Holds', fmt(tillOf(b.t, lv)), can ? fmt(tillOf(b.t, nx)) : null);
   if (d.store) for (const r of ['cash', 'influence']) if (storeOf(b.t, lv, r)) row(`Stores ${resName(r)}`, fmt(storeOf(b.t, lv, r)), can ? fmt(storeOf(b.t, nx, r)) : null);
   if (d.housing) row('Troop space', housingOf(b.t, lv), can ? housingOf(b.t, nx) : null);

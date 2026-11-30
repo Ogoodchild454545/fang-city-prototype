@@ -19,8 +19,12 @@ export const ICO = {
   ammo: 'assets/icons/ammo-64.webp',
   medkits: 'assets/icons/medkit-64.webp',
   parts: 'assets/icons/parts-64.webp',
+  metal: 'assets/icons/metal-64.webp',
+  cloth: 'assets/icons/cloth-64.webp',
+  chem: 'assets/icons/chem-64.webp',
+  circuit: 'assets/icons/circuit-64.webp',
 };
-const NAMES = { influence: 'Rep', cash: 'Cash', teeth: 'Ice', ammo: 'Ammo', medkits: 'Medkits', parts: 'Parts' };
+const NAMES = { influence: 'Rep', cash: 'Cash', teeth: 'Ice', ammo: 'Ammo', medkits: 'Medkits', parts: 'Parts', metal: 'Scrap metal', cloth: 'Cloth', chem: 'Chemicals', circuit: 'Helix circuit' };
 export const resName = (r) => NAMES[r] || r;
 export const ico = (r, cls = 'ico-img') => `<img loading="lazy" decoding="async" class="${cls}" src="${ICO[r] || ICO.cash}" alt="${resName(r)}">`;
 export function dur(sec) {
