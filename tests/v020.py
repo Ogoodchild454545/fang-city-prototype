@@ -175,6 +175,13 @@ with sync_playwright() as p:
     assert all(pg.evaluate(f"JSON.parse(localStorage.getItem('fangcity.hints')||'{{}}')['{i}']") == 1 for i in ['turn', 'move', 'cover', 'odds', 'end', 'look'])
     force_win(pg)
     assert pg.evaluate("window.__game.state.intro.step") == 'base'
+    # v0.23.2: a won mission drops a loot box; tapping it reveals one reward in its rarity colour
+    assert pg.locator('.resultov .lbox').count() == 1
+    shot(pg, 'lootbox-closed')
+    tap(pg, '.resultov .lbox'); pg.wait_for_selector('.resultov .lbox.open', timeout=3000); pg.wait_for_timeout(500)
+    lq = pg.locator('.resultov .lbox .lbq').inner_text(); print('loot box', lq, pg.locator('.resultov .lbox').inner_text().replace('\n', ' | '))
+    assert lq.upper() in ['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY'], lq
+    shot(pg, 'lootbox-open')
     tap(pg, '.resultov [data-act="closeModal"].red, .resultov .btn.red')
     pg.wait_for_selector('.introsb'); pg.wait_for_timeout(400)
     s = sb(pg); print('beat', s); assert s['tag'].upper() == 'AFTER THE JOB' and s['dots'] == 0
@@ -211,7 +218,7 @@ with sync_playwright() as p:
     assert m['metal'] >= 6 and m['cloth'] >= 6 and m['scrap'] == 0, m
     tap(pg, '[data-act="introCraft"][data-id="leather"]'); tap(pg, '[data-act="introCraft"][data-id="workboots"]')
     assert pg.locator('[data-act="introCraft"][data-id="bat"][disabled]').count() == 1, 'only two crafts'
-    stash = pg.evaluate("window.__game.state.stash"); assert stash.get('leather') == 1 and stash.get('workboots') == 1, stash
+    stash = pg.evaluate("window.__game.state.stash"); assert stash.get('ws_leather') == 1 and stash.get('ws_workboots') == 1, stash
     assert not pg.locator('[data-act="introEquip"]').count(), 'equipping happens in Rook\'s gear screen'
     assert 'emoji' not in pg.locator('.introbench').inner_html() and pg.locator('.introbench img.iimg').count() >= 3
     shot(pg, 'bench')
@@ -234,10 +241,10 @@ with sync_playwright() as p:
     shot(pg, 'equip-step')
     tap(pg, '.cslot[data-slot="jacket"]')
     co = pg.locator('.introcoach').inner_text(); print('coach', co); assert 'Leather Jacket' in co
-    assert pg.locator('.sitem.introglow[data-id="leather"]').count() == 1
+    assert pg.locator('.sitem.introglow[data-id="ws_leather"]').count() == 1
     shot(pg, 'equip-pick')
-    tap(pg, '.sitem[data-id="leather"]')
-    assert pg.evaluate("window.__game.state.heroes.owned.rook.equip.jacket") == 'leather'
+    tap(pg, '.sitem[data-id="ws_leather"]')
+    assert pg.evaluate("window.__game.state.heroes.owned.rook.equip.jacket") == 'ws_leather'
     co = pg.locator('.introcoach').inner_text(); print('coach', co); assert re.search(r'HP (\d+) → (\d+)', co) and 'Dodge 0 → 2' in co, co
     shot(pg, 'equip-done')
     tap(pg, '.introcoach [data-act="introEquipDone"]')

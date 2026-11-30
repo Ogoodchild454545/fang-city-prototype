@@ -1108,7 +1108,7 @@ test('v0.9 items: 12 slots (13 before v0.14), quality tiers, equip/unequip moves
 });
 
 test('v0.11 rarity, 62 items with art, level gates, sources, blueprints and the Factory', () => {
-  const gear = IT.ITEM_IDS.filter((id) => IT.ITEMS[id].kind !== 'salvage');
+  const gear = IT.ITEM_IDS.filter((id) => IT.ITEMS[id].kind !== 'salvage' && IT.ITEMS[id].src !== 'craft');
   assert.equal(gear.length, 62);
   assert.deepEqual(Object.values(IT.QUALITY).map((q) => q.name), ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary']);
   for (const id of gear) {
@@ -1961,7 +1961,7 @@ test('v0.23.0 workshop: salvage breaks down into materials, recipes spend differ
   assert.equal(all.n, 4); assert.ok(!s.stash.scrap && !s.stash.hcase);
   assert.equal(s.metal, 6); assert.equal(s.cloth, 3); assert.equal(s.circuit, 2);
   const parts0 = s.parts;
-  assert.ok(WS.make(s, 'bat').ok); assert.equal(s.stash.bat >= 1, true); assert.equal(s.metal, 3); assert.equal(s.parts, parts0 - 1);
+  assert.ok(WS.make(s, 'bat').ok); assert.equal(s.stash.ws_bat, 1); assert.equal(IT.ITEMS.ws_bat.q, 'worn'); assert.equal(s.metal, 3); assert.equal(s.parts, parts0 - 1);
   const ammo0 = s.ammo; s.chem = 1;
   assert.ok(WS.make(s, 'ammo').ok); assert.equal(s.ammo, ammo0 + 6); assert.equal(s.chem, 0);
   assert.equal(WS.make(s, 'medkit').ok, false);
@@ -1980,4 +1980,27 @@ test('v0.23.1 Helix grunts share the faction tag and the badge art exists', asyn
   const H = await import('../js/core/heroes.js');
   for (const id of Object.keys(H.GRUNTS)) assert.equal(H.GRUNTS[id].faction, 'helix', id);
   assert.ok(readFileSync(new URL('../assets/icons/helix-48.webp', import.meta.url)).length > 500);
+});
+
+test('v0.23.2 loot boxes: five tiers, rarer is rarer, harder missions tilt up, every reward kind grants', async () => {
+  const LB = await import('../js/core/lootbox.js');
+  const o0 = LB.tierOdds(0), o1 = LB.tierOdds(1);
+  assert.equal(o0.length, 5);
+  for (let i = 1; i < 5; i++) assert.ok(o0[i] < o0[i - 1] && o1[i] < o1[i - 1], `tier ${i}`);
+  assert.ok(o1[0] < o0[0] && o1[4] > o0[4] && o1[3] > o0[3]);
+  const h = { rng: 9 }, kinds = new Set(), tiers = new Set();
+  const s = newGame(T0, 5); const c0 = s.cash, t0 = s.teeth;
+  for (let i = 0; i < 600; i++) {
+    const b = LB.rollLootBox(h, i % 2); kinds.add(b.kind); tiers.add(b.q);
+    if (b.item) assert.equal(IT.ITEMS[b.item].q, b.q, 'gear matches its box rarity');
+    if (i < 60) LB.grantLootBox(s, b);
+  }
+  assert.deepEqual([...kinds].sort(), ['cash', 'gear', 'ice', 'mats']);
+  assert.equal(tiers.size, 5);
+  assert.ok(s.cash > c0 || s.teeth > t0);
+  // a won op hands one over
+  const b = T.startBattle({ map: tutorialMap(), player: ['rook'], enemy: ['grat'], seed: 2, label: 'x', kind: 'op', pvp: false, loadout: { recs: {}, ammo: { rook: 6 }, medkits: {} } });
+  b.status = 'win';
+  const res = T.resolveTactics(newGame(T0, 6), b);
+  assert.ok(res.box && LB.TIERS.includes(res.box.q), res.box);
 });

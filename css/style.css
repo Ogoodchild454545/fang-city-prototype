@@ -1318,3 +1318,13 @@ em.up{color:#7bd36a}em.dn{color:#ff6b5e}
 .hxwrap{position:relative;flex:none;display:block;line-height:0}
 .tihead .hxwrap img.hxb{position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:0;object-fit:contain}
 .hxtag{color:#3fd0c8;font-weight:700;letter-spacing:.04em}
+/* v0.23.2 loot box */
+.rt.lbox{cursor:pointer;position:relative;--lbc:#e0a526}
+.rt.lbox .lbimg{width:46px;height:46px;object-fit:contain;filter:drop-shadow(0 0 6px rgba(255,170,40,.55));animation:lbbob 1.6s ease-in-out infinite}
+.rt.lbox.opening .lbimg{animation:lbshake .12s linear infinite}
+.rt.lbox.open{border-color:var(--lbc);box-shadow:0 0 0 1px var(--lbc),0 0 18px -2px var(--lbc);animation:lbburst .5s ease-out}
+.rt.lbox.open .lbico{width:40px;height:40px}
+.rt.lbox .lbq{font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+@keyframes lbbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes lbshake{0%{transform:rotate(-7deg)}50%{transform:rotate(7deg) scale(1.06)}100%{transform:rotate(-7deg)}}
+@keyframes lbburst{0%{transform:scale(.7);filter:brightness(2.2)}60%{transform:scale(1.08)}100%{transform:scale(1);filter:none}}

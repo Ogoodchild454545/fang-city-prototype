@@ -141,6 +141,17 @@ export const ITEMS = {
   medkitpro: { name: 'Combat Med Kit', slot: 'consumable', q: 'custom', medCarry: 2, hp: 1, bp: 1, text: 'Stolen from a field hospital. Fully stocked.' },
 };
 for (const id of ['pumpgun', 'stabvest', 'machete', 'helmet', 'trench']) ITEMS[id].bp = 1;
+// v0.23.2: anything built in the Workshop is Common. Better pieces get a Common "workshop" copy with
+// trimmed stats (ws_<id>); the original rarity only comes from loot boxes and drops.
+export const wsId = (id) => (ITEMS['ws_' + id] ? 'ws_' + id : id);
+for (const id of ['bat', 'leather', 'workboots', 'molotov', 'stabvest', 'silenced', 'nvgoggles']) {
+  const b = ITEMS[id], f = 1 - 0.2 * QUALITY[b.q].rank;
+  const c = { ...b, q: 'worn', src: 'craft', art: b.art || id, lv: 1, name: `${b.name} (workshop)`, text: `Built in your Workshop: always Common. ${b.text || ''}`.trim() };
+  delete c.bp;
+  for (const k of ['hp', 'aim', 'dodge', 'crit', 'armor', 'mdmg', 'move', 'speed']) if (typeof c[k] === 'number' && c[k] > 0) c[k] = Math.max(1, Math.round(c[k] * f));
+  if (c.wpn) { const d = c.wpn.dmg; c.wpn = { ...c.wpn, dmg: [Math.max(1, Math.round(d[0] * f)), Math.max(Math.max(1, Math.round(d[0] * f)), Math.round(d[1] * f))] }; }
+  ITEMS['ws_' + id] = c;
+}
 for (const [id, it] of Object.entries(ITEMS)) { it.id = id; it.lv ||= QUALITY[it.q].lv; it.src ||= 'loot'; }
 export const ITEM_IDS = Object.keys(ITEMS);
 export const itemDef = (id) => ITEMS[id] || null;
@@ -304,7 +315,7 @@ export function previewEquip(s, heroId, itemId, slotId) {
 const DROP_W = { worn: 6, street: 5, tuned: 2, custom: 0.6, legend: 0.12 };
 export function rollItem(holder, { minQ = 0, bonus = 0, rewards = false } = {}) {
   // level-unlock items never drop; reward-only items only drop from reward rolls (vault crates)
-  const pool = ITEM_IDS.filter((id) => QUALITY[ITEMS[id].q].rank >= minQ && !['level', 'drop'].includes(ITEMS[id].src) && ITEMS[id].kind !== 'salvage' && (rewards || ITEMS[id].src !== 'reward'));
+  const pool = ITEM_IDS.filter((id) => QUALITY[ITEMS[id].q].rank >= minQ && !['level', 'drop', 'craft'].includes(ITEMS[id].src) && ITEMS[id].kind !== 'salvage' && (rewards || ITEMS[id].src !== 'reward'));
   const w = pool.map((id) => DROP_W[ITEMS[id].q] * (QUALITY[ITEMS[id].q].rank >= 2 ? 1 + bonus : 1));
   let r = rngNext(holder) * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i]; }

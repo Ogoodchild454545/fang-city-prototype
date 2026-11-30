@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.23.1)
+# Fang City: Animal Gangs (playable prototype v0.23.2)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,13 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.23.2 (Loot boxes)
+
+- Every won mission (intro, ops, season) drops a **loot box** on the victory screen. Tap it: it shakes, bursts in its rarity colour and shows one reward.
+- Rarity: Common 50%, Uncommon 28%, Rare 14%, Epic 6%, Legendary 2% against Lv 1 foes, tilting to 34 / 27 / 22 / 12 / 5% against Lv 7+ foes.
+- Reward kind: gear 40% (an item of the box's rarity, so better stats per tier), materials 30% (4-22 of scrap metal, cloth, chemicals or parts, plus 1-4 Helix circuits from Rare up), Cash 20% (150-2,500) and Ice 10% (2-30).
+- **Anything built in the Workshop is always Common.** Uncommon-and-up recipes now make a "(workshop)" Common copy with trimmed stats.
 
 ## v0.23.1 (Helix look)
 

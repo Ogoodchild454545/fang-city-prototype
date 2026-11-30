@@ -11,7 +11,7 @@ const needHtml = (s, need) => Object.entries(need).map(([k, v]) => `<span class=
 const gotText = (got) => Object.entries(got).map(([k, v]) => `+${v} ${resName(k).toLowerCase()}`).join(', ');
 
 function recipeRow(s, r, btn) {
-  const it = ITEMS[r.id];
+  const it = ITEMS[r.res ? '' : (ITEMS['ws_' + r.id] ? 'ws_' + r.id : r.id)];
   const art = r.res ? `<img class="iimg" src="assets/icons/${r.res === 'medkits' ? 'medkit' : r.res}.webp" alt="">` : itemImg(r.id);
   const q = it ? QUALITY[it.q] : null;
   const tag = WS.needsMission(r) ? ' <span class="tiny gold">mission parts</span>' : '';

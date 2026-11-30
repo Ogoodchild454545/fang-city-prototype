@@ -78,7 +78,7 @@ function goStep(s, id) {
   s.intro.step = id;
   if (id === 'base') s.intro.b0 = builds(s);
   if (id === 'equip') {
-    const rec = s.heroes.owned.rook, item = (s.intro.made || [])[0] || 'leather';
+    const rec = s.heroes.owned.rook, item = (s.intro.out || s.intro.made || [])[0] || 'leather';
     s.intro.e0 = s.stats.equips || 0;
     s.intro.item = item;
     s.intro.slot = targetSlot(rec, item, s, 'rook');
@@ -434,8 +434,8 @@ export const actions = {
     if (!BENCH.includes(id) || it.made.includes(id) || it.made.length >= 2) return;
     const r = WSC.make(s, id, { bench: 1 });
     if (!r.ok) return ctx.toast(r.reason);
-    it.made.push(id); it.crafted = it.made.length;
-    Audio.play('collect'); ctx.toast(`${ITEMS[id].name} made`);
+    it.made.push(id); (it.out ||= []).push(r.out); it.crafted = it.made.length;
+    Audio.play('collect'); ctx.toast(`${r.name} made`);
     ctx.save(); WSU.refreshWorkshop(ctx);
   },
   introEquipDone: (ctx) => {

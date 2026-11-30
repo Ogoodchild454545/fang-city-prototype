@@ -1,7 +1,7 @@
 // v0.23.0 Workshop: the hideout's crafting place. Salvage (picked off fallen rivals in ops and missions) is
 // broken down into materials; recipes spend different mixes of them. Helix circuits only come out of
 // Helix cases, which only drop in fights, so the best recipes need mission loot.
-import { ITEMS, addItem } from './items.js';
+import { ITEMS, addItem, wsId } from './items.js';
 
 // Materials live on the save as plain numbers (s.metal, s.cloth, s.parts, s.chem, s.circuit).
 export const MATS = {
@@ -84,7 +84,7 @@ export function make(s, rid, opts) {
   const r = c.recipe;
   for (const [k, v] of Object.entries(r.need)) s[k] -= v;
   if (r.res) s[r.res] = (s[r.res] || 0) + r.n;
-  else addItem(s, r.id, 1);
+  else addItem(s, wsId(r.id), 1);
   s.stats && (s.stats.crafted = (s.stats.crafted || 0) + 1);
-  return { ok: true, id: r.id, name: recipeName(r) };
+  return { ok: true, id: r.id, out: r.res ? null : wsId(r.id), name: r.res ? recipeName(r) : ITEMS[wsId(r.id)].name };
 }

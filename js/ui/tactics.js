@@ -1,4 +1,5 @@
 // Canvas tactics view: docklands yard, pan/zoom, hitchance, cover, speed queue and PvP timer.
+import * as LB from './lootbox.js';
 import { runSteps, learn, learned } from './tutor.js';
 import { INTRO_BATTLE_STEPS, onFightEnd as introFightEnd } from './intro.js';
 import { ITEMS, QUALITY } from '../core/items.js';
@@ -2205,6 +2206,7 @@ export function resultHtml(res, squad) {
   const qset = quipHero && quipHero.quips && (res.win ? (quipHero.quips.win || quipHero.quips.shoot) : (quipHero.quips.ko || quipHero.quips.hit));
   const quip = qset && qset.length ? `<div class="rquip">“${esc(qset[0])}” <span>— ${esc(quipHero.name)}</span></div>` : '';
   const tiles = [];
+  if (res.box) tiles.push(LB.boxTile(res));
   if (res.cash) tiles.push(`<div class="rt cash">${ico('cash')}<b data-count="${res.cash}">0</b><span>Cash</span></div>`);
   if (res.influence) tiles.push(`<div class="rt rep">${ico('influence')}<b data-count="${res.influence}">0</b><span>Rep</span></div>`);
   if (res.trophies) tiles.push(`<div class="rt troph ${res.trophies < 0 ? 'neg' : ''}"><i class="trico">🏆</i><b data-count="${res.trophies}" data-sign="1">0</b><span>Trophies</span></div>`);

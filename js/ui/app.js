@@ -22,6 +22,7 @@ import * as Loadout from './loadout.js';
 import * as Character from './character.js';
 import * as Facilities from './facilities.js';
 import * as Workshop from './workshop.js';
+import * as LootBox from './lootbox.js';
 import { formatDrop } from '../core/shards.js';
 import { THEMES, loadTheme, saveTheme, themeAttr } from '../core/themes.js';
 import * as P from '../core/progression.js';
@@ -282,7 +283,7 @@ function dispatchAct(el, e) {
   const lk = Intro.lockFor(ctx, act, el);
   if (lk) { toast(lk); return; }
   if (act !== 'toggleMute' && e.type === 'click') Audio.play('tap');
-  const handler = GLOBAL_ACTIONS[act] || SCREENS[ctx.tab].actions?.[act] || Facilities.actions[act] || Workshop.actions[act] || Shop.actions[act] || Crew.actions[act] || Hideout.actions[act] || Heroes.actions[act] || Loadout.actions[act];
+  const handler = GLOBAL_ACTIONS[act] || SCREENS[ctx.tab].actions?.[act] || Facilities.actions[act] || Workshop.actions[act] || LootBox.actions[act] || Shop.actions[act] || Crew.actions[act] || Hideout.actions[act] || Heroes.actions[act] || Loadout.actions[act];
   if (handler) { handler(ctx, el, e); ctx.save(); }
 }
 document.getElementById('app').addEventListener('click', (e) => {

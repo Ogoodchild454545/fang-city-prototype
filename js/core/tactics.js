@@ -11,6 +11,7 @@ import { mapFromJson } from './mapfmt.js';
 import { propDef } from './catalog.js';
 import { findMatch, pvpStake, settlePvp, opponentLabel } from './pvp.js';
 import { rollSalvage } from './workshop.js';
+import { rollLootBox, grantLootBox, diffOf } from './lootbox.js';
 import { statsFor, defaultEquip, rollBattleLoot, rollBlueprintLoot, rollItem, addItem, ITEMS } from './items.js';
 
 export const MANH = (ax, ay, bx, by) => Math.abs(ax - bx) + Math.abs(ay - by);
@@ -1507,6 +1508,11 @@ export function resolveTactics(s, b) {
     } else if (b.kind !== 'tutorial') {
       res.item = rollBattleLoot(s, b.kind);
       res.bp = rollBlueprintLoot(s, b.kind);
+    }
+    // v0.23.2: every won mission (ops, intro and season missions) drops a loot box
+    if (b.kind === 'op' || b.kind === 'tutorial') {
+      const elv = Math.max(1, ...b.units.filter((x) => x.side === 'enemy').map((x) => x.lv || 1));
+      res.box = grantLootBox(s, rollLootBox(s, diffOf(b.boxDiff != null ? b.boxDiff : elv)));
     }
   }
   if (b.pvp && b.kind === 'street') {
