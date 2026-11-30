@@ -1915,3 +1915,25 @@ test('v0.22.3 hideout yard map loads; fallen enemies drop ammo and salvage, walk
   assert.equal(s.stash.scrap, 1);
   assert.deepEqual(res.salvage, ['scrap']);
 });
+
+test('v0.22.5 generic grunts: non-playable, not PvP rivals, fill out ops behind one named mini-boss, and can fight', async () => {
+  const H = await import('../js/core/heroes.js');
+  const ids = Object.keys(H.GRUNTS);
+  assert.deepEqual(ids, ['grat', 'gboar', 'ghound']);
+  for (const id of ids) {
+    const d = H.defOf(id);
+    assert.ok(d && d.grunt && d.name && d.hp > 0 && d.weapon && d.abilities.length, id);
+    assert.ok(!HEROES[id] && !HERO_ORDER.includes(id) && !H.RIVALS[id], `${id} is not playable or a rival`);
+    assert.ok(readFileSync(new URL(`../assets/actors/${id}-fig.webp`, import.meta.url)).length > 1000);
+    assert.ok(readFileSync(new URL(`../${d.thumb}`, import.meta.url)).length > 500);
+  }
+  for (const op of OPS.OPS) {
+    if (op.foes.length < 2) continue;
+    assert.ok(!H.GRUNTS[op.foes[0]], `${op.id} opens with a named mini-boss`);
+    assert.ok(op.foes.slice(1).every((f) => H.GRUNTS[f]), `${op.id} fills out with grunts`);
+  }
+  const b = T.startBattle({ map: tutorialMap(), player: ['rook'], enemy: ['gboar', 'ghound', 'grat'], seed: 4, label: 'x', kind: 'custom', pvp: false,
+    loadout: { recs: {}, ammo: { rook: 6 }, medkits: {} }, enemyRecs: [{ lv: 1 }, { lv: 1 }, { lv: 1 }] });
+  T.autoplay(b, 400);
+  assert.ok(['win', 'loss'].includes(b.status), b.status);
+});

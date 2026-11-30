@@ -62,6 +62,9 @@ export const ACTORS = {
   },
   // v0.19 New Operators Day: Classic style draws the painted figurine art as a flat stamp (no
   // separate classic sprite or rig), so switching Settings → Unit style never 404s or vanishes.
+  grat: { idle: 'assets/actors/grat-fig.webp', height: 70, breath: 2.0, walk: 0.40, origin: [0.48, 0.992], gunTip: [0.78, 0.39], colour: '#3a2e28' },
+  gboar: { idle: 'assets/actors/gboar-fig.webp', height: 84, breath: 2.9, walk: 0.60, origin: [0.50, 0.992], gunTip: [0.48, 0.73], colour: '#3a3030', melee: 1 },
+  ghound: { idle: 'assets/actors/ghound-fig.webp', height: 78, breath: 2.2, walk: 0.46, origin: [0.43, 0.992], gunTip: [0.98, 0.50], colour: '#24304a' },
   sledge: { idle: 'assets/actors/sledge-fig.webp', height: 88, breath: 3.0, walk: 0.64, origin: [0.48, 0.992], gunTip: [0.08, 0.40], colour: '#5a3a26', melee: 1 },
   vigil: { idle: 'assets/actors/vigil-fig.webp', height: 78, breath: 1.9, walk: 0.42, origin: [0.40, 0.992], gunTip: [0.97, 0.62], colour: '#4a5a3a' },
   jinx: { idle: 'assets/actors/jinx-fig.webp', height: 76, breath: 2.1, walk: 0.44, origin: [0.51, 0.992], gunTip: [0.63, 0.47], colour: '#5a5e66' },
@@ -515,6 +518,9 @@ export const FIGS = {
   pact: { img: 'assets/actors/pact-fig.webp', origin: [0.499, 0.992], gunTip: [0.68, 0.34], head: [0.46, 0.06], h: 1.0 },
   bruno: { img: 'assets/actors/bruno-fig.webp', origin: [0.425, 0.992], gunTip: [0.84, 0.49], head: [0.52, 0.06], h: 1.0 },
   ash: { img: 'assets/actors/ash-fig.webp', origin: [0.381, 0.992], gunTip: [0.60, 0.50], head: [0.44, 0.06], h: 1.0 },
+  grat: { img: 'assets/actors/grat-fig.webp', origin: [0.48, 0.992], gunTip: [0.78, 0.39], head: [0.56, 0.06], h: 0.94 },
+  gboar: { img: 'assets/actors/gboar-fig.webp', origin: [0.50, 0.992], gunTip: [0.48, 0.73], head: [0.53, 0.06], h: 1.08 },
+  ghound: { img: 'assets/actors/ghound-fig.webp', origin: [0.43, 0.992], gunTip: [0.98, 0.50], head: [0.42, 0.06], h: 1.0 },
   sledge: { img: 'assets/actors/sledge-fig.webp', origin: [0.48, 0.992], gunTip: [0.08, 0.40], head: [0.47, 0.07], h: 1.06 },
   vigil: { img: 'assets/actors/vigil-fig.webp', origin: [0.40, 0.992], gunTip: [0.97, 0.62], head: [0.42, 0.06], h: 1.0 },
   jinx: { img: 'assets/actors/jinx-fig.webp', origin: [0.51, 0.992], gunTip: [0.63, 0.47], head: [0.50, 0.06], h: 1.0 },

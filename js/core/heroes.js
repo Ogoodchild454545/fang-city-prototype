@@ -621,7 +621,51 @@ export const RIVALS = {
   },
 };
 
-export const defOf = (id) => HEROES[id] || RIVALS[id];
+// v0.22.5: generic hired muscle. Non-playable, never recruited, never a PvP rival: they fill out a fight
+// so the named rivals can be the mini-boss of a mission.
+export const GRUNTS = {
+  grat: {
+    id: 'grat', name: 'Rat Cutter', species: 'Rat', role: 'Skirmisher', grunt: 1,
+    portrait: 'assets/actors/grat-thumb.webp', thumb: 'assets/actors/grat-thumb.webp',
+    hp: 6, ap: 5, move: 6, aim: 56, armor: 0, speed: 11,
+    weapon: { name: 'Holdout', dmg: [2, 3], range: 5, typ: 'pistol' },
+    abilities: [
+      { id: 'shot', name: 'Shot', ap: 2, kind: 'shot', text: '' },
+      { id: 'dash', name: 'Dash', ap: 1, kind: 'dash', text: '' },
+    ],
+    classId: 'scout',
+    passive: { id: 'none', name: '', text: '' },
+    tags: ['grunt', 'rat'],
+  },
+  gboar: {
+    id: 'gboar', name: 'Boar Bruiser', species: 'Boar', role: 'Brute', grunt: 1,
+    portrait: 'assets/actors/gboar-thumb.webp', thumb: 'assets/actors/gboar-thumb.webp',
+    hp: 12, ap: 4, move: 4, aim: 55, armor: 1, speed: 4,
+    weapon: { name: 'Club', dmg: [3, 4], range: 1, typ: 'melee' },
+    abilities: [
+      { id: 'melee', name: 'Club', ap: 2, kind: 'melee', range: 1, melee: true, text: '' },
+      { id: 'fortify', name: 'Riot Shield', ap: 1, kind: 'fortify', text: '' },
+    ],
+    classId: 'tank',
+    passive: { id: 'none', name: '', text: '' },
+    tags: ['grunt', 'boar'],
+  },
+  ghound: {
+    id: 'ghound', name: 'Hound Gunner', species: 'Dog', role: 'Gunner', grunt: 1,
+    portrait: 'assets/actors/ghound-thumb.webp', thumb: 'assets/actors/ghound-thumb.webp',
+    hp: 7, ap: 4, move: 4, aim: 62, armor: 0, speed: 6,
+    weapon: { name: 'Carbine', dmg: [2, 4], range: 7, typ: 'rifle' },
+    abilities: [
+      { id: 'shot', name: 'Shot', ap: 2, kind: 'shot', text: '' },
+      { id: 'overwatch', name: 'Overwatch', ap: 2, kind: 'overwatch', text: '' },
+    ],
+    classId: 'sniper',
+    passive: { id: 'none', name: '', text: '' },
+    tags: ['grunt', 'dog'],
+  },
+};
+
+export const defOf = (id) => HEROES[id] || RIVALS[id] || GRUNTS[id];
 // Operators that come from crates/shards. Level, op and Market operators join another way (v0.19).
 export const isShardHero = (id) => !!HEROES[id] && id !== 'rook' && !['level', 'op', 'market'].includes(HEROES[id].unlock?.kind);
 // v0.19: op-unlock operators join on the first clear of their op (also catches up older saves).

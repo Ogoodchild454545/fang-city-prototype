@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.22.4)
+# Fang City: Animal Gangs (playable prototype v0.22.5)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,12 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.22.5 (Generic enemies)
+
+- Three non-playable hired grunts with their own figurines: **Rat Cutter** (fast skirmisher, pistol + Dash), **Boar Bruiser** (tank: club, riot shield Fortify, armour 1) and **Hound Gunner** (carbine + Overwatch). They are never recruited and never PvP rivals.
+- Mission 2 is now a Hound Gunner (starts on Overwatch) plus **Knack** as the named mini-boss. Mission 1 stays the scripted 1-v-1 lesson against **Hook**.
+- Every op with 2+ foes now has one named rival as the mini-boss and grunts for the rest.
 
 ## v0.22.4 (Storyboard: pig hearts, the leak, the Pact)
 

@@ -7,7 +7,8 @@ import { tile, inB, tutorialMap, DIRS4 } from './tmaps.js';
 import { startBattle, startTutorial, packFromState } from './tactics.js';
 import { playerLv, squadCap, opsSquad, isUnlocked, spendEnergy, energy } from './progression.js';
 
-// tut: free tutorial op (no energy). lv: player level needed. foes: rival ids. elv: foe level.
+// tut: free tutorial op (no energy). lv: player level needed. foes: rival ids (first = the named mini-boss, the rest
+// are generic GRUNTS since v0.22.5). elv: foe level.
 export const OPS = [
   { id: 't1', name: 'Street lesson', tut: 1, lesson: 1, lv: 1, map: 'docklands', foes: ['hook'], elv: 1, cash: 150,
     blurb: 'Hook owes the Pack money. Learn action points, cover and Pounce.' },
@@ -19,19 +20,19 @@ export const OPS = [
   { id: 'o2', name: 'Rail yard tip-off', lv: 3, map: 'rail_sidings', foes: ['knack'], elv: 2, cash: 240, blurb: 'A rat lookout by the sidings. Catch him before he runs.' },
   { id: 'o3', name: 'Neon shakedown', lv: 4, map: 'neon_strip', foes: ['ash'], elv: 2, cash: 260, blurb: 'A Grey Pack gun on our strip.' },
   { id: 'o4', name: 'Foundry debt', lv: 4, map: 'foundry', foes: ['rill'], elv: 2, cash: 280, blurb: 'The croc foreman thinks he is untouchable.' },
-  { id: 'o5', name: 'Velvet rope', lv: 5, map: 'club_velvet', foes: ['slab', 'hook'], elv: 2, cash: 320, blurb: 'Two bouncers, one back door.' },
-  { id: 'o6', name: 'Gator farm run', lv: 5, map: 'gator_farm', foes: ['rill', 'pact'], elv: 3, cash: 340, blurb: 'Their medic keeps the croc on his feet. Split them.' },
-  { id: 'o7', name: 'Wharf ambush', lv: 6, map: 'fish_wharf', foes: ['mica', 'knack'], elv: 3, cash: 360, blurb: 'A sniper on the ice boxes and a runner below.' },
-  { id: 'o8', name: 'Back-alley toll', lv: 6, map: 'back_streets', foes: ['ash', 'hook'], elv: 3, cash: 380, blurb: 'They are charging our runners to pass.' },
-  { id: 'o9', name: 'Signal box', lv: 7, map: 'rail_sidings', foes: ['slab', 'hook', 'knack'], elv: 3, cash: 420, blurb: 'Three of them holding the signal box.' },
-  { id: 'o10', name: 'Last orders', lv: 7, map: 'club_velvet', foes: ['bruno', 'pact', 'hook'], elv: 4, cash: 450, blurb: 'A bear with a drum gun and friends.' },
-  { id: 'o11', name: 'Hot metal', lv: 8, map: 'foundry', foes: ['rill', 'mica', 'knack'], elv: 4, cash: 480, blurb: 'Watch the barrels by the furnace.' },
-  { id: 'o12', name: 'Neon blackout', lv: 8, map: 'neon_strip', foes: ['ash', 'ash', 'pact'], elv: 5, cash: 520, blurb: 'Cut the lights, then cut them down.' },
-  { id: 'o13', name: 'Shop front', lv: 9, map: 'corner_shop', foes: ['slab', 'mica', 'hook'], elv: 5, cash: 560, blurb: 'They have dug in behind the park wall.' },
-  { id: 'o14', name: 'Container yard', lv: 10, map: 'docklands', foes: ['slab', 'ash', 'pact', 'knack'], elv: 5, cash: 620, blurb: 'A full Grey Pack crew on the docks.' },
-  { id: 'o15', name: 'Gator pit', lv: 10, map: 'gator_farm', foes: ['rill', 'rill', 'pact', 'mica'], elv: 6, cash: 680, blurb: 'Two crocs and a sniper. Bring a medic.' },
-  { id: 'o16', name: 'Furnace floor', lv: 12, map: 'foundry', foes: ['bruno', 'slab', 'mica', 'pact'], elv: 7, cash: 760, blurb: 'Heavy hitters. Use the barrels.' },
-  { id: 'o17', name: 'Velvet takeover', lv: 14, map: 'club_velvet', foes: ['bruno', 'ash', 'mica', 'pact'], elv: 8, cash: 850, blurb: 'Take the club from the top floor down.' },
+  { id: 'o5', name: 'Velvet rope', lv: 5, map: 'club_velvet', foes: ['slab', 'gboar'], elv: 2, cash: 320, blurb: 'Two bouncers, one back door.' },
+  { id: 'o6', name: 'Gator farm run', lv: 5, map: 'gator_farm', foes: ['pact', 'gboar'], elv: 3, cash: 340, blurb: 'Their medic keeps the hired muscle standing. Split them.' },
+  { id: 'o7', name: 'Wharf ambush', lv: 6, map: 'fish_wharf', foes: ['mica', 'grat'], elv: 3, cash: 360, blurb: 'A sniper on the ice boxes and a runner below.' },
+  { id: 'o8', name: 'Back-alley toll', lv: 6, map: 'back_streets', foes: ['ash', 'ghound'], elv: 3, cash: 380, blurb: 'They are charging our runners to pass.' },
+  { id: 'o9', name: 'Signal box', lv: 7, map: 'rail_sidings', foes: ['slab', 'ghound', 'grat'], elv: 3, cash: 420, blurb: 'Three of them holding the signal box.' },
+  { id: 'o10', name: 'Last orders', lv: 7, map: 'club_velvet', foes: ['bruno', 'gboar', 'ghound'], elv: 4, cash: 450, blurb: 'A bear with a drum gun and hired muscle.' },
+  { id: 'o11', name: 'Hot metal', lv: 8, map: 'foundry', foes: ['rill', 'ghound', 'grat'], elv: 4, cash: 480, blurb: 'Watch the barrels by the furnace.' },
+  { id: 'o12', name: 'Neon blackout', lv: 8, map: 'neon_strip', foes: ['ash', 'ghound', 'ghound'], elv: 5, cash: 520, blurb: 'Cut the lights, then cut them down.' },
+  { id: 'o13', name: 'Shop front', lv: 9, map: 'corner_shop', foes: ['slab', 'ghound', 'grat'], elv: 5, cash: 560, blurb: 'They have dug in behind the park wall.' },
+  { id: 'o14', name: 'Container yard', lv: 10, map: 'docklands', foes: ['slab', 'gboar', 'ghound', 'grat'], elv: 5, cash: 620, blurb: 'A Grey Pack boss and his hired crew on the docks.' },
+  { id: 'o15', name: 'Gator pit', lv: 10, map: 'gator_farm', foes: ['rill', 'gboar', 'gboar', 'ghound'], elv: 6, cash: 680, blurb: 'A croc boss behind two boars and a gun. Bring a medic.' },
+  { id: 'o16', name: 'Furnace floor', lv: 12, map: 'foundry', foes: ['bruno', 'gboar', 'ghound', 'ghound'], elv: 7, cash: 760, blurb: 'Heavy hitters. Use the barrels.' },
+  { id: 'o17', name: 'Velvet takeover', lv: 14, map: 'club_velvet', foes: ['bruno', 'gboar', 'ghound', 'grat'], elv: 8, cash: 850, blurb: 'Take the club from the top floor down.' },
 ];
 export const OP_BY_ID = Object.fromEntries(OPS.map((o) => [o.id, o]));
 

@@ -236,12 +236,13 @@ export function startM2(ctx) {
   const s = ctx.state;
   const map = hideoutYardMap();
   const b = T.startBattle({
-    map, player: ['rook'], enemy: ['knack', 'hook'], seed: (s.rng >>> 0) || 1,
+    map, player: ['rook'], enemy: ['ghound', 'knack'], seed: (s.rng >>> 0) || 1,
     label: 'Helix strikes back', kind: 'op', pvp: false, reward: { cash: 250, influence: 0 },
     loadout: { recs: { rook: T.packFromState(s, 'rook') }, ammo: { rook: 6 }, medkits: { rook: 1 } },
     enemyRecs: [{ lv: 1 }, { lv: 1 }],
   });
   b.intro = 2; b.freeAmmo = 1;
+  // v0.22.5: a hired Hound Gunner plus Knack as the named mini-boss.
   // Helix came ready: one gun starts on Overwatch (it clears on his own turn), so the fight can teach it
   const ow = b.units.find((q) => q.side === 'enemy' && T.gunOf(q));
   if (ow) ow.overwatch = true;
