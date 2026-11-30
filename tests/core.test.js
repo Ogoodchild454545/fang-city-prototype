@@ -1975,3 +1975,9 @@ test('v0.23.0 workshop: salvage breaks down into materials, recipes spend differ
   const old = JSON.parse(serialize(newGame(T0, 3))); for (const k of ['metal', 'cloth', 'chem', 'circuit']) delete old[k];
   const back = deserialize(JSON.stringify(old)); assert.equal(back.cloth, 0); assert.equal(back.circuit, 0);
 });
+
+test('v0.23.1 Helix grunts share the faction tag and the badge art exists', async () => {
+  const H = await import('../js/core/heroes.js');
+  for (const id of Object.keys(H.GRUNTS)) assert.equal(H.GRUNTS[id].faction, 'helix', id);
+  assert.ok(readFileSync(new URL('../assets/icons/helix-48.webp', import.meta.url)).length > 500);
+});

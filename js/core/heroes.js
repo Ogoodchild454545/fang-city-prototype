@@ -625,7 +625,7 @@ export const RIVALS = {
 // so the named rivals can be the mini-boss of a mission.
 export const GRUNTS = {
   grat: {
-    id: 'grat', name: 'Rat Cutter', species: 'Rat', role: 'Skirmisher', grunt: 1,
+    id: 'grat', name: 'Rat Cutter', species: 'Rat', role: 'Skirmisher', grunt: 1, faction: 'helix',
     portrait: 'assets/actors/grat-thumb.webp', thumb: 'assets/actors/grat-thumb.webp',
     hp: 6, ap: 5, move: 6, aim: 56, armor: 0, speed: 11,
     weapon: { name: 'Holdout', dmg: [2, 3], range: 5, typ: 'pistol' },
@@ -638,7 +638,7 @@ export const GRUNTS = {
     tags: ['grunt', 'rat'],
   },
   gboar: {
-    id: 'gboar', name: 'Boar Bruiser', species: 'Boar', role: 'Brute', grunt: 1,
+    id: 'gboar', name: 'Boar Bruiser', species: 'Boar', role: 'Brute', grunt: 1, faction: 'helix',
     portrait: 'assets/actors/gboar-thumb.webp', thumb: 'assets/actors/gboar-thumb.webp',
     hp: 12, ap: 4, move: 4, aim: 55, armor: 1, speed: 4,
     weapon: { name: 'Club', dmg: [3, 4], range: 1, typ: 'melee' },
@@ -651,7 +651,7 @@ export const GRUNTS = {
     tags: ['grunt', 'boar'],
   },
   ghound: {
-    id: 'ghound', name: 'Hound Gunner', species: 'Dog', role: 'Gunner', grunt: 1,
+    id: 'ghound', name: 'Hound Gunner', species: 'Dog', role: 'Gunner', grunt: 1, faction: 'helix',
     portrait: 'assets/actors/ghound-thumb.webp', thumb: 'assets/actors/ghound-thumb.webp',
     hp: 7, ap: 4, move: 4, aim: 62, armor: 0, speed: 6,
     weapon: { name: 'Carbine', dmg: [2, 4], range: 7, typ: 'rifle' },

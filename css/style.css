@@ -1313,3 +1313,8 @@ em.up{color:#7bd36a}em.dn{color:#ff6b5e}
 .wsp .wsneed{display:inline-flex;align-items:center;gap:2px;font-size:12px;color:#ddd}
 .wsp .wsneed.short{color:#e0544a}
 .wsp .benchlist{max-height:none}
+/* v0.23.1 Helix badge */
+.tq img.hxb{position:absolute;right:1px;top:1px;width:12px;height:12px;object-fit:contain;filter:none;border-radius:0}
+.hxwrap{position:relative;flex:none;display:block;line-height:0}
+.tihead .hxwrap img.hxb{position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:0;object-fit:contain}
+.hxtag{color:#3fd0c8;font-weight:700;letter-spacing:.04em}

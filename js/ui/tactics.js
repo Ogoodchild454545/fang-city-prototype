@@ -37,6 +37,8 @@ function toWorld(x, y) { return Dock.toWorld(x, y); }
 const SPEED_KEY = 'fangcity.battleSpeed';
 let SPEED = (() => { try { return localStorage.getItem(SPEED_KEY) === '2' ? 2 : 1; } catch (e) { return 1; } })();
 Actors.setTimeScale(SPEED);
+// v0.23.1: Helix units carry the company badge on their portraits.
+const hxBadge = (d) => (d && d.faction === 'helix' ? '<img class="hxb" src="assets/icons/helix-48.webp" alt="Helix" draggable="false">' : '');
 export function battleSpeed() { return SPEED; }
 function setSpeed(v) { SPEED = v === 2 ? 2 : 1; Actors.setTimeScale(SPEED); try { localStorage.setItem(SPEED_KEY, String(SPEED)); } catch (e) { /* private mode */ } }
 
@@ -1698,7 +1700,7 @@ function inspectHtml(b, u) {
   }
   const pct = Math.max(0, Math.round(100 * un.hp / un.maxHp));
   return `<div class="tinsp ${foe ? 'foe' : ''}" id="tinsp">
-    <div class="tihead"><img loading="lazy" decoding="async" src="${d.thumb || d.portrait}" alt=""><div><b>${esc(d.name)}</b><span>${foe ? 'Rival' : 'Your crew'} · ${esc(d.roleTag || (cls && cls.name) || d.role || '')} · ${esc(d.species || '')}</span></div><button class="tix" data-act="closeInspect" aria-label="Close">×</button></div>
+    <div class="tihead"><span class="hxwrap"><img loading="lazy" decoding="async" src="${d.thumb || d.portrait}" alt="">${hxBadge(d)}</span><div><b>${esc(d.name)}</b><span>${d.faction === 'helix' ? '<b class="hxtag">Helix</b>' : foe ? 'Rival' : 'Your crew'} · ${esc(d.roleTag || (cls && cls.name) || d.role || '')} · ${esc(d.species || '')}</span></div><button class="tix" data-act="closeInspect" aria-label="Close">×</button></div>
     <div class="tihp"><i style="width:${pct}%"></i><span>${Math.max(0, un.hp)}/${un.maxHp} HP</span></div>
     <div class="tistats"><span><em>Armour</em>${un.armor || 0}</span><span><em>AP</em>${un.ap}/${un.maxAp}</span><span><em>Move</em>${un.move}</span><span><em>Aim</em>${d.aim + (un.aimMod || 0)}</span><span><em>Ammo</em>${gun ? (un.ammo || 0) : '–'}</span>${un.dodge ? `<span><em>Dodge</em>${un.dodge}%</span>` : ''}</div>
     ${un.hp > 0 ? coverLine(b, un) : ''}
@@ -2761,7 +2763,7 @@ function queueHtml(b) {
     const foe = un.side === 'enemy' ? 'foe' : '';
     const dead = un.hp <= 0 ? 'dead' : '';
     const hp = Math.max(0, Math.min(1, un.hp / (un.maxHp || 1)));
-    return `<div class="tq ${on} ${foe} ${dead}" title="${esc(d.name)}"><img loading="lazy" decoding="async" src="${d.thumb || d.portrait}" alt="">`
+    return `<div class="tq ${on} ${foe} ${dead}" title="${esc(d.name)}"><img loading="lazy" decoding="async" src="${d.thumb || d.portrait}" alt="">${hxBadge(d)}`
       + `<i class="tqhp"><i style="width:${Math.round(hp * 100)}%"></i></i>${dead ? '<b class="tqko">KO</b>' : ''}</div>`;
   }).join('')}</div>`;
 }
