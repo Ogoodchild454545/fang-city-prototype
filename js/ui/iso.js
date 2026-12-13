@@ -149,7 +149,13 @@ export class BaseView {
     views.add(this);
     this.raf = requestAnimationFrame(this.frame.bind(this));
   }
-  destroy() { cancelAnimationFrame(this.raf); this.dead = true; this.ro?.disconnect(); views.delete(this); }
+  destroy() {
+    cancelAnimationFrame(this.raf); this.dead = true; this.ro?.disconnect(); views.delete(this);
+    // v0.24.6 hand the canvas memory back straight away (a phone keeps ~10 MB of hideout layers alive through a fight otherwise)
+    for (const c of [this.scene, this.gradeCv, this.cv]) if (c) { c.width = 0; c.height = 0; }
+    this.scene = null; this.gradeCv = null; this.gradeKey = null;
+    if (typeof window !== 'undefined' && window.__base && window.__base.view === this) window.__base = null;
+  }
   resize() {
     const r = this.cv.getBoundingClientRect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
