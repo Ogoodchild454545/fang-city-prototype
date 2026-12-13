@@ -2078,3 +2078,11 @@ test('v0.24.1 a Bandage is only used on a bleeding unit (no 2 AP wasted on a 1 H
   const no = T.apply(b, { type: 'bandage', uid: r.uid, target: r.uid });
   assert.ok(!no.ok && /bleeding/i.test(no.reason) && r.ap === 4 && r.bandages === 1);
 });
+
+test('v0.24.2 every modulepreload in index.html points at a real file', async () => {
+  const fs = await import('fs');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const ls = [...html.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(ls.length > 40);
+  for (const f of ls) assert.ok(fs.existsSync(new URL('../' + f, import.meta.url)), f);
+});

@@ -6,7 +6,6 @@ import { TW, TH, toWorld } from './yard.js';
 export { TW, TH, toWorld };
 export { drawYard, drawBackdrop, drawScenery, sceneryOf, prepMap, isTall, canCut, drawVignette, drawWeather, skyCanvas, screenTint, groundSig, drawYardStatic, drawYardLive, CUT } from './yard.js';
 
-export function drawSky(g, w, h, m) { Yard.drawNightSky(g, w, h, m); }
 
 export function isPairedWest(t) {
   return t && (t.decor === 'van' || t.decor === 'wreck' || t.decor === 'car' || (!!t.partner && !t.sub && t.decor !== 'van2'));

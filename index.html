@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Fang City: Animal Gangs (prototype)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/themes.css"><!-- UI themes: picked in Settings (default Rainy Night Cop); battles stay unthemed -->
@@ -22,6 +23,76 @@
   <main id="screen"></main>
 </div>
 <div id="rotate"><div class="ph">📱</div><div class="h">Turn your phone sideways</div><div class="small">Fang City plays in landscape.</div></div>
+<!-- v0.24.2 fetch the whole module graph in parallel instead of import-by-import (saves round trips on a phone) -->
+<link rel="modulepreload" href="js/core/data.js">
+<link rel="modulepreload" href="js/core/state.js">
+<link rel="modulepreload" href="js/core/economy.js">
+<link rel="modulepreload" href="js/core/crew.js">
+<link rel="modulepreload" href="js/core/meta.js">
+<link rel="modulepreload" href="js/ui/fmt.js">
+<link rel="modulepreload" href="js/ui/hideout.js">
+<link rel="modulepreload" href="js/core/base.js">
+<link rel="modulepreload" href="js/core/buildings.js">
+<link rel="modulepreload" href="js/ui/crew.js">
+<link rel="modulepreload" href="js/ui/city.js">
+<link rel="modulepreload" href="js/ui/jobs.js">
+<link rel="modulepreload" href="js/ui/shop.js">
+<link rel="modulepreload" href="js/ui/battle.js">
+<link rel="modulepreload" href="js/ui/missions.js">
+<link rel="modulepreload" href="js/ui/audio.js">
+<link rel="modulepreload" href="js/ui/tactics.js">
+<link rel="modulepreload" href="js/ui/heroes.js">
+<link rel="modulepreload" href="js/ui/loadout.js">
+<link rel="modulepreload" href="js/ui/character.js">
+<link rel="modulepreload" href="js/ui/facilities.js">
+<link rel="modulepreload" href="js/ui/workshop.js">
+<link rel="modulepreload" href="js/ui/lootbox.js">
+<link rel="modulepreload" href="js/core/shards.js">
+<link rel="modulepreload" href="js/core/themes.js">
+<link rel="modulepreload" href="js/core/progression.js">
+<link rel="modulepreload" href="js/ui/actors.js">
+<link rel="modulepreload" href="js/ui/intro.js">
+<link rel="modulepreload" href="js/ui/prologue.js">
+<link rel="modulepreload" href="js/core/heroes.js">
+<link rel="modulepreload" href="js/core/rng.js">
+<link rel="modulepreload" href="js/core/pvp.js">
+<link rel="modulepreload" href="js/core/items.js">
+<link rel="modulepreload" href="js/core/loadout.js">
+<link rel="modulepreload" href="js/core/battle.js">
+<link rel="modulepreload" href="js/core/raid.js">
+<link rel="modulepreload" href="js/core/season.js">
+<link rel="modulepreload" href="js/ui/iso.js">
+<link rel="modulepreload" href="js/core/ops.js">
+<link rel="modulepreload" href="js/core/prologue-locks.js">
+<link rel="modulepreload" href="js/core/progress.js">
+<link rel="modulepreload" href="js/core/maps/index.js">
+<link rel="modulepreload" href="js/core/ai.js">
+<link rel="modulepreload" href="js/core/tactics.js">
+<link rel="modulepreload" href="js/core/custommaps.js">
+<link rel="modulepreload" href="js/core/catalog.js">
+<link rel="modulepreload" href="js/core/mapfmt.js">
+<link rel="modulepreload" href="js/ui/tutor.js">
+<link rel="modulepreload" href="js/core/tmaps.js">
+<link rel="modulepreload" href="js/ui/dockart.js">
+<link rel="modulepreload" href="js/ui/vfx.js">
+<link rel="modulepreload" href="js/core/workshop.js">
+<link rel="modulepreload" href="js/core/factory.js">
+<link rel="modulepreload" href="js/ui/rig.js">
+<link rel="modulepreload" href="js/core/maps/docklands.js">
+<link rel="modulepreload" href="js/core/maps/fish_wharf.js">
+<link rel="modulepreload" href="js/core/maps/neon_strip.js">
+<link rel="modulepreload" href="js/core/maps/club_velvet.js">
+<link rel="modulepreload" href="js/core/maps/gator_farm.js">
+<link rel="modulepreload" href="js/core/maps/foundry.js">
+<link rel="modulepreload" href="js/core/maps/rail_sidings.js">
+<link rel="modulepreload" href="js/core/maps/back_streets.js">
+<link rel="modulepreload" href="js/core/maps/corner_shop.js">
+<link rel="modulepreload" href="js/core/lootbox.js">
+<link rel="modulepreload" href="js/ui/yard.js">
+<link rel="modulepreload" href="js/core/maps/hideout_yard.js">
+<link rel="modulepreload" href="js/ui/props.js">
+<link rel="modulepreload" href="js/ui/mapfx.js">
+<link rel="modulepreload" href="js/ui/propart.js">
 <script type="module" src="js/ui/app.js"></script>
 </body>
 </html>

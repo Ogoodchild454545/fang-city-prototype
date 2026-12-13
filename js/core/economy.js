@@ -7,7 +7,6 @@ export const isVip = (state, now) => state.vipUntil > now;
 export const adBoostActive = (state, now) => state.boosts.adIncomeUntil > now;
 export const globalMult = BS.globalMult;
 export const totalIncome = (state, now) => BS.incomePerSec(state, 'cash', now);
-export const influenceIncome = (state, now) => BS.incomePerSec(state, 'influence', now) + influencePerHour(state) / 3600;
 export const offlineCapHours = (state, now) => (isVip(state, now) ? 12 : 8);
 
 export function influencePerHour(state) {

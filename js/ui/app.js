@@ -251,11 +251,6 @@ function openTrack(c) {
     ${stepHtml}`, { cls: 'wide trackov' });
   if (cur) { const el = document.querySelector('.tstep.cur, .tstep.ready'); el && el.scrollIntoView({ block: 'center' }); }
 }
-export function levelUpHtml(px) {
-  if (!px || !px.levels || !px.levels.length) return '';
-  const lv = px.levels[px.levels.length - 1];
-  return `<div class="lvup"><div class="h">Level up! · Lv ${lv}</div>${px.unlocks.length ? `<div class="tiny">Unlocked: ${px.unlocks.map((u) => `${u.ico} <b>${esc(u.name)}</b>`).join(' · ')}</div>` : ''}</div>`;
-}
 
 // ---------------------------------------------------------------- input
 const GLOBAL_ACTIONS = {

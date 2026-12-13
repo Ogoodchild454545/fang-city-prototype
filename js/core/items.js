@@ -154,13 +154,11 @@ for (const id of ['bat', 'leather', 'workboots', 'molotov', 'stabvest', 'silence
 }
 for (const [id, it] of Object.entries(ITEMS)) { it.id = id; it.lv ||= QUALITY[it.q].lv; it.src ||= 'loot'; }
 export const ITEM_IDS = Object.keys(ITEMS);
-export const itemDef = (id) => ITEMS[id] || null;
 export const itemIcon = (id) => {
   const it = ITEMS[id];
   const file = id === 'blueprint' ? 'blueprint' : (it && (it.art || (it.kind === 'salvage' ? 'parts' : id)));
   return `assets/items/${file || 'parts'}.webp`;
 };
-export const rarityOf = (id) => QUALITY[(ITEMS[id] || {}).q] || QUALITY.worn;
 // Where an item comes from, in words (item detail view).
 export function sourceText(id) {
   const it = ITEMS[id]; if (!it) return '';
@@ -300,15 +298,6 @@ export function unequipItem(s, heroId, slotId) {
   return { ok: true, item: it };
 }
 
-// What the sheet would look like with one change (for compare / diff arrows).
-export function previewEquip(s, heroId, itemId, slotId) {
-  const rec = s.heroes.owned[heroId] || {};
-  const slot = slotId || targetSlot(rec, itemId);
-  const equip = { ...(rec.equip || {}) };
-  if (itemId) equip[slot] = itemId; else delete equip[slot];
-  const pack = { stars: rec.stars, lv: rec.lv, perks: rec.perks, gear: rec.gear, equip };
-  return { slot, now: statsFor(heroId, { ...pack, equip: rec.equip || {} }), next: statsFor(heroId, pack) };
-}
 
 // ---------- loot ----------
 // Drop weights by quality; tables are built from the catalogue so new items join automatically.
@@ -367,14 +356,6 @@ export function rollCrateLoot(s, kind) {
 }
 // Workshop (base production): turn scrap parts into a random piece of street gear.
 export const CRAFT_ITEM_COST = 10;
-export function craftItem(s) {
-  if ((s.parts || 0) < CRAFT_ITEM_COST) return { ok: false, reason: `Need ${CRAFT_ITEM_COST} parts (from Scrapyards and junk piles)` };
-  s.parts -= CRAFT_ITEM_COST;
-  const id = rollItem(s, {});
-  addItem(s, id, 1);
-  if (s.stats) s.stats.crafted = (s.stats.crafted || 0) + 1;
-  return { ok: true, id, item: ITEMS[id] };
-}
 
 // ---------- v0.10 slot unlocks + Best gear ----------
 // Four slots are open at the start; the rest open with the operator's level (or the player's

@@ -10,18 +10,6 @@ export function ensure(u) {
   return u.fx;
 }
 
-export function spawnTracer(fx, x0, y0, x1, y1, opts = {}) {
-  const dx = x1 - x0, dy = y1 - y0;
-  const dist = Math.hypot(dx, dy) || 1;
-  fx.bits.push({
-    typ: 'tracer',
-    x0, y0, x1, y1,
-    t0: performance.now(),
-    dur: opts.dur || Math.max(70, Math.min(160, dist * 0.35)),
-    miss: !!opts.miss,
-    width: opts.width || 1.6,
-  });
-}
 
 export function spawnCasings(fx, x, y, facing, n = 1) {
   const now = performance.now();

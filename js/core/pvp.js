@@ -41,9 +41,6 @@ export function leagueOf(trophies) {
   return { ...cur, idx, next, trophies: t };
 }
 
-export function nextLeague(trophies) {
-  return leagueOf(trophies).next;
-}
 
 export function trophyDelta(myTrophies, theirTrophies, win) {
   const mine = Math.max(0, myTrophies | 0);
@@ -147,10 +144,6 @@ export function settlePvp(s, b) {
   return out;
 }
 
-export function classMixOk() {
-  // Squads may mix any classes, including duplicates. There is no class cap.
-  return true;
-}
 
 export function opponentLabel(opp) {
   if (!opp) return 'an opponent';

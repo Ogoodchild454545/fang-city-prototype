@@ -187,7 +187,6 @@ export function playClip(unit, clip, opts = {}) {
 // v0.15 battle speed: clips play faster at 2x. Re-bases running clips so they don't jump.
 let TS = 1;
 export function setTimeScale(v) { TS = v > 0 ? v : 1; }
-export function timeScale() { return TS; }
 export function tickAnim(unit, now, paused) {
   if (!hasActor(unit.hero) || paused) return;
   const a = ensureAnim(unit);
@@ -326,7 +325,6 @@ function worldHeight(id) {
 }
 let UNIT_SCALE = 1;
 export function setUnitScale(k) { UNIT_SCALE = k; SCALED.clear(); }
-export function unitScale() { return UNIT_SCALE; }
 const SCALED = new Map();
 function scaledDef(id) {
   let d = SCALED.get(id);

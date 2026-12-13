@@ -48,7 +48,6 @@ export function preload(onAll, names = ALL_SPRITES) {
   for (const n of tex) { if (imgs[n]) { done(); continue; } const im = new Image(); im.onload = done; im.onerror = done; im.src = `assets/base/${n}.${n === 'grass' ? 'jpg' : 'webp'}`; imgs[n] = im; }
   for (const [k, src] of Object.entries(icons)) { if (imgs[k]) { done(); continue; } const im = new Image(); im.onload = done; im.onerror = done; im.src = src; imgs[k] = im; }
 }
-export const spriteImg = (n) => imgs[n] || (ALL_SPRITES.includes(n) ? want(n) : undefined);
 
 // tile (top corner) -> world px
 export const tileToWorld = (i, j) => ({ x: (i - j) * TW / 2, y: (i + j) * TH / 2 });
@@ -133,7 +132,6 @@ function buildGround(seed) {
   if (ready) groundCache = { seed, canvas: cv };
   return cv;
 }
-export function invalidateGround() { groundCache = { seed: null, canvas: null }; }
 
 export class BaseView {
   constructor(canvas, hooks) {

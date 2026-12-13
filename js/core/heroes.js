@@ -730,7 +730,6 @@ export function ensureHeroes(s) {
   return s.heroes;
 }
 
-export const ownedList = (s) => HERO_ORDER.filter((id) => s.heroes?.owned?.[id]);
 
 export function setSquad(s, ids) {
   const next = [...new Set(ids)].filter((id) => HEROES[id] && s.heroes.owned[id]).slice(0, 4);

@@ -62,7 +62,6 @@ export function memberPower(m) {
 export const troopLevel = (state, t) => (state.troopLv && state.troopLv[t]) || 1;
 export const yardLevel = (state) => trainingYards(state).reduce((m, b) => Math.max(m, b.lv), 0);
 export const troopUnlocked = (state, t) => yardLevel(state) >= TROOPS[t].yard;
-export const unlockedTroops = (state) => TROOP_ORDER.filter((t) => troopUnlocked(state, t));
 
 // A troop of type t at level lv, as a fighter the battle engine understands.
 export function troopFighter(t, lv, i = 0) {
@@ -78,7 +77,6 @@ export function troopFighter(t, lv, i = 0) {
   return m;
 }
 export const troopStats = (t, lv) => troopFighter(t, lv).stats;
-export const troopPower = (t, lv) => memberPower(troopFighter(t, lv));
 
 export const armyCap = (state) => housing(state) + (state.extraHousing || 0);
 export const spaceOf = (counts) => Object.entries(counts || {}).reduce((s, [t, n]) => s + (TROOPS[t] ? TROOPS[t].space * n : 0), 0);
@@ -138,7 +136,6 @@ export function queueRemaining(state, now) {
   const total = state.queue.reduce((s, q) => s + q.dur, 0) * 1000;
   return Math.max(0, (state.queueAt + total - now) / 1000);
 }
-export const headRemaining = (state, now) => (state.queue.length ? Math.max(0, (state.queueAt + state.queue[0].dur * 1000 - now) / 1000) : 0);
 
 export function skipCostSec(sec) {
   if (sec <= 15) return 0;

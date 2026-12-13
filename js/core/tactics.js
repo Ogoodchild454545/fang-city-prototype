@@ -129,9 +129,6 @@ export function coverTileFrom(b, ax, ay, tx, ty) {
   return best;
 }
 
-export function isFlanked(b, ax, ay, tx, ty) {
-  return coverFrom(b, ax, ay, tx, ty) === 0;
-}
 
 function allyNear(b, u, x, y) {
   return b.units.some((o) => o.hp > 0 && o.side === u.side && o.uid !== u.uid && MANH(o.x, o.y, x, y) === 1);
@@ -1137,7 +1134,6 @@ function endUnitTurn(b, timedOut) {
   return advanceQueue(b, events);
 }
 
-export function timeoutTurn(b) { return endUnitTurn(b, true); }
 
 function reviveAlly(b, u, t, events) {
   if (t.hp > 0) return { ok: false, reason: 'They are still up' };

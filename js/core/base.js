@@ -125,11 +125,6 @@ export function findFreeSpot(base, type, nearX = DEN_POS.x, nearY = DEN_POS.y) {
   }
   return null;
 }
-export const itemAt = (base, x, y) => {
-  for (const b of base.buildings) { const s = BUILDINGS[b.t].size; if (x >= b.x && x < b.x + s && y >= b.y && y < b.y + s) return { kind: 'building', item: b }; }
-  for (const o of base.obstacles) { const s = OBSTACLES[o.t].size; if (x >= o.x && x < o.x + s && y >= o.y && y < o.y + s) return { kind: 'obstacle', item: o }; }
-  return null;
-};
 
 // ---------------------------------------------------------------- queries
 export const den = (state) => state.base.buildings.find((b) => b.t === 'den');
@@ -137,7 +132,6 @@ export const denLevel = (state) => den(state)?.lv || 1;
 export const byId = (state, id) => state.base.buildings.find((b) => b.id === id) || state.base.obstacles.find((o) => o.id === id);
 export const countOf = (state, type) => state.base.buildings.filter((b) => b.t === type).length;
 export const maxCount = (state, type) => BUILDINGS[type].counts[denLevel(state)] || 0;
-export const builtLevel = (b) => b.lv; // level currently in effect (0 while first being built)
 
 export function unlockInfo(state, type) {
   const d = BUILDINGS[type];
