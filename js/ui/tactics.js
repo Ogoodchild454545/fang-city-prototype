@@ -19,6 +19,8 @@ import * as Vfx from './vfx.js';
 
 // v0.24.1 the battle canvas renders at most 2x: a 3x iPhone was pushing 2.25x the pixels for no visible gain
 const tDpr = () => Math.min(2, window.devicePixelRatio || 1);
+// v0.24.1 battle UI shows operator portraits at 56 px at most: use the 160 px copies, not the 512 px originals
+const smPort = (src) => (src && /^assets\/heroes\/[a-z]+\.webp$/.test(src) ? src.replace('.webp', '-160.webp') : src);
 const TW = Dock.TW, TH = Dock.TH;
 const portraits = {};
 function preload(src) {
@@ -284,6 +286,32 @@ function fitCam(b, cv, focus, userZ) {
   return { x, y, z };
 }
 // Smooth camera glide to a new framing (turn hand-offs). Cancelled by a manual drag/zoom.
+// v0.24.1 on a short phone screen the info panel and the attack bar can sit right on top of the rival you just
+// tapped: slide the board (once per target) so they stand in the clear part of the screen.
+function keepTargetVisible(ctx) {
+  const b = ctx.state.tactics, u = ui(ctx);
+  const t = b && u.inspect && b.units.find((q) => q.uid === u.inspect);
+  if (!t) { u.kvFor = null; return; }
+  if (!u.cam || u.kvFor === t.uid) return;
+  const cv = document.getElementById('tacv'), ins = document.getElementById('tinsp');
+  if (!cv || !ins) return;
+  u.kvFor = t.uid;
+  const d = tDpr(), cr = cv.getBoundingClientRect(), q = toWorld(t.x, t.y);
+  const px = cr.left + (u.cam.x + q.x * u.cam.z) / d, py = cr.top + (u.cam.y + (q.y - 24) * u.cam.z) / d;
+  const obs = [ins, ...document.querySelectorAll('.tabar, .tdock, .tbar, .thint')].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0);
+  if (!obs.some((r) => px > r.left - 10 && px < r.right + 10 && py > r.top - 20 && py < r.bottom + 20)) return;
+  // nearest clear spot on a 30 px grid (clear of every panel with a margin); none on a crowded screen: leave it
+  const hit = (x, y) => obs.some((r) => x > r.left - 24 && x < r.right + 24 && y > r.top - 34 && y < r.bottom + 30);
+  let best = null;
+  for (let y = cr.top + 70; y < cr.bottom - 40; y += 30) for (let x = cr.left + 40; x < cr.right - 40; x += 30) {
+    if (hit(x, y)) continue;
+    const dd = (x - px) ** 2 + (y - py) ** 2;
+    if (!best || dd < best.dd) best = { x, y, dd };
+  }
+  if (!best) return;
+  const fx = best.x, fy = best.y;
+  glideTo(u, { ...u.cam, x: u.cam.x + (fx - px) * d, y: u.cam.y + (fy - py) * d }, 380);
+}
 function glideTo(u, to, dur = 520) {
   if (!u.cam) { u.cam = to; return; }
   u.glide = { t0: performance.now(), dur, from: { ...u.cam }, to };
@@ -1168,7 +1196,7 @@ function draw(ctx) {
       if (dead) { g.globalAlpha = 0.45; g.translate(sx, sy + 6 * z); g.rotate(-0.4); g.translate(-sx, -sy); }
       g.fillStyle = 'rgba(0,0,0,0.4)';
       g.beginPath(); g.ellipse(sx, sy + 10 * z, 12 * z, 5 * z, 0, 0, Math.PI * 2); g.fill();
-      const im = preload(def.portrait);
+      const im = preload(smPort(def.portrait));
       cx = sx; cy = sy - 10 * z + bob;
       g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2);
       g.fillStyle = un.side === 'player' ? '#1d2a22' : '#2a1614';
@@ -2959,7 +2987,8 @@ export function render(ctx) {
         + (a.gun && T.gunOf(sel) ? ` (${T.gunOf(sel).name} ${T.gunOf(sel).dmg[0]}–${T.gunOf(sel).dmg[1]}, range ${T.gunOf(sel).range})` : '') + (a.cd ? ` Cooldown ${a.cd} turns.` : ''),
     })),
     ...(sel.medkits ? [{ id: 'medkit', kind: 'heal', name: 'Medkit', ap: 2, text: `Heal yourself or an adjacent ally. ${sel.medkits} left.`, act: 'tmode', count: sel.medkits }] : []),
-    ...(sel.bandages ? [{ id: 'bandage', kind: 'bandage', name: 'Bandage', ap: 2, text: `Stop the bleeding on yourself or an adjacent ally (+1 HP). ${sel.bandages} left.`, act: 'tmode', count: sel.bandages }] : []),
+    // v0.24.1 the Bandage button only shows when it would do something (this unit or an adjacent ally bleeding)
+    ...(sel.bandages && b.units.some((q) => q.side === sel.side && q.hp > 0 && q.bleed > 0 && Math.abs(q.x - sel.x) + Math.abs(q.y - sel.y) <= 1) ? [{ id: 'bandage', kind: 'bandage', name: 'Bandage', ap: 2, text: `Stop the bleeding on yourself or an adjacent ally (+1 HP). ${sel.bandages} left.`, act: 'tmode', count: sel.bandages }] : []),
     { id: 'hunker', kind: 'hunker', name: 'Hunker', ap: 1, text: 'Brace in cover: harder to hit until your next turn.', act: 'doHunker' },
   ] : [];
   const trayBtns = trayItems.map((a) => {
@@ -3005,7 +3034,7 @@ export function render(ctx) {
     ${desel ? `<div class="tdock desel"><button class="btn tselect" data-act="tselect"><img loading="lazy" decoding="async" src="${defOf(actor.hero).thumb || defOf(actor.hero).portrait}" alt=""><span><b>${esc(defOf(actor.hero).name)}</b> is up · tap to select</span></button><span class="tiny dim">Tap any piece to see its buffs and debuffs</span></div>` : sel ? `
     <div class="tdock">
       <div class="thero ${sel.side === 'enemy' ? 'foe' : ''}">
-        <img loading="lazy" decoding="async" class="tport" src="${def.portrait}" alt="">
+        <img loading="lazy" decoding="async" class="tport" src="${smPort(def.portrait)}" alt="">
         <div class="tinfo">
           ${canAct && sel.uid === actor.uid ? '<button class="tdesel" data-act="tdeselect" aria-label="Deselect" title="Deselect: look around the board">✕</button>' : ''}<div class="tuname">${esc(def.name)} <span class="tcls">${esc(def.roleTag || (cls && cls.name) || def.role)} · ${esc(def.species)}</span></div>
           <div class="thp"><i style="width:${Math.max(0, Math.round(100 * sel.hp / sel.maxHp))}%"></i><span>${sel.hp}/${sel.maxHp}</span></div>
@@ -3028,7 +3057,7 @@ export function mount(ctx, el) {
   const u = ui(ctx);
   if (b) {
     Actors.preloadActors(b.units.map((un) => un.hero));
-    b.units.forEach((un) => { preload(defOf(un.hero).portrait); Actors.ensureAnim(un); });
+    b.units.forEach((un) => { preload(smPort(defOf(un.hero).portrait)); Actors.ensureAnim(un); });
     const act = T.actingUnit(b);
     if (act && act.side === 'player') u.sel = act.uid;
   }
@@ -3055,6 +3084,7 @@ export function mount(ctx, el) {
       return ev;
     },
   };
+  keepTargetVisible(ctx);
   if (raf) cancelAnimationFrame(raf);
   raf = requestAnimationFrame(() => loop(ctx));
   if (b && b.status === 'active' && b.side === 'enemy' && !u.busy && !u.closed) {

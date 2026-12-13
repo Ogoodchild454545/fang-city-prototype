@@ -2069,3 +2069,12 @@ test('v0.24.1 balance: the depot is Anvil plus two grunts (AI-vs-AI win rate wen
   assert.deepEqual(m5.foes, ['anvilhx', 'ghound', 'gboar']);
   assert.equal(m5.boss, 'anvilhx');
 });
+
+test('v0.24.1 a Bandage is only used on a bleeding unit (no 2 AP wasted on a 1 HP top-up)', () => {
+  const s = newGame(T0, 3); s.stash = { dressings: 1 };
+  const b = T.startBattle({ map: tutorialMap(), player: ['rook'], enemy: ['grat'], seed: 4, label: 'x', kind: 'custom', pvp: false,
+    loadout: { recs: { rook: T.packFromState(s, 'rook') }, ammo: { rook: 6 }, medkits: {} } });
+  const r = b.units.find((u) => u.hero === 'rook'); b.acting = r.uid; b.side = 'player'; r.ap = 4; r.hp = 10; r.bleed = 0;
+  const no = T.apply(b, { type: 'bandage', uid: r.uid, target: r.uid });
+  assert.ok(!no.ok && /bleeding/i.test(no.reason) && r.ap === 4 && r.bandages === 1);
+});

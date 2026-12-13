@@ -971,6 +971,7 @@ export function apply(b, action) {
     const t = action.target ? b.units.find((x) => x.uid === action.target) : u;
     if (!t || t.side !== u.side || t.hp <= 0) return { ok: false, reason: 'No ally there' };
     if (MANH(u.x, u.y, t.x, t.y) > 1) return { ok: false, reason: 'Must be adjacent or self' };
+    if (!(t.bleed > 0)) return { ok: false, reason: 'Not bleeding' };
     if (!spend(u, 2)) return { ok: false, reason: 'Not enough AP' };
     const heal = Math.min(1, t.maxHp - t.hp);
     t.bleed = 0; t.hp += heal; u.bandages -= 1; u.bandUsed = (u.bandUsed || 0) + 1; u.acted = 1;

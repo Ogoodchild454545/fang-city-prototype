@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.1)
+# Fang City: Animal Gangs (playable prototype v0.24.2)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,12 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.2 (Overnight polish 2: clearer battle screen)
+- Tap a rival and the board slides so it (and the aim line) sits in the clear part of the screen instead of under the info panel or attack bar (most noticeable at 844x340).
+- The Bandage button only appears when this operator or an adjacent ally is bleeding, and a Bandage can't be wasted on someone who isn't.
+- Battle portraits use 160 px copies (the 512 px originals were ~45 kB each per fight).
+- The Lv badge has a finger-sized tap area.
 
 ## v0.24.1 (Overnight polish 1: battle performance)
 - Battle canvas renders at most 2x pixel density (a 3x iPhone drew 2.25x the pixels for no visible gain).

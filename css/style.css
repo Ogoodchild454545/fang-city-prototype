@@ -1344,3 +1344,6 @@ em.up{color:#7bd36a}em.dn{color:#ff6b5e}
 .ptour{position:fixed;inset:0;z-index:8500;background:rgba(0,0,0,.55);display:grid;place-items:center}
 .ptour .pcap{position:static;width:min(320px,calc(100vw - 24px))}
 .ptour .pcap .h{font-size:17px;margin-top:2px}
+/* v0.24.1 the Lv badge is a thin bar in the top strip: give it a finger-sized hit area without moving anything */
+.res.plv{position:relative}
+.res.plv::after{content:'';position:absolute;left:-2px;right:-2px;top:-8px;bottom:-8px}
