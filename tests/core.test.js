@@ -2062,3 +2062,10 @@ test('v0.24.0 Season 1 prologue: 5 missions, 3-5 harder each time, tours unlock 
   const o = newGame(T0, 2); o.heroes.tutorialDone = true; PG.grantsFor(o, 10);
   assert.equal(SN.done(o), 2); assert.equal(SN.buildLock(o, 'factory'), null);
 });
+
+test('v0.24.1 balance: the depot is Anvil plus two grunts (AI-vs-AI win rate went from about 1 in 5 to about 1 in 2)', async () => {
+  const SN = await import('../js/core/season.js');
+  const m5 = SN.missionOf(5);
+  assert.deepEqual(m5.foes, ['anvilhx', 'ghound', 'gboar']);
+  assert.equal(m5.boss, 'anvilhx');
+});

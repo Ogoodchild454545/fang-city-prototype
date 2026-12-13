@@ -17,6 +17,8 @@ import { chooseAction, opponentLabel, leagueOf } from '../core/pvp.js';
 import * as Actors from './actors.js';
 import * as Vfx from './vfx.js';
 
+// v0.24.1 the battle canvas renders at most 2x: a 3x iPhone was pushing 2.25x the pixels for no visible gain
+const tDpr = () => Math.min(2, window.devicePixelRatio || 1);
 const TW = Dock.TW, TH = Dock.TH;
 const portraits = {};
 function preload(src) {
@@ -230,7 +232,7 @@ function pickAt(u, b, sx, sy) {
 // Screen-space safe rect (device px) that the HUD never covers: top bar + turn-order strip
 // above, battle dock below. Units are framed inside this, never under the chrome.
 function safeRect(cv) {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = tDpr();
   const w = cv.width, h = cv.height;
   return { l: 10 * dpr, r: w - 10 * dpr, t: 54 * dpr, b: h - 76 * dpr };
 }
@@ -254,7 +256,7 @@ function boxOf(list) {
 function fitCam(b, cv, focus, userZ) {
   const us = (b.units || []).filter((un) => un.hp > 0);
   const pts = us.length ? us : [{ x: Math.floor((b.map.w || 12) / 2), y: Math.floor((b.map.h || 10) / 2) }];
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = tDpr();
   const S = safeRect(cv);
   const sw = S.r - S.l, sh = S.b - S.t;
   const B = boxOf(pts);
@@ -782,7 +784,7 @@ function drawTags(g, q, bars, z) {
 // upward instead of overprinting each other (or the HP bars beneath them).
 function drawBubbles(g, q, z, now, avoid = []) {
   if (!q.length) return;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = tDpr();
   const fs = Math.max(9 * dpr, 5.8 * z);
   const pad = fs * 0.55, th = fs * 1.6, gap = 2 * dpr;
   g.save();
@@ -956,7 +958,7 @@ function draw(ctx) {
   const cv = document.getElementById('tacv');
   if (!b || !cv) return;
   const g = cv.getContext('2d');
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = tDpr();
   const w = cv.clientWidth, h = cv.clientHeight;
   if (cv.width !== Math.floor(w * dpr) || cv.height !== Math.floor(h * dpr)) {
     cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr);
@@ -1372,6 +1374,8 @@ function draw(ctx) {
 let raf = 0;
 function loop(ctx) {
   raf = 0;
+  // v0.24.1 the battle screen is gone (back at the hideout): stop instead of spinning every frame forever
+  if (!document.getElementById('tacv')) return;
   const u = ui(ctx);
   const b = ctx.state.tactics;
   const now = performance.now();
@@ -1403,6 +1407,11 @@ function loop(ctx) {
     if (t >= 1) u.pathAnim = null;
   }
   if (b && !u.busy) syncTimer(u, b);
+  // v0.24.1 when nothing moves (no walk, fx, numbers, input or camera glide) redraw at ~30 fps instead of 60:
+  // the idle breathing and weather still read smoothly, and a phone does half the canvas work
+  const calm = !u.pathAnim && !u.glide && !u.busy && !frozen && !(u.fx && (u.fx.bits.length || u.fx.nudge || u.fx.pan)) && !(u.floats && u.floats.length) && now - (u.lastInput || 0) > 500;
+  if (calm && now - (u.lastDraw || 0) < 30) { raf = requestAnimationFrame(() => loop(ctx)); return; }
+  u.lastDraw = now;
   { const t0 = performance.now(); draw(ctx); const dt = performance.now() - t0; // v0.18: draw-time ring buffer for the perf tests
     const pf = u.perf || (u.perf = { ms: new Float32Array(120), i: 0, n: 0 }); pf.ms[pf.i] = dt; pf.i = (pf.i + 1) % 120; pf.n++; }
   if (b && !u.busy && pvpTimerOn(b) && b.side === 'player' && u.deadline && remainMs(u) <= 0) {
@@ -1417,7 +1426,7 @@ function loop(ctx) {
 const ZMIN = 0.6, ZMAX = 4.2;
 function zoomAt(u, sx, sy, f) {
   if (!u.cam) return;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = tDpr();
   const before = fromScreen(u, sx, sy);
   u.glide = null;
   u.cam.z = Math.max(ZMIN * dpr, Math.min(ZMAX * dpr, u.cam.z * f));
@@ -1440,12 +1449,12 @@ function bindCanvas(ctx) {
   cv.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     const b = ctx.state.tactics; if (!b) return;
-    const rect = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const rect = cv.getBoundingClientRect(), dpr = tDpr();
     const p = pickAt(u, b, (e.clientX - rect.left) * dpr, (e.clientY - rect.top) * dpr);
     const t = T.unitAt(b, p.x, p.y) || koAt(b, p.x, p.y);
     u.inspect = t ? t.uid : null; ctx.render();
   });
-  cv.addEventListener('pointerdown', (e) => {
+  cv.addEventListener('pointerdown', (e) => { ui(ctx).lastInput = performance.now();
     u.ptr = e.pointerType || 'mouse';
     cv.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1456,11 +1465,11 @@ function bindCanvas(ctx) {
   const lift = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
   cv.addEventListener('pointerup', lift);
   cv.addEventListener('pointercancel', lift);
-  cv.addEventListener('pointermove', (e) => {
+  cv.addEventListener('pointermove', (e) => { ui(ctx).lastInput = performance.now();
     if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch && pts.size === 2) {
       const d = pinchDist(), m = pinchMid();
-      const rect = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      const rect = cv.getBoundingClientRect(), dpr = tDpr();
       zoomAt(u, (m.x - rect.left) * dpr, (m.y - rect.top) * dpr, d / pinch.d);
       pinch.d = d;
       return;
@@ -1470,13 +1479,13 @@ function bindCanvas(ctx) {
       if (Math.abs(dx) + Math.abs(dy) > 3) {
         last.moved = 1;
         u.glide = null;
-        u.cam.x += dx * (window.devicePixelRatio || 1);
-        u.cam.y += dy * (window.devicePixelRatio || 1);
+        u.cam.x += dx * tDpr();
+        u.cam.y += dy * tDpr();
         last.x = e.clientX; last.y = e.clientY;
       }
     }
     const rect = cv.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = tDpr();
     const b = ctx.state.tactics;
     if (!b) return;
     const p = pickAt(u, b, (e.clientX - rect.left) * dpr, (e.clientY - rect.top) * dpr);
@@ -1488,15 +1497,15 @@ function bindCanvas(ctx) {
     const was = last; last = null; drag = null;
     if (was.moved) return;
     const rect = cv.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = tDpr();
     const p = pickAt(u, ctx.state.tactics, (e.clientX - rect.left) * dpr, (e.clientY - rect.top) * dpr);
     clickTile(ctx, p.x, p.y);
   };
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', () => { last = null; drag = null; });
-  cv.addEventListener('wheel', (e) => {
+  cv.addEventListener('wheel', (e) => { ui(ctx).lastInput = performance.now();
     e.preventDefault();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = tDpr();
     const rect = cv.getBoundingClientRect();
     zoomAt(u, (e.clientX - rect.left) * dpr, (e.clientY - rect.top) * dpr, e.deltaY > 0 ? 0.9 : 1.11);
   }, { passive: false });
@@ -1723,7 +1732,7 @@ function statusPop(u, unit, text, delay = 0) {
 async function playEvents(ctx, events) {
   const u = ui(ctx), b = ctx.state.tactics;
   const cv = document.getElementById('tacv');
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = tDpr();
   const skip = ctx.fast;
   const wait = (ms) => skip ? Promise.resolve() : new Promise((r) => setTimeout(r, ms / SPEED));
   for (const ev of events || []) {
@@ -2192,7 +2201,7 @@ function finish(ctx) {
   if (res.win) Audio.play('win'); else Audio.play('lose');
   const back = ctx.sub.afterBattle;
   ctx.sub.afterBattle = null;
-  const el = ctx.modal(resultHtml(res, squad), { center: true, backdrop: false, cls: 'resultov', onClose: () => { const to = ctx.sub.afterBattle || back || (res.kind === 'tutorial' ? 'base' : res.opId ? 'missions' : 'city'); ctx.sub.afterBattle = null; ctx.go(to); } });
+  const el = ctx.modal(resultHtml(res, squad), { center: true, backdrop: false, cls: 'resultov', onClose: () => { const to = ctx.sub.afterBattle || back || (res.kind === 'tutorial' || (fight && (fight.prologue || fight.intro)) ? 'base' : res.opId ? 'missions' : 'city'); ctx.sub.afterBattle = null; ctx.go(to); } });
   if (el) animateResult(el);
 }
 
@@ -2743,7 +2752,7 @@ function hintSide(b, u) {
   if (!u.cam) return 'r';
   const W = window.innerWidth || 844, H = window.innerHeight || 390;
   const hard = [], soft = [];
-  const dpr = window.devicePixelRatio || 1; // the camera works in device pixels, the hint boxes in CSS pixels
+  const dpr = tDpr(); // the camera works in device pixels, the hint boxes in CSS pixels
   const add = (arr, un) => { if (!un) return; const q = toWorld(un.x, un.y); const sx = (u.cam.x + q.x * u.cam.z) / dpr, sy = (u.cam.y + q.y * u.cam.z) / dpr; arr.push([sx, sy], [sx, sy - Actors.actorHeight(un.hero) * u.cam.z / dpr]); };
   // hard: the acting piece, the inspected piece, the lesson target and the previewed tile must stay visible
   const actor = T.actingUnit(b);
@@ -3029,9 +3038,10 @@ export function mount(ctx, el) {
   // test/debug hook: replay a list of battle events (used by the v0.14 visual tests)
   window.__tfx = {
     play: (evs) => playEvents(ctx, evs),
+    act: (a) => doAct(ctx, a), // v0.24.1 soak tests drive the player side through the real UI path
     bits: () => ui(ctx).fx.bits.map((q) => q.typ),
     // CSS client position of a tile centre (v0.19.1 tests tap empty ground / pieces with it)
-    tileXY(x, y) { const uu = ui(ctx), cv = document.getElementById('tacv'); if (!uu.cam || !cv) return null; const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, q = toWorld(x, y); return { x: r.left + (uu.cam.x + q.x * uu.cam.z) / d, y: r.top + (uu.cam.y + q.y * uu.cam.z) / d }; },
+    tileXY(x, y) { const uu = ui(ctx), cv = document.getElementById('tacv'); if (!uu.cam || !cv) return null; const r = cv.getBoundingClientRect(), d = tDpr(), q = toWorld(x, y); return { x: r.left + (uu.cam.x + q.x * uu.cam.z) / d, y: r.top + (uu.cam.y + q.y * uu.cam.z) / d }; },
     hint: () => { const el = document.querySelector('.thint'); return el ? { id: el.dataset.id, text: el.innerText, side: el.className, rect: el.getBoundingClientRect().toJSON() } : null; },
     state: () => { const uu = ui(ctx); return { sel: uu.sel, desel: uu.deselFor || null, inspect: uu.inspect || null, preview: uu.preview || null }; },
     perf() { const pf = ui(ctx).perf; if (!pf) return null; const a = [...pf.ms.slice(0, Math.min(120, pf.n))].sort((x, y) => x - y); return { avg: a.reduce((s2, v) => s2 + v, 0) / a.length, p95: a[Math.floor(a.length * 0.95)], n: pf.n }; },

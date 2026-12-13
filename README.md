@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.0)
+# Fang City: Animal Gangs (playable prototype v0.24.1)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,14 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.1 (Overnight polish 1: battle performance)
+- Battle canvas renders at most 2x pixel density (a 3x iPhone drew 2.25x the pixels for no visible gain).
+- When nothing moves, the battle redraws at ~30 fps instead of 60; walks, effects, numbers and touches stay at full rate.
+- The battle loop stops once you leave the battle screen (it used to spin every frame for the rest of the session).
+- Story fights (intro and prologue) always return to the hideout, even after reloading mid-fight.
+- Balance: the depot (prologue 5) is Anvil plus two grunts (was three).
+- `tests/perf.py` (load, draw cost per map) and `tests/soak.py` (plays prologue 3-5 through the real battle UI).
 
 ## v0.24.0 (Season 1 prologue + bleeding)
 - **Seasons** (`js/core/season.js`): Season 1 is a 5-mission prologue; later seasons hold 10 (length is per-season data). The Ops screen shows each mission as complete / unlocked / locked.

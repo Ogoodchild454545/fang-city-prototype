@@ -15,7 +15,7 @@ export const SEASONS = [
     { n: 4, name: 'The rail yard', teach: 'Overwatch traps and the yard itself', map: 'rail_sidings', crew: ['rook', 'sledge'],
       foes: ['hook', 'ghound', 'ghound', 'gboar'], elv: 3, cash: 450, ow: 2, boxDiff: 0.55 },
     { n: 5, name: 'The depot', teach: 'A Helix commander: Anvil', map: 'foundry', crew: ['rook', 'sledge'],
-      foes: ['anvilhx', 'ghound', 'gboar', 'grat'], elv: 4, cash: 700, ow: 1, boss: 'anvilhx', boxDiff: 0.85 },
+      foes: ['anvilhx', 'ghound', 'gboar'], elv: 4, cash: 700, ow: 1, boss: 'anvilhx', boxDiff: 0.85 },
   ] },
   { id: 's2', name: 'Season 2', sub: 'Coming soon', length: 10, missions: [] },
 ];
