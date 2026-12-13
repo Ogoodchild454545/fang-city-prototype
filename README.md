@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.4)
+# Fang City: Animal Gangs (playable prototype v0.24.5)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,9 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.5 (Overnight polish 5: Gator Farm and backdrop pass)
+- The distant backdrop (cranes, far bank, skyline) is now part of the battle's cached ground layer instead of a huge blit every frame; only the blinking crane lights stay live. Docklands draw cost fell ~60%, Gator Farm ~30% (see tests/perf.py).
 
 ## v0.24.4 (Overnight polish 4: old saves)
 - Fix: an old save that never won Rook's street lesson was sent straight to prologue mission 3 by Next op while Boss's orders still said "win the street lesson". It now plays the lesson first.

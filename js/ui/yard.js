@@ -1008,7 +1008,9 @@ function bollardArt(g, sp, sx, sy, z) {
 
 // Distant crane, stacked boxes and the far canal bank. Drawn behind everything.
 const BACK = new WeakMap();
-export function drawBackdrop(g, m, z, now) {
+// v0.24.5 split in two: the big static picture is blitted once into the battle's cached ground layer
+// (opts.lights === false), and only the blinking crane lights are drawn live every frame (opts.blit === false).
+export function drawBackdrop(g, m, z, now, opts = {}) {
   let bc = BACK.get(m);
   if (!bc) {
     const bk = bakeYard(m);
@@ -1019,8 +1021,8 @@ export function drawBackdrop(g, m, z, now) {
     bc = { cv, minX, minY, w, h };
     BACK.set(m, bc);
   }
-  g.drawImage(bc.cv, bc.minX * z, bc.minY * z, bc.w * z, bc.h * z);
-  if (themeOf(m).backdrop !== 'docks') return;
+  if (opts.blit !== false) g.drawImage(bc.cv, bc.minX * z, bc.minY * z, bc.w * z, bc.h * z);
+  if (opts.lights === false || themeOf(m).backdrop !== 'docks') return;
   // crane warning lights blink
   const blink = (Math.floor((now || 0) / 700) % 2) ? 0.95 : 0.2;
   const p = toWorld(4, -3.55);

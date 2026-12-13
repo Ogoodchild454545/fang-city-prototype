@@ -1048,6 +1048,7 @@ function draw(ctx) {
       gg.globalCompositeOperation = 'copy'; gg.drawImage(sky, 0, 0); gg.globalCompositeOperation = 'source-over';
       gg.setTransform(1, 0, 0, 1, offX, offY);
       Dock.drawYardStatic(gg, b.map, z);
+      Dock.drawBackdrop(gg, b.map, z, 0, { lights: false });
       gg.setTransform(1, 0, 0, 1, 0, 0);
     };
     if (u._gk !== gk && u._gkPrev === gk) {
@@ -1095,7 +1096,7 @@ function draw(ctx) {
 
   Dock.prepMap(b.map);
   Dock.drawYardLive(g, b.map, z, now);
-  Dock.drawBackdrop(g, b.map, z, now);
+  Dock.drawBackdrop(g, b.map, z, now, { blit: false });
   for (const sp of Dock.sceneryOf(b.map)) if (sp.depth < 0) Dock.drawScenery(g, sp, z, now);
   const owz = cachedZones(u, b);
   for (const c of order) {
