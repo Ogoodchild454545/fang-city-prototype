@@ -41,8 +41,10 @@ export function prologue(s) {
   const p = s.prologue;
   p.taught ||= {};
   // the intro fights are missions 1-2: a crew past the intro (or an old save without one) has them done
-  const introDone = !s.intro || s.intro.step === 'done' || s.intro.step === 'tour';
+  // (v0.24.3: a save with no intro at all counts only once Rook's first lesson is won, so an old save that never
+  // played it isn't sent to mission 3 while Boss's orders still say "win the street lesson")
   const m1 = !!(s.heroes && s.heroes.tutorialDone);
+  const introDone = s.intro ? (s.intro.step === 'done' || s.intro.step === 'tour') : m1;
   if (introDone && p.n < 2) p.n = 2; else if (m1 && p.n < 1) p.n = 1;
   return p;
 }

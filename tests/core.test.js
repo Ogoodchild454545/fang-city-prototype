@@ -2086,3 +2086,11 @@ test('v0.24.2 every modulepreload in index.html points at a real file', async ()
   assert.ok(ls.length > 40);
   for (const f of ls) assert.ok(fs.existsSync(new URL('../' + f, import.meta.url)), f);
 });
+
+test('v0.24.3 an old save that never won the street lesson is not sent to prologue mission 3', async () => {
+  const SN = await import('../js/core/season.js');
+  const s = newGame(T0, 5); delete s.intro; s.heroes.tutorialDone = false; delete s.prologue;
+  assert.equal(SN.nextMission(s), null);
+  s.heroes.tutorialDone = true;
+  assert.equal(SN.nextMission(s).n, 3);
+});

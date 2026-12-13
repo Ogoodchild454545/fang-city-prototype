@@ -2285,7 +2285,7 @@ export function resultHtml(res, squad) {
       ${quip}
       <div class="row rbtns">
         <button class="btn block" data-act="closeModal" data-then="crew">${res.item ? 'Equip new gear' : 'My Crew'}</button>
-        ${res.practice ? '<button class="btn red block" data-act="closeModal" data-then="editor">Back to editor</button>' : `<button class="btn red block" data-act="closeModal">${res.kind === 'tutorial' ? 'Back to the hideout' : 'Continue'}</button>`}
+        ${res.practice ? '<button class="btn red block" data-act="closeModal" data-then="editor">Back to editor</button>' : `<button class="btn red block" data-act="closeModal">${res.kind === 'tutorial' ? 'To the hideout' : 'Continue'}</button>`}
       </div>
     </div>
     <div class="rright">

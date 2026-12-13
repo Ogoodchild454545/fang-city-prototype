@@ -89,7 +89,7 @@ export function seasonCard(ctx) {
     return `<div class="season">${head}<div class="snlist">${se.missions.map((m) => {
       const st = SN.missionState(s, m.n);
       return `<div class="snrow ${st}"><span class="mn">${m.n}</span><span class="grow"><b class="tiny h">${esc(m.name)}</b><span class="tiny dim">${esc(m.teach)}</span></span>${
-        st === 'complete' ? '<span class="tiny green">✓ Complete</span>' : st === 'unlocked' ? `<button class="btn sm red" data-act="prologueGo" data-n="${m.n}">Play · free</button>` : '<span class="tiny faint">🔒 Locked</span>'}</div>`;
+        st === 'complete' ? '<span class="tiny green">✓ Complete</span>' : st === 'unlocked' && m.intro ? (m.n === 1 && !s.intro ? '<button class="btn sm red" data-act="startOp" data-id="t1">Play · free</button>' : '<span class="tiny gold">Next op</span>') : st === 'unlocked' ? `<button class="btn sm red" data-act="prologueGo" data-n="${m.n}">Play · free</button>` : '<span class="tiny faint">🔒 Locked</span>'}</div>`;
     }).join('')}</div></div>`;
   }).join('');
   return `<div class="sect">Story</div><div class="seasons">${rows}</div>`;
