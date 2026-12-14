@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.19)
+# Fang City: Animal Gangs (playable prototype v0.24.20)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,11 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.20 (Overnight polish 20: whole-prologue playthrough)
+- New `tests/full_prologue.py`: one continuous run from a brand-new game through the real UI (storyboard, mission 1, build, Workshop, equip, mission 2, hideout tour, missions 3 to 5 with Anvil joining), played by the game's own AI. It checks the flow (no dead ends, stuck states or errors), not difficulty.
+- Fixed: if a first-battle tour was still on screen when the fight ended, its click-catching layer could sit over the result screen. It is now cleared when the fight finishes.
+- Result screens of free-ammo fights (tutorial, prologue, ops) no longer say "Unused loadout returned: 0 ammo, 0 medkits".
 
 ## v0.24.19 (Overnight polish 19: full storage)
 - If the phone's storage for the site is full or blocked, saving no longer throws an error out of whatever you just tapped (which could leave that action half done). The game keeps going and warns once that progress may not be saved. Unit test plus tests/fullstorage.py.

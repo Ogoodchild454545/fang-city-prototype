@@ -2223,6 +2223,8 @@ function finish(ctx) {
   const u = ui(ctx);
   if (u.closed) return;
   u.closed = 1;
+  // v0.24.20 a fight that ends while the first-battle UI tour is up must not leave its click-catching layer over the result
+  document.querySelectorAll('.ttour').forEach((n) => n.remove()); u.touring = 0;
   const fight = ctx.state.tactics;
   const squad = fight ? fight.units.filter((x) => x.side === 'player').map((x) => ({ hero: x.hero, hp: x.hp, kills: x.kills || 0 })) : [];
   const res = T.resolveTactics(ctx.state, fight);
@@ -2361,7 +2363,7 @@ function xpBlock(res) {
   const lost = (res.lost || []).map((l) =>
     `<div class="xprow loss"><b>${esc(l.name)}</b> was KO'd. Level reset to Rookie (was ${esc(l.rank)}); ${l.gear ? 'carried gear was taken.' : 'no gear was carried.'}</div>`
   ).join('');
-  const ret = res.returned && !res.opId
+  const ret = res.returned && !res.returned.free && !res.opId
     ? `<div class="tiny dim">Unused loadout returned: ${res.returned.ammo || 0} ammo, ${res.returned.medkits || 0} medkits. Spent rounds and kits are gone.</div>`
     : '';
   if (!hs && !rows && !lost) return '';

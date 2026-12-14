@@ -1511,7 +1511,7 @@ export function resolveTactics(s, b) {
     return res;
   }
   // unused ammo / medkits come back; spent rounds stay gone (ops issue their own ammo)
-  res.returned = b.freeAmmo ? { ammo: 0, medkits: 0 } : returnUnused(s, b.units);
+  res.returned = b.freeAmmo ? { ammo: 0, medkits: 0, free: 1 } : returnUnused(s, b.units);
   // bandages used in the fight come out of the stash (Bandage Rolls, workshop ones first)
   let usedB = b.units.filter((x) => x.side === 'player').reduce((a, x) => a + (x.bandUsed || 0), 0);
   for (const id of ['ws_dressings', 'dressings']) { const k = Math.min(usedB, (s.stash || {})[id] || 0); if (k) { s.stash[id] -= k; if (!s.stash[id]) delete s.stash[id]; usedB -= k; } }

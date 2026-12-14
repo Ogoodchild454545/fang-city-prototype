@@ -2158,3 +2158,10 @@ test('v0.24.3 an old save that never won the street lesson is not sent to prolog
   s.heroes.tutorialDone = true;
   assert.equal(SN.nextMission(s).n, 3);
 });
+
+test('v0.24.20 a free-ammo fight (tutorial, prologue, op) reports no pointless "unused loadout" line', async () => {
+  const s = newGame(T0, 7); const b = T.startTutorial(3); b.freeAmmo = 1; b.status = 'win';
+  const res = T.resolveTactics(s, b);
+  assert.ok(res.returned && res.returned.free, 'free-ammo fights are marked so the result screen can skip the line');
+  assert.equal(res.returned.ammo, 0); assert.equal(res.returned.medkits, 0);
+});
