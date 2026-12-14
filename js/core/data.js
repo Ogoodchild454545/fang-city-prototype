@@ -1,6 +1,6 @@
 // Static game definitions. Pure data: safe to share between client and a future server.
 
-export const GAME = { title: 'FANG CITY', subtitle: 'Animal Gangs', version: '0.24.12' };
+export const GAME = { title: 'FANG CITY', subtitle: 'Animal Gangs', version: '0.24.13' };
 
 export const SPECIES = {
   wolf:   { name: 'Wolf',      gang: 'grey',  img: 'assets/wolf.webp',   base: { muscle: 55, aim: 60, nerve: 62 }, trait: 'pack',  traitName: 'Pack Tactics', traitDesc: '+15% damage when next to an ally' },
@@ -58,22 +58,6 @@ export const GEAR = {
   spikes:    { slot: 'gadget', name: 'Throwing Spikes', effect: 'throw', power: 9,  range: 3, price: 1200, rarity: 'common', desc: '9 damage up to 3 tiles away, ignores cover' },
   smoke:     { slot: 'gadget', name: 'Smoke Pellet',    effect: 'smoke', power: 0,  price: 3000,  rarity: 'rare',   desc: 'Become untargetable from range until your next turn' },
 };
-
-// Rackets: idle businesses. Cost grows geometrically, income linearly per level (AdVenture Capitalist pattern).
-export const RACKETS = [
-  { id: 'stall',   name: 'Knock-off Market Stall', icon: '⌚', baseCost: 10,     growth: 1.07, income: 1,       req: null },
-  { id: 'carwash', name: 'Hand Car Wash',          icon: '🚿', baseCost: 150,    growth: 1.08, income: 8,       req: null },
-  { id: 'phone',   name: 'Phone Unlock Shop',      icon: '📱', baseCost: 1800,   growth: 1.09, income: 55,      req: null },
-  { id: 'pawn',    name: 'Pawn & Cash Converter',  icon: '💍', baseCost: 22000,  growth: 1.10, income: 380,     req: 'rail' },
-  { id: 'chop',    name: 'Chop Shop',              icon: '🔧', baseCost: 260000, growth: 1.11, income: 2600,    req: 'rail' },
-  { id: 'club',    name: 'Neon Nightclub',         icon: '🍸', baseCost: 3.2e6,  growth: 1.12, income: 19000,   req: 'neon' },
-  { id: 'casino',  name: 'Backroom Casino',        icon: '🎲', baseCost: 4e7,    growth: 1.13, income: 140000,  req: 'market' },
-  { id: 'crypto',  name: 'Crypto Laundromat',      icon: '💻', baseCost: 5.5e8,  growth: 1.14, income: 1.05e6,  req: 'uptown' },
-  { id: 'docks',   name: 'Container Docks',        icon: '🚢', baseCost: 8e9,    growth: 1.15, income: 8e6,     req: 'docks' },
-];
-export const RACKET_MILESTONES = [10, 25, 50, 100, 150, 200]; // each doubles that racket's income
-export const TILL_SECONDS = 120;      // an unmanaged racket's till holds 2 minutes of income
-export const LIEUTENANT_COST_MULT = 40; // lieutenant (manager) costs 40x the racket's base cost
 
 // Turf districts on the city map. Capturing one boosts income and unlocks rackets.
 export const DISTRICTS = [
@@ -146,13 +130,6 @@ export const MISSIONS = [
   { gang: 'swamp',  name: 'Swamp Syndicate Docks', img: 'assets/turf/swamp-syndicate.webp', den: 4, blurb: 'Fog, containers and a pawn shop. Crocs and snakes own the harbour.',
     stages: [{ name: 'Fog on the Quay', count: 5, level: 13, tier: 3 }, { name: 'Container Maze', count: 5, level: 16, tier: 4 }, { name: 'Deacon Mire', count: 5, level: 19, tier: 4, boss: true }] },
 ];
-
-export const RECRUIT = {
-  street:  { name: 'Street Recruit', currency: 'cash', odds: [['common', 72], ['rare', 24], ['epic', 4]] },
-  premium: { name: 'Ice Recruit', currency: 'teeth', cost: 100, odds: [['rare', 62], ['epic', 31], ['legendary', 7]], pity: 30 },
-};
-export const ROSTER_BASE = 10;
-export const SQUAD_SIZE = 4;
 
 export const DAILY_REWARDS = [
   { cash: 500 }, { teeth: 20 }, { influence: 25 }, { cash: 1500 }, { teeth: 40 }, { influence: 60 }, { ticket: 1, teeth: 60 },

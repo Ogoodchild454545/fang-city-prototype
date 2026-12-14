@@ -354,9 +354,6 @@ export function rollCrateLoot(s, kind) {
   addItem(s, id, 1);
   return id;
 }
-// Workshop (base production): turn scrap parts into a random piece of street gear.
-export const CRAFT_ITEM_COST = 10;
-
 // ---------- v0.10 slot unlocks + Best gear ----------
 // Four slots are open at the start; the rest open with the operator's level (or the player's
 // account level, whichever is higher), so every slot is open by level 10.

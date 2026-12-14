@@ -26,8 +26,6 @@ function ctx() {
 }
 
 export function isMuted() { return muted; }
-export function isStarted() { return started; }
-
 export function setMuted(m) {
   muted = !!m;
   try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch {}

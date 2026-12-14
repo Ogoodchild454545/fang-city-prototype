@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.12)
+# Fang City: Animal Gangs (playable prototype v0.24.13)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,10 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.13 (Overnight polish 13: tidy)
+- Removed leftovers nothing uses any more: the old idle-rackets table and its constants (from before the free-build hideout), the old recruit odds and roster constants, an unused craft cost, an unused audio helper and an unused tutorial list.
+- The Lv badge declares its real (enlarged) tap area, so the UI audit stops flagging it.
 
 ## v0.24.12 (Overnight polish 12: battle code loads later)
 - The battle screen and its renderer (about 495 kB of script, 143 kB gzipped: tactics UI, yard art, map lights, figures, effects) no longer load before the hideout appears. They load in the background 1.5 s after the hideout is up, or straight away if you go into a fight first (you see "Loading the fight…" for a moment on a slow line). Throttled phone test: first paint 2.61 s → 2.26 s, hideout ready 3.48 s → 3.19 s.

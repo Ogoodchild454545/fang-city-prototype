@@ -71,7 +71,7 @@ function topbar() {
   const cap = BS.caps(s);
   const e = P.energy(s, now), plv = P.playerLv(s), need = P.playerXpNeed(plv);
   return `
-    <button class="res plv" data-act="openTrack" title="Player level · Rookie Track"><span class="lvb">Lv <b data-live="plv">${plv}</b></span><div class="col grow"><div class="capbar xp"><i data-live-bar="pxp" style="width:${need ? Math.min(100, (s.player.xp / need) * 100) : 100}%"></i></div></div></button>
+    <button class="res plv" data-act="openTrack" data-hit="42" title="Player level · Rookie Track"><span class="lvb">Lv <b data-live="plv">${plv}</b></span><div class="col grow"><div class="capbar xp"><i data-live-bar="pxp" style="width:${need ? Math.min(100, (s.player.xp / need) * 100) : 100}%"></i></div></div></button>
     <div class="res cash"><span class="ico">${ico('cash')}</span><div class="col grow"><b data-live="cash">${money(s.cash)}</b><div class="capbar"><i data-live-bar="cash" style="width:${Math.min(100, (s.cash / cap.cash) * 100)}%"></i></div></div><span class="cap tiny" data-live="capcash">/${fmt(cap.cash)}</span>${vip}</div>
     ${P.isUnlocked(s, 'rep') ? `<div class="res inf"><span class="ico">${ico('influence')}</span><div class="col grow"><b data-live="influence">${fmt(Math.floor(s.influence))}</b><div class="capbar"><i data-live-bar="influence" style="width:${Math.min(100, (s.influence / cap.influence) * 100)}%"></i></div></div><span class="cap tiny" data-live="capinf">/${fmt(cap.influence)}</span></div>` : ''}
     ${P.isUnlocked(s, 'market') ? `<div class="res teeth" data-act="nav" data-tab="shop"><span class="ico">${ico('teeth')}</span><b data-live="teeth">${fmt(s.teeth)}</b><span class="plus">+</span></div>` : ''}

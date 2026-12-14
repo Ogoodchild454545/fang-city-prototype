@@ -2716,7 +2716,6 @@ export const ADV_STEPS = [
     spot: ({ b }) => { const d = (b.drops || [])[0]; return d ? { x: d.x, y: d.y } : null; },
     html: () => 'A fallen rival dropped <b>ammo</b> and <b>salvage</b>. Walk onto the pouch to pick them up.' },
 ];
-export const ADV_IDS = ADV_STEPS.map((s) => s.id);
 
 function battleHint(b, u, actor) {
   if (b.pvp || b.status !== 'active' || !actor || actor.side !== 'player' || b.side !== 'player' || u.busy) return null;
