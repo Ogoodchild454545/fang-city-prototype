@@ -2168,7 +2168,7 @@ test('v0.24.20 a free-ammo fight (tutorial, prologue, op) reports no pointless "
 
 test('v0.24.21 battle fuzz: junk and AI actions never throw, stats stay sane, every fight ends', async () => {
   const { execFileSync } = await import('node:child_process');
-  const out = execFileSync(process.execPath, ['tests/fuzz_battle.mjs', '12', '4242'], { encoding: 'utf8' });
+  const out = execFileSync(process.execPath, [new URL('./fuzz_battle.mjs', import.meta.url).pathname, '12', '4242'], { encoding: 'utf8' });
   assert.match(out, /fuzz ok: \d+ fights/);
 });
 

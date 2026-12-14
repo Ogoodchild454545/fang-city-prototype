@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.23)
+# Fang City: Animal Gangs (playable prototype v0.24.24)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,11 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.24 (Overnight polish 24: bigger nav labels, battle monkey)
+- The bottom/side tab labels (Hideout, Crew, Ops, Safehouse, City, Market) on short phone screens went from 9px to 10px, and the Next op subtitle from 9px to 9.5px. Nothing overflows at 844x340.
+- New `tests/battle_monkey.py`: random taps inside a real fight (canvas, ability bar, panels), then checks the fight can still be finished normally. Clean at both heights.
+- The fuzz unit test now finds its script from any working directory.
 
 ## v0.24.23 (Overnight polish 23: save field fuzz)
 - New `tests/savefuzz.py`: deletes each field of a post-prologue save in turn (165 variants), loads it and visits every tab, checking for errors.
