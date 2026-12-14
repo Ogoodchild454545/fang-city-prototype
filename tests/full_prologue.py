@@ -62,14 +62,14 @@ with sync_playwright() as p:
     for attempt in range(6):
         if fight(pg, f'M1 try{attempt}', attempt): break
         leave(pg); story(pg)
-    leave(pg); story(pg); pg.wait_for_selector('.introcard'); mark('hideout: build step'); shot(pg, 'p1-build-step')
+    leave(pg); story(pg); pg.wait_for_selector('.introcard'); mark('hideout: build step'); os.environ.get('DUMP') and open('/tmp/s_base.json', 'w').write(pg.evaluate("JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")); shot(pg, 'p1-build-step')
     tap(pg, '.introcard [data-act="openBuild"]'); tap(pg, '[data-act="buildCat"][data-cat="money"]'); tap(pg, '[data-act="pickBuild"][data-type="stall"]'); tap(pg, '[data-act="placeOk"]'); pg.wait_for_timeout(500)
     assert pg.evaluate("window.__game.state.intro.step") == 'craft'
     tap(pg, '[data-act="introBench"]'); pg.wait_for_selector('.introbench.wsmodal'); tap(pg, '[data-act="wsBreakAll"]')
     tap(pg, '[data-act="introCraft"][data-id="leather"]'); tap(pg, '[data-act="introCraft"][data-id="workboots"]'); tap(pg, '[data-act="introBenchDone"]')
     pg.wait_for_selector('.introcard'); tap(pg, '.introcard [data-act="openHero"]'); pg.wait_for_selector('.charscr'); pg.wait_for_timeout(300)
     tap(pg, '.cslot[data-slot="jacket"]'); tap(pg, '.sitem[data-id="ws_leather"]'); shot(pg, 'p2-equip-done'); tap(pg, '.introcoach [data-act="introEquipDone"]')
-    mark('crafted and equipped')
+    mark('crafted and equipped'); os.environ.get('DUMP') and open('/tmp/s_equip.json', 'w').write(pg.evaluate("JSON.stringify(Object.fromEntries(Object.entries(localStorage)))"))
     pg.wait_for_selector('.introsb'); story(pg)
     for attempt in range(6):
         if fight(pg, f'M2 try{attempt}', attempt): break
@@ -80,7 +80,7 @@ with sync_playwright() as p:
     for _ in range(14):
         if pg.locator('.ttour').count(): shot(pg, 'p3-hideout-tour') if _ == 0 else None; tours(pg)
         else: break
-    mark('hideout tour done'); assert not pg.evaluate("document.querySelector('.introcard')"), 'intro card still on screen'
+    mark('hideout tour done'); os.environ.get('DUMP') and open('/tmp/s_tour.json', 'w').write(pg.evaluate("JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")); assert not pg.evaluate("document.querySelector('.introcard')"), 'intro card still on screen'
     nx = pg.locator('.nextop').inner_text().replace('\n', ' '); print('NEXT OP says:', nx); assert 'Prologue 3/5' in nx, nx
     for n in (3, 4, 5):
         for attempt in range(6):

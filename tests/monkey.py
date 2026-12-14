@@ -11,9 +11,10 @@ with sync_playwright() as p:
     pg = br.new_page(viewport={'width': 844, 'height': VH}, device_scale_factor=1, is_mobile=True, has_touch=True)
     pg.on('pageerror', lambda e: errs.append(('pageerror', (getattr(e,'stack',None) or str(e))[:600], list(log[-6:]))))
     pg.on('console', lambda m: errs.append(('console', m.text, list(log[-6:]))) if m.type == 'error' else None)
-    st = json.load(open(ST))
-    pg.add_init_script("if(!sessionStorage.seeded){sessionStorage.seeded=1;localStorage.clear();const s=%s;for(const k in s)localStorage.setItem(k,s[k]);}" % json.dumps(st))
-    pg.goto('http://localhost:8765/?fast=1'); pg.wait_for_selector('#basecv', timeout=15000); pg.wait_for_timeout(800)
+    LV = os.environ.get('LEVEL')
+    st = {} if LV else json.load(open(ST))
+    if not LV: pg.add_init_script("if(!sessionStorage.seeded){sessionStorage.seeded=1;localStorage.clear();const s=%s;for(const k in s)localStorage.setItem(k,s[k]);}" % json.dumps(st))
+    pg.goto('http://localhost:8765/?reset=1&fast=1&level=%s' % LV if LV else 'http://localhost:8765/?fast=1'); pg.wait_for_selector('#basecv', timeout=15000); pg.wait_for_timeout(800)
     dead = 0
     for i in range(N):
         els = pg.evaluate("""()=>[...document.querySelectorAll('[data-act]')].filter(n=>{const r=n.getBoundingClientRect();const cs=getComputedStyle(n);return r.width>4&&r.height>4&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth&&cs.visibility!=='hidden'&&cs.pointerEvents!=='none'&&!n.disabled}).map(n=>{const r=n.getBoundingClientRect();return [n.dataset.act,Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]})""")
