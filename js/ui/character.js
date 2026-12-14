@@ -12,7 +12,7 @@ import { baseCarry, KIT, medCarry } from '../core/loadout.js';
 import { perkMods, rankName, xpToNext, PERKS, MAX_LV } from '../core/progress.js';
 import { esc } from './fmt.js';
 import * as Audio from './audio.js';
-import { abilityIcon } from './tactics.js';
+import { abilityIcon } from './abicons.js';
 
 // v0.11: painted item icons (assets/items/{id}.webp), framed by rarity. No emoji for items.
 export const itemImg = (id, cls = '') => `<img decoding="async" class="iimg ${cls}" src="${itemIcon(id)}" alt="" draggable="false" loading="lazy">`;

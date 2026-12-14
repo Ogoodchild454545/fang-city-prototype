@@ -9,6 +9,7 @@
 import { defOf } from '../core/heroes.js';
 import { toWorld } from './dockart.js';
 import * as Rig from './rig.js';
+import { unitStyle, isFig, setUnitStyle } from './unitstyle.js';
 
 const DEG = Math.PI / 180;
 
@@ -129,10 +130,10 @@ function getImg(src) {
 export function preloadActors(ids) {
   const list = ids && ids.length ? ids.filter((id) => ACTORS[id]) : ACTOR_IDS;
   for (const id of list) {
-    if (STYLE === 'fig' && FIGS[id]) getImg(FIGS[id].img);
+    if (isFig() && FIGS[id]) getImg(FIGS[id].img);
     else getImg(ACTORS[id].idle);
   }
-  if (STYLE !== 'fig') Rig.preloadRigs(list);
+  if (!isFig()) Rig.preloadRigs(list);
 }
 
 function imgOf(def) { return getImg(def.idle); }
@@ -337,7 +338,7 @@ export function drawActor(g, unit, worldX, worldY, z, now, hl = 0) {
   if (!ACTORS[unit.hero]) return null;
   const def = scaledDef(unit.hero);
   const a = ensureAnim(unit);
-  if (STYLE === 'fig') return drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl);
+  if (isFig()) return drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl);
   if (Rig.hasRig(unit.hero)) Rig.preloadRigs([unit.hero]);
   if (Rig.hasRig(unit.hero) && Rig.rigReady(unit.hero)) {
     const anchors = Rig.drawRig(g, unit, def, a, worldX, worldY, z, now);
@@ -463,7 +464,7 @@ function drawMuzzle(g, x, y, z, amt, facing) {
 }
 
 export function actorHeight(id) {
-  return (ACTORS[id] ? worldHeight(id) * (STYLE === 'fig' && FIGS[id] ? FIGS[id].h || 1 : 1) + (STYLE === 'fig' ? BASE.th : 0) : 21) * UNIT_SCALE;
+  return (ACTORS[id] ? worldHeight(id) * (isFig() && FIGS[id] ? FIGS[id].h || 1 : 1) + (isFig() ? BASE.th : 0) : 21) * UNIT_SCALE;
 }
 
 function hexRgba(hex, a) {
@@ -480,23 +481,7 @@ function hexRgba(hex, a) {
 // tipping over flat when knocked out. Rook and Anvil have bespoke miniature paintings; every
 // other unit stands its classic painted stamp on the same base. The classic look (rigs and
 // stamps) stays one Settings switch away: "Unit style: Figurines / Classic".
-const STYLE_KEY = 'fangcity.unitStyle';
-function initialStyle() {
-  try {
-    const q = new URLSearchParams(location.search).get('style');
-    if (q === 'classic' || q === 'fig') { localStorage.setItem(STYLE_KEY, q); return q; }
-    const v = localStorage.getItem(STYLE_KEY);
-    return v === 'classic' ? 'classic' : 'fig';
-  } catch (e) { return 'fig'; }
-}
-let STYLE = typeof window !== 'undefined' ? initialStyle() : 'classic';
-export function unitStyle() { return STYLE; }
-export function isFig() { return STYLE === 'fig'; }
-export function setUnitStyle(v) {
-  STYLE = v === 'classic' ? 'classic' : 'fig';
-  try { localStorage.setItem(STYLE_KEY, STYLE); } catch (e) { /* private mode */ }
-  return STYLE;
-}
+export { unitStyle, isFig, setUnitStyle } from './unitstyle.js';
 // Hop timing per tile (ms) when moving as a board piece.
 export const FIG_STEP_MS = 300;
 

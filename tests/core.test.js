@@ -2125,6 +2125,23 @@ test('v0.24.10 a save missing any one top-level field still loads (no throw)', a
   }
 });
 
+test('v0.24.12 the battle renderer is not loaded before the first paint, and modulepreload matches startup', async () => {
+  const fs = await import('fs'); const path = await import('path');
+  const root = new URL('../', import.meta.url).pathname;
+  const seen = new Set();
+  const walk = (f) => {
+    if (seen.has(f)) return; seen.add(f);
+    const src = fs.readFileSync(root + f, 'utf8');
+    for (const m of src.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+'([^']+)'|^\s*import\s+'([^']+)'/gm)) walk(path.normalize(path.join(path.dirname(f), m[1] || m[2])));
+  };
+  walk('js/ui/app.js');
+  for (const lazy of ['js/ui/tactics.js', 'js/ui/yard.js', 'js/ui/actors.js', 'js/ui/vfx.js']) assert.ok(!seen.has(lazy), lazy + ' is loaded at startup');
+  const html = fs.readFileSync(root + 'index.html', 'utf8');
+  const pre = new Set([...html.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((m) => m[1]));
+  for (const f of seen) if (f !== 'js/ui/app.js') assert.ok(pre.has(f), 'not preloaded: ' + f);
+  for (const f of pre) assert.ok(seen.has(f), 'preloaded but not needed at startup: ' + f);
+});
+
 test('v0.24.3 an old save that never won the street lesson is not sent to prologue mission 3', async () => {
   const SN = await import('../js/core/season.js');
   const s = newGame(T0, 5); delete s.intro; s.heroes.tutorialDone = false; delete s.prologue;

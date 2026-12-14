@@ -16,7 +16,6 @@ import * as Shop from './shop.js';
 import * as Battle from './battle.js';
 import * as Missions from './missions.js';
 import * as Audio from './audio.js';
-import * as Tactics from './tactics.js';
 import * as Heroes from './heroes.js';
 import * as Loadout from './loadout.js';
 import * as Character from './character.js';
@@ -26,7 +25,7 @@ import * as LootBox from './lootbox.js';
 import { formatDrop } from '../core/shards.js';
 import { THEMES, loadTheme, saveTheme, themeAttr } from '../core/themes.js';
 import * as P from '../core/progression.js';
-import * as Actors from './actors.js';
+import { unitStyle, setUnitStyle } from './unitstyle.js';
 import * as Intro from './intro.js';
 import * as Prologue from './prologue.js';
 
@@ -36,7 +35,12 @@ if (params.has('reset')) storage.clear();
 
 // The map editor (42 KB) is only fetched the first time it is opened (v0.18).
 const EditorStub = { render: () => '<div class="pad muted">Loading the editor…</div>', mount() {}, actions: {} };
-const SCREENS = { base: Hideout, crew: Crew, missions: Missions, city: City, jobs: Jobs, shop: Shop, battle: Battle, tactics: Tactics, heroes: Heroes, loadout: Loadout, editor: EditorStub, hero: Character };
+// v0.24.12 the battle screen (and its renderer: yard, map lights, figures, effects) loads on first use or
+// in the background once the hideout is up, instead of before the first paint.
+let tacticsMod = null, tacticsP = null;
+const loadTactics = () => tacticsMod ? Promise.resolve(tacticsMod) : (tacticsP ||= import('./tactics.js').then((m) => { tacticsMod = m; SCREENS.tactics = m; return m; }, (e) => { tacticsP = null; throw e; }));
+const TacticsStub = { render: (c) => { loadTactics().then(() => { if (c.tab === 'tactics') c.render(); }).catch(() => toast('Could not load the fight. Check your connection.')); return '<div class="pad muted">Loading the fight…</div>'; }, mount() {}, actions: {} };
+const SCREENS = { base: Hideout, crew: Crew, missions: Missions, city: City, jobs: Jobs, shop: Shop, battle: Battle, tactics: TacticsStub, heroes: Heroes, loadout: Loadout, editor: EditorStub, hero: Character };
 let editorMod = null;
 const loadEditor = () => editorMod ? Promise.resolve(editorMod) : import('./editor.js').then((m) => { editorMod = m; SCREENS.editor = m; return m; });
 // [tab, icon, label, feature that unlocks it (player level)]
@@ -130,7 +134,7 @@ function applyTheme() {
 function settingsHtml() {
   return `<div class="h" style="font-size:22px">Settings</div>
     <div class="sect">Unit style <span class="tiny dim" style="text-transform:none;letter-spacing:0">· how fighters look in battle (trial)</span></div>
-    <div class="row" style="gap:8px;flex-wrap:wrap">${[['fig', '♟ Figurines', 'Painted miniatures on round bases'], ['classic', '🎬 Classic', 'Animated cut-out fighters']].map(([id, n, d]) => `<button class="btn ${Actors.unitStyle() === id ? 'primary' : ''}" data-act="setUnitStyle" data-id="${id}" title="${d}">${n}${Actors.unitStyle() === id ? ' ✓' : ''}</button>`).join('')}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${[['fig', '♟ Figurines', 'Painted miniatures on round bases'], ['classic', '🎬 Classic', 'Animated cut-out fighters']].map(([id, n, d]) => `<button class="btn ${unitStyle() === id ? 'primary' : ''}" data-act="setUnitStyle" data-id="${id}" title="${d}">${n}${unitStyle() === id ? ' ✓' : ''}</button>`).join('')}</div>
     <div class="sect">Theme <span class="tiny dim" style="text-transform:none;letter-spacing:0">· menus and screens; battles keep their own look</span></div>
     <div class="themegrid">${THEMES.map((t) => `<button class="themeopt ${t.id === theme ? 'on' : ''}" data-act="setTheme" data-id="${t.id}">
       <span class="tsw">${t.sw.map((c) => `<i style="background:${c}"></i>`).join('')}</span>
@@ -258,7 +262,7 @@ const GLOBAL_ACTIONS = {
   closeModal: (c, el) => { if (el && el.dataset && el.dataset.then) c.sub.afterBattle = el.dataset.then; closeModal(); },
   toggleMute: () => { Audio.toggleMute(); render(); refreshSettings(); },
   openSettings: (c) => c.modal(settingsHtml(), { cls: 'wide' }),
-  setUnitStyle: (c, el) => { Actors.setUnitStyle(el.dataset.id); refreshSettings(); },
+  setUnitStyle: (c, el) => { setUnitStyle(el.dataset.id); refreshSettings(); },
   setTheme: (c, el) => { theme = saveTheme(window.localStorage, el.dataset.id); applyTheme(); refreshSettings(); },
   openHero: (c, el, e) => { if (e && e.target && e.target.closest('button') && e.target.closest('button') !== el) return; c.closeModal && c.closeModal(); Character.openCharacter(c, el.dataset.id); },
   openTrack: (c) => openTrack(c),
@@ -453,6 +457,8 @@ function boot() {
   }
   setInterval(loop, 200);
   setInterval(() => ctx.save(), 5000);
+  // warm the battle screen in the background so the first fight opens straight away
+  setTimeout(() => (window.requestIdleCallback || ((f) => f()))(() => loadTactics().catch(() => {})), 1500);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) ctx.save();
     else if (ctx.state) { const sum = E.applyOffline(ctx.state, ctx.now()); render(); welcomeBack(sum); }

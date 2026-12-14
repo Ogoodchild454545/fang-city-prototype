@@ -4,7 +4,7 @@ import { HERO_ORDER, HEROES, FUTURE_HEROES, FUTURE_ORDER, unlockHint, setSquad, 
 import { ensureItems } from '../core/items.js';
 // v0.19: the card's role line prefers the operator's own role tag (Breaker, Spotter...) over the class name
 const roleOf = (h, cls) => h.roleTag || (cls && cls.name) || h.role;
-import { abilityIcon } from './tactics.js';
+import { abilityIcon } from './abicons.js';
 import { startTutorial } from '../core/tactics.js';
 import { money, fmt, ico, esc } from './fmt.js';
 import * as Audio from './audio.js';

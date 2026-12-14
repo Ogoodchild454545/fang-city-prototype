@@ -9,7 +9,7 @@ import * as BS from '../core/base.js';
 import { fmt, money, dur, esc, ico } from './fmt.js';
 import { HEROES, HERO_ORDER, classOf } from '../core/heroes.js';
 import { statsFor, ensureItems, equippedIds, ITEMS, STAT_DEFS } from '../core/items.js';
-import { abilityIcon } from './tactics.js';
+import { abilityIcon } from './abicons.js';
 import { rankName, xpToNext } from '../core/progress.js';
 
 const img = (t) => SPECIES[TROOPS[t].species].img;
