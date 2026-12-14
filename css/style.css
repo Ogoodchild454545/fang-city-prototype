@@ -1352,3 +1352,8 @@ em.up{color:#7bd36a}em.dn{color:#ff6b5e}
 .res.plv::after{content:'';position:absolute;left:-2px;right:-2px;top:-8px;bottom:-8px}
 /* v0.24.8 short screens: keep scrolled grids clear of the sticky close button (it used to sit on top of a card) */
 @media (max-height:420px){.sheet .bgrid,.sheet .themegrid,.sheet .tabs:has(+ .bgrid){margin-right:40px}}
+/* v0.24.15 iPhone: Safari ignores user-scalable=no, so two quick taps on a button (Retreat, Make, End turn)
+   could zoom the page; and a long press on a button or picture opened the copy / save-image menu */
+html{touch-action:manipulation}
+button,[data-act]:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+img{-webkit-touch-callout:none}
