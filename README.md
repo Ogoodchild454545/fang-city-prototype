@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.7)
+# Fang City: Animal Gangs (playable prototype v0.24.8)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,9 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.8 (Overnight polish 8: close button)
+- On short screens the Build list and the Settings theme list kept a card under the round close button once you scrolled, so a tap meant for the card could close the window. Both lists now leave a gutter for it (tests/closebtn.py checks every scrolling window at both sizes).
 
 ## v0.24.7 (Overnight polish 7: fonts and defeat tip)
 - Fonts are now served from the game itself (assets/fonts, latin subset, all SIL Open Font License or Apache 2.0) instead of Google Fonts. The game no longer needs a third-party site before it can style text, works the same when Google is slow or blocked, and no longer sends players' IP addresses to Google (a known GDPR complaint in the EU). Theme fonts still only download when that theme is picked.
