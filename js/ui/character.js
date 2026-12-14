@@ -122,6 +122,7 @@ function detail(s, c) {
     return `<div class="cdetail">${itemCard(id, `<div class="row" style="margin-top:4px;gap:4px"><button class="btn sm" data-act="charUnequip" data-slot="${sel.slot}">Take off</button></div>`, s)}</div>`;
   }
   const it = ITEMS[sel.id];
+  if (!it || !it.slot) return '';
   const fits = SLOTS.filter((sl) => sl.kind === it.slot && slotOpen(s, c.hero, sl.id));
   const tgt = sel.slot || targetSlot(rec, sel.id, s, c.hero);
   if (!fits.length) return `<div class="cdetail">${itemCard(sel.id, `<div class="tiny cmp red">🔒 ${esc(SLOT_BY_ID[tgt].name)} slot opens at level ${SLOT_UNLOCK[tgt]}.</div>`, s)}</div>`;
@@ -308,6 +309,8 @@ export const actions = {
   },
   charItem(ctx, el) {
     const c = cs(ctx), id = el.dataset.id;
+    // v0.24.21 salvage (scrap, rags, batteries...) sits in the stash but has no slot: it can't be selected, so say where it goes
+    if (!ITEMS[id] || !ITEMS[id].slot) { if (c.sel && c.sel.from === 'stash') { c.sel = null; ctx.render(); } return ctx.toast(`${(ITEMS[id] || {}).name || 'That'} is salvage. Break it down in the Workshop.`); }
     if (c.sel && c.sel.from === 'stash' && c.sel.id === id) { c.sel = null; return ctx.render(); }
     // A slot is selected and this item fits it: equip straight in.
     if (c.sel && c.sel.from === 'slot' && slotFits(c.sel.slot, id)) return doEquip(ctx, id, c.sel.slot);

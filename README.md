@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.20)
+# Fang City: Animal Gangs (playable prototype v0.24.21)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,10 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.21 (Overnight polish 21: random-tap monkey test)
+- New `tests/monkey.py`: taps random visible buttons for hundreds of taps on a post-prologue save and fails on any page error or a screen with nothing tappable. It found one real bug on its first long run.
+- Fixed: in an operator's gear screen, tapping a salvage item (Scrap bundle, Torn jacket, battery, radio, Helix case) threw an error and could leave the screen half drawn. Salvage can't be worn, so the tap now says "Break it down in the Workshop." New `tests/salvage_tap.py` covers it.
 
 ## v0.24.20 (Overnight polish 20: whole-prologue playthrough)
 - New `tests/full_prologue.py`: one continuous run from a brand-new game through the real UI (storyboard, mission 1, build, Workshop, equip, mission 2, hideout tour, missions 3 to 5 with Anvil joining), played by the game's own AI. It checks the flow (no dead ends, stuck states or errors), not difficulty.
