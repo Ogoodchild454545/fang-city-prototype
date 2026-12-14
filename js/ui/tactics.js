@@ -1719,7 +1719,7 @@ function coverLine(b, un, short) {
   if (short) return ci.level < 0 ? 'Unseen' : ci.level >= 2 ? 'Full' : ci.level === 1 ? 'Half' : 'Open';
   if (ci.level < 0) return `<div class="ticov hid"><em>Cover</em> <b>Out of sight</b> · ${mine ? 'no rival can shoot him here' : 'you can’t shoot him from here'}</div>`;
   const cls = ci.level >= 2 ? 'full' : ci.level === 1 ? 'half' : 'none';
-  const part = (e) => `${e.level >= 2 ? '<b>Full</b>' : e.level === 1 ? '<b>Half</b>' : '<b class="red">None</b>'} vs ${esc(defOf(e.by.hero).name)} ${e.level >= 2 ? '(−40 to hit)' : e.level === 1 ? '(−20 to hit)' : `(flanked: +${T.FLANK_AIM} aim, +${T.FLANK_CRIT}% crit)`}`;
+  const part = (e) => `${e.level >= 2 ? '<b>Full</b>' : e.level === 1 ? '<b>Half</b>' : '<b class="red">None</b>'} vs ${esc(defOf(e.by.hero).name)} ${e.level >= 2 ? '(−40 to hit)' : e.level === 1 ? '(−20 to hit)' : `(flanked: +${T.FLANK_AIM} to hit, +${T.FLANK_CRIT}% crit)`}`;
   return `<div class="ticov ${cls}"><em>Cover</em> ${ci.each.slice(0, 3).map(part).join(' · ')}</div>`;
 }
 function inspectHtml(b, u) {
@@ -2602,7 +2602,7 @@ function lesson1(b, u, a) {
     if (insp && eff === k) {
       const pr = T.previewShot(b, a, f, k);
       if (pr && pr.ok) {
-        const why = pr.cover ? `${nm(f)}’s cover lowers it: get round its side to flank him.` : `${nm(f)} has no cover from this side: flanked, +${T.FLANK_AIM} aim and +${T.FLANK_CRIT}% crit.`;
+        const why = pr.cover ? `${nm(f)}’s cover lowers it: get round its side to flank him.` : `${nm(f)} has no cover from this side: flanked, +${T.FLANK_AIM} to hit and +${T.FLANK_CRIT}% crit.`;
         return { id: 'l-odds-' + k, lesson: 1, glow: '.tabatk', html: `<b>${pr.chance}%</b> is your <b>hit chance</b>. Aim, cover and range change it; ${why} Tap the red <b>${ATK_NAME[k]}</b> button.` };
       }
     }
@@ -2623,7 +2623,7 @@ function lesson1(b, u, a) {
       const sc = (pr.flanked ? 30 : 0) + pr.chance - d * 5;
       if (sc > bs) { bs = sc; best = { x, y, fl: pr.flanked }; }
     }
-    if (best) return { id: 'l-close', lesson: 1, spot: { x: best.x, y: best.y }, html: `${nm(f)} is out of <b>Pounce</b> reach (4 tiles). Walk to the glowing tile${best.fl ? `: it’s round his side, so he’s <b>flanked</b> (no cover, +${T.FLANK_AIM} aim, +${T.FLANK_CRIT}% crit)` : ''}.` };
+    if (best) return { id: 'l-close', lesson: 1, spot: { x: best.x, y: best.y }, html: `${nm(f)} is out of <b>Pounce</b> reach (4 tiles). Walk to the glowing tile${best.fl ? `: it’s round his side, so he’s <b>flanked</b> (no cover, +${T.FLANK_AIM} to hit, +${T.FLANK_CRIT}% crit)` : ''}.` };
   }
   if (u.preview && b.turn > 1 && !L['atk-pounce'] && !a.acted && !a.moved) {
     const pv = movePreview(u, b, a, u.preview.x, u.preview.y);
@@ -2681,7 +2681,7 @@ export const ADV_STEPS = [
       if (f) { const pr = T.previewShot(b, a, f, EXPLICIT_ATTACK.includes(u.mode) ? u.mode : defaultMode(a, f)); if (pr && pr.ok && pr.flanked && !pr.melee) return true; }
       return !!((pvOf(b, u, a) || {}).threats || []).some((t) => t.flank && !t.melee);
     },
-    html: ({ b, u }) => { const f = u.inspect && b.units.find((q) => q.uid === u.inspect && q.side === 'enemy'); return f ? `<b>Flanked:</b> nothing between Rook and ${nm(f)}, so no cover: <b>+10%</b> to hit. Flanking also gives <b>+${T.FLANK_CRIT}% crit</b>: get round the side of their cover.` : '<b>Flanked:</b> a rival has no cover between him and that tile, so he gets <b>+10%</b> on Rook there. Keep cover between you.'; } },
+    html: ({ b, u }) => { const f = u.inspect && b.units.find((q) => q.uid === u.inspect && q.side === 'enemy'); return f ? `<b>Flanked:</b> nothing between Rook and ${nm(f)}, so no cover: <b>+${T.FLANK_AIM}</b> to hit. Flanking also gives <b>+${T.FLANK_CRIT}% crit</b>: get round the side of their cover.` : '<b>Flanked:</b> a rival has no cover between him and that tile, so he gets <b>+10</b> to hit Rook there. Keep cover between you.'; } },
   { id: 'adv-status',
     when: ({ b }) => b.intro === 2 && b.units.some((q) => q.hp > 0 && T.statusesOf(b, q).some((s) => DEBUFFS.includes(s.id))),
     spot: ({ b }) => { const q = b.units.find((x) => x.hp > 0 && T.statusesOf(b, x).some((s) => DEBUFFS.includes(s.id))); return q ? { x: q.x, y: q.y } : null; },

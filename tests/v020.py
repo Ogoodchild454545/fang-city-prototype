@@ -291,7 +291,7 @@ with sync_playwright() as p:
         if h and h['id'] == 'adv-flank': break
         if h: tap(pg, '.thint')
         h = hint(pg)
-    print('flank', h); assert h and h['id'] == 'adv-flank' and 'Flanked' in h['text'] and '+10%' in h['text'], h
+    print('flank', h); assert h and h['id'] == 'adv-flank' and 'Flanked' in h['text'] and '+10 to hit' in h['text'], h
     cv = pg.locator('.tinsp .ticov').inner_text(); print('cover line', cv)
     assert cv.startswith('Cover') and 'None vs Rook' in cv and 'flanked' in cv and '+15% crit' in cv, cv
     assert pg.locator('.tstats .tcov').count() == 1
