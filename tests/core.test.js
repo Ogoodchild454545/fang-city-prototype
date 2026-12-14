@@ -2142,6 +2142,15 @@ test('v0.24.12 the battle renderer is not loaded before the first paint, and mod
   for (const f of pre) assert.ok(seen.has(f), 'preloaded but not needed at startup: ' + f);
 });
 
+test('v0.24.19 saving into full storage reports failure instead of throwing', async () => {
+  const ST = await import('../js/core/state.js');
+  const ls = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => {} };
+  const st = ST.makeLocalStorage(ls);
+  assert.equal(st.save(newGame(T0, 5)), false);
+  const ok = ST.makeLocalStorage({ getItem: () => null, setItem: () => {}, removeItem: () => {} });
+  assert.equal(ok.save(newGame(T0, 5)), true);
+});
+
 test('v0.24.3 an old save that never won the street lesson is not sent to prologue mission 3', async () => {
   const SN = await import('../js/core/season.js');
   const s = newGame(T0, 5); delete s.intro; s.heroes.tutorialDone = false; delete s.prologue;

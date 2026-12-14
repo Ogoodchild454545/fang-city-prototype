@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.18)
+# Fang City: Animal Gangs (playable prototype v0.24.19)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,9 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.19 (Overnight polish 19: full storage)
+- If the phone's storage for the site is full or blocked, saving no longer throws an error out of whatever you just tapped (which could leave that action half done). The game keeps going and warns once that progress may not be saved. Unit test plus tests/fullstorage.py.
 
 ## v0.24.18 (Overnight polish 18: no dead end on a bad connection)
 - If the battle code fails to download (lost signal on the way into a fight), the screen now says so and offers Try again instead of sitting on "Loading the fight…" with no way out. tests/lazyfail.py checks it.

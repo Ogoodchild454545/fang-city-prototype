@@ -66,7 +66,7 @@ export const ctx = {
   fast: params.has('fast'),
   timeOffset: 0,        // debug: shift the clock to test offline earnings
   now() { return Date.now() + this.timeOffset; },
-  save() { if (this.state) storage.save(this.state); },
+  save() { if (this.state && !storage.save(this.state) && !this._saveWarned) { this._saveWarned = 1; setTimeout(() => toast('Could not save: this browser’s storage is full or blocked. Progress may be lost if you close the game.'), 0); } },
   go(tab) { this.tab = tab; this.render(); document.getElementById('screen').scrollTop = 0; },
   render, toast, baseTip, modal, closeModal, floaty, live,
   app: { handleBaseEvents },

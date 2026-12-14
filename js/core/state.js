@@ -227,7 +227,9 @@ export function makeLocalStorage(ls) {
       if (old) { const s = deserialize(old, now); if (s) { ls.setItem(SAVE_KEY, serialize(s)); ls.removeItem(OLD_SAVE_KEY); } return s; }
       return null;
     },
-    save: (s) => ls.setItem(SAVE_KEY, serialize(s)),
+    // v0.24.19 a full or blocked storage must not throw out of the action that saved (it used to break
+    // whatever the player tapped); report it once instead so the game can warn
+    save: (s) => { try { ls.setItem(SAVE_KEY, serialize(s)); return true; } catch (e) { return false; } },
     clear: () => { ls.removeItem(SAVE_KEY); ls.removeItem(OLD_SAVE_KEY); },
   };
 }
