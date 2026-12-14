@@ -54,7 +54,11 @@ export function openWorkshop(ctx, intro = null) {
 }
 export function refreshWorkshop(ctx) {
   const el = document.querySelector('.wsmodal .sheet');
-  if (el) el.innerHTML = '<button class="x" data-act="closeModal">✕</button>' + workshopHtml(ctx, introOpts && introOpts());
+  if (!el) return;
+  // v0.24.7 keep the scroll position: on a short phone screen every Make / Break down used to jump back to the top
+  const y = el.scrollTop;
+  el.innerHTML = '<button class="x" data-act="closeModal">✕</button>' + workshopHtml(ctx, introOpts && introOpts());
+  el.scrollTop = y;
 }
 
 export const actions = {

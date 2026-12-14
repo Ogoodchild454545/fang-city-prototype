@@ -2087,6 +2087,22 @@ test('v0.24.2 every modulepreload in index.html points at a real file', async ()
   for (const f of ls) assert.ok(fs.existsSync(new URL('../' + f, import.meta.url)), f);
 });
 
+test('v0.24.7 fonts are self-hosted: no Google Fonts links and every @font-face file exists', async () => {
+  const fs = await import('fs');
+  const rd = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  for (const f of ['index.html', 'css/style.css', 'css/themes.css']) assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(rd(f)), f);
+  let n = 0;
+  for (const f of ['css/style.css', 'css/themes.css']) for (const m of rd(f).matchAll(/url\(\.\.\/(assets\/fonts\/[^)]+)\)/g)) { n++; assert.ok(fs.existsSync(new URL('../' + m[1], import.meta.url)), m[1]); }
+  assert.ok(n >= 8, 'font faces ' + n);
+});
+
+test('v0.24.7 the defeat tip only mentions a medic when one was in the squad', async () => {
+  const TU = await import('../js/ui/tactics.js');
+  const lost = (sq) => TU.resultHtml({ win: false, label: 'Op' }, sq.map((hero) => ({ hero, hp: 0, kills: 0 })));
+  assert.ok(!/medic/i.test(lost(['rook'])));
+  assert.ok(/medic/i.test(lost(['rook', 'vesper'])));
+});
+
 test('v0.24.3 an old save that never won the street lesson is not sent to prologue mission 3', async () => {
   const SN = await import('../js/core/season.js');
   const s = newGame(T0, 5); delete s.intro; s.heroes.tutorialDone = false; delete s.prologue;

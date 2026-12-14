@@ -781,7 +781,7 @@ export function canRecruit(s, id) {
   if (s.heroes?.owned?.[id]) return { ok: false, reason: 'Already in the crew' };
   const u = h.unlock || {};
   if (u.kind === 'start') return { ok: true };
-  if (u.kind === 'tutorial') return { ok: false, reason: 'Finishes the street lesson first' };
+  if (u.kind === 'tutorial') return { ok: false, reason: 'Joins after the street lesson' };
   if (u.kind === 'level') return { ok: false, reason: `Joins free at player level ${u.lv}` };
   if (u.kind === 'op') return { ok: false, reason: `Joins after the op “${u.opName}”` };
   if (u.kind === 'shards') return { ok: false, reason: 'Collect 30 shards from crates' };

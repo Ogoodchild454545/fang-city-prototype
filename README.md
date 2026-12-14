@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.6)
+# Fang City: Animal Gangs (playable prototype v0.24.7)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,12 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.7 (Overnight polish 7: fonts and defeat tip)
+- Fonts are now served from the game itself (assets/fonts, latin subset, all SIL Open Font License or Apache 2.0) instead of Google Fonts. The game no longer needs a third-party site before it can style text, works the same when Google is slow or blocked, and no longer sends players' IP addresses to Google (a known GDPR complaint in the EU). Theme fonts still only download when that theme is picked.
+- The defeat screen only tells you to keep the medic close when you actually brought one (prologue crews have no medic).
+- Workshop: making or breaking something no longer jumps the list back to the top, and the Make buttons sit clear of the close button when the list is scrolled on a short screen.
+- Recruit wording: a locked operator now says "Joins after the street lesson".
 
 ## v0.24.6 (Overnight polish 6: memory)
 - Leaving the hideout for a battle now hands the hideout's big canvases back to the phone straight away instead of waiting for garbage collection (about 5 MB less held during fights; lowers the risk of iOS Safari reloading the tab).

@@ -2277,7 +2277,9 @@ export function resultHtml(res, squad) {
       <div class="rlgbar"><i style="width:${pct(lgBefore.id === lg.id ? before : lg.min)}%" data-to="${pct(res.trophiesNow)}"></i></div>
       ${res.opponent ? `<div class="tiny dim">vs ${esc(res.opponent.name)}</div>` : ''}</div>`;
   }
-  const lossTip = !res.win ? '<p class="small dim">Use cover, flank for better hit chances, and keep the medic close to revive.</p>' : '';
+  // v0.24.7 only mention the medic when one was actually in the squad (prologue crews have none)
+  const hadMedic = squad.some((x) => defOf(x.hero)?.classId === 'medic');
+  const lossTip = !res.win ? `<p class="small dim">Use cover, and flank for better hit chances${hadMedic ? '. Keep the medic close to revive' : ''}.</p>` : '';
   return `<div class="result r2 ${res.win ? 'win' : 'loss'} ${res.highStakes ? 'hstakes' : ''}">
     <div class="rleft">
       <div class="h dim rlabel">${esc(res.label)}</div>
