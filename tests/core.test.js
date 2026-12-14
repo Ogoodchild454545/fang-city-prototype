@@ -6,7 +6,7 @@ import * as C from '../js/core/crew.js';
 import * as M from '../js/core/meta.js';
 import * as B from '../js/core/battle.js';
 import * as BS from '../js/core/base.js';
-import { BUILDINGS, OBSTACLES, MAP_N, costOf, storeOf, lvCap, timeOf } from '../js/core/buildings.js';
+import { BUILDINGS, OBSTACLES, MAP_N, costOf, storeOf, lvCap, timeOf, spriteFor } from '../js/core/buildings.js';
 import { generateRivalBase, baseToRaidLayout, playerBaseLayout, RAID_W, RAID_H } from '../js/core/raid.js';
 import { aiNextActionFor } from '../js/core/ai.js';
 import { DISTRICTS, TROOPS, TROOP_ORDER, BOSSES, MISSIONS } from '../js/core/data.js';
@@ -2180,5 +2180,16 @@ test('v0.24.22 a save missing daily, boosts, jobs, stats, purchases or base list
     assert.ok(s, `${k}: save should load`);
     assert.ok(s.daily && s.boosts && s.jobs && s.stats && s.purchases, `${k}: groups restored`);
     assert.ok(Array.isArray(s.base.buildings) && s.base.buildings.length >= 1 && Array.isArray(s.base.obstacles), `${k}: base lists restored`);
+  }
+});
+
+test('v0.24.25 every hideout building has finished art (no tiny placeholder sprites) and a construction scaffold exists', async () => {
+  const { statSync } = await import('node:fs');
+  const dir = new URL('../assets/base/', import.meta.url);
+  const names = new Set(Object.keys(BUILDINGS).flatMap((t) => [1, 3, 6].map((lv) => spriteFor(t, lv))));
+  names.add('scaffold');
+  for (const n of names) {
+    const kb = statSync(new URL(`${n}.webp`, dir)).size / 1024;
+    assert.ok(kb >= (n === 'wall' ? 2.5 : 9), `${n}.webp is only ${kb.toFixed(1)} kB: looks like a placeholder`);
   }
 });

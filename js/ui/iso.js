@@ -191,6 +191,11 @@ export class BaseView {
     this.cam.x += before.x - after.x; this.cam.y += before.y - after.y; this.clamp();
     this.dirty = true;
   }
+  wallFlip(st, b) {
+    const at = (i, j) => st.base.buildings.some((o) => o.t === 'wall' && o.x === i && o.y === j);
+    const alongJ = at(b.x, b.y - 1) || at(b.x, b.y + 1), alongI = at(b.x - 1, b.y) || at(b.x + 1, b.y);
+    return alongJ && !alongI;
+  }
   centerOn(i, j, s = 1) { const w = tileToWorld(i + s / 2, j + s / 2); this.cam.x = w.x; this.cam.y = w.y; this.clamp(); this.dirty = true; }
   // ----- input
   local(e) { const r = this.cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
@@ -312,11 +317,27 @@ export class BaseView {
       g.globalAlpha = 0.35; g.fillStyle = '#000';
       g.beginPath(); g.ellipse(bottom.x + 4, bottom.y - it.s * TH * 0.5, it.s * TW * 0.42, it.s * TH * 0.4, 0, 0, Math.PI * 2); g.fill();
       g.restore();
+      // a building going up for the first time stands inside a scaffold, with a faint preview of what's coming
+      const site = isB && it.kind !== 'ghost' && it.ref.lv === 0;
+      if (site) {
+        const sc = imgs.scaffold || want('scaffold');
+        if (sc && sc.complete && sc.naturalWidth) {
+          const sw = it.s * TW * 1.04, sh = sc.naturalHeight * sw / sc.naturalWidth;
+          g.save(); g.globalAlpha = 0.35;
+          if (im && im.complete && im.naturalWidth) g.drawImage(im, x, y, w, h);
+          g.globalAlpha = 1; g.drawImage(sc, bottom.x - sw / 2, bottom.y - sh + 0.06 * TH * it.s, sw, sh); g.restore();
+          if (it.kind !== 'ghost') { const s2 = this.toScreen(x, y); boxes.push({ kind: it.kind, id: it.id, x: s2.x, y: s2.y, w: w * z, h: h * z }); }
+          over.push({ it, top: { x: bottom.x, y: Math.min(y, bottom.y - sh) }, bottom, isB, lv });
+          continue;
+        }
+      }
       g.save();
       if (it.kind === 'ghost') g.globalAlpha = 0.8;
       else if (isB && it.ref.lv === 0) g.globalAlpha = 0.5;
       const glow = isB && it.kind !== 'ghost' ? (lv >= 7 ? 2 : lv >= 4 ? 1 : 0) : 0;
       const gs = glow && im && im.complete && im.naturalWidth ? this.fx.glow(name, im, glow, w, h, z * dpr) : null;
+      // barricade segments face along the run: a wall with neighbours up/down its j axis is mirrored so a line reads as one wall
+      if (type === 'wall' && isB && this.wallFlip(st, it.ref)) { g.translate(bottom.x * 2, 0); g.scale(-1, 1); }
       if (gs) g.drawImage(gs.cv, x - gs.pad, y - gs.pad, w + gs.pad * 2, h + gs.pad * 2);
       else if (im && im.complete && im.naturalWidth) g.drawImage(im, x, y, w, h);
       else { g.fillStyle = '#3a2e26'; g.fillRect(x, y + h * 0.4, w, h * 0.6); }
