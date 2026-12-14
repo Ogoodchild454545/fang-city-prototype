@@ -14,6 +14,7 @@ setClearLoot(rollClearDrop);
 
 export const SAVE_KEY = 'fangcity.save.v2'; // key kept; the object inside carries its own version
 export const OLD_SAVE_KEY = 'fangcity.save.v1';
+export const BROKEN_SAVE_KEY = 'fangcity.save.broken';
 export const STATE_VERSION = 10;
 
 export function newGame(now, seed = newSeed()) {
@@ -190,6 +191,7 @@ export function migrate(s, now = Date.now()) {
   }
   if (s.v !== STATE_VERSION || !s.base) return null;
   fixAssetPaths(s);
+  s.districts ||= {};
   for (const d of DISTRICTS) if (!s.districts[d.id]) s.districts[d.id] = { owner: d.owner === 'player' ? 'player' : d.rival };
   s.missions ||= {}; s.bosses ||= {}; s.troopLv ||= {}; s.queue ||= []; s.army ||= {}; s.extraHousing ||= 0;
   if (s.ammo == null) s.ammo = 30;
@@ -214,7 +216,13 @@ export function makeLocalStorage(ls) {
   return {
     load: (now) => {
       const t = ls.getItem(SAVE_KEY);
-      if (t) return deserialize(t, now);
+      if (t) {
+        const s = deserialize(t, now);
+        // v0.24.10 a save that will not load is kept to one side before the new game overwrites it,
+        // so a bad migration can be fixed later instead of wiping someone's crew for good
+        if (!s) { try { ls.setItem(BROKEN_SAVE_KEY, t); } catch { /* storage full: nothing more we can do */ } }
+        return s;
+      }
       const old = ls.getItem(OLD_SAVE_KEY);
       if (old) { const s = deserialize(old, now); if (s) { ls.setItem(SAVE_KEY, serialize(s)); ls.removeItem(OLD_SAVE_KEY); } return s; }
       return null;

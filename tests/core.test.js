@@ -2103,6 +2103,28 @@ test('v0.24.7 the defeat tip only mentions a medic when one was in the squad', a
   assert.ok(/medic/i.test(lost(['rook', 'vesper'])));
 });
 
+test('v0.24.10 a save that fails to load is backed up, not silently lost', async () => {
+  const ST = await import('../js/core/state.js');
+  const mem = {}; const ls = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
+  const st = ST.makeLocalStorage(ls);
+  mem[ST.SAVE_KEY] = '{"v":10,"broken":'; // cut off mid-write
+  assert.equal(st.load(T0), null);
+  assert.equal(mem[ST.BROKEN_SAVE_KEY], '{"v":10,"broken":');
+  const good = newGame(T0, 5); st.save(good);
+  assert.ok(st.load(T0));
+  assert.equal(mem[ST.BROKEN_SAVE_KEY], '{"v":10,"broken":'); // a good load leaves the backup alone
+});
+
+test('v0.24.10 a save missing any one top-level field still loads (no throw)', async () => {
+  const ST = await import('../js/core/state.js');
+  const g = newGame(T0, 5);
+  for (const k of Object.keys(g)) {
+    if (k === 'base' || k === 'v') continue;
+    const s = JSON.parse(JSON.stringify(g)); delete s[k];
+    assert.ok(ST.migrate(s, T0), 'missing ' + k);
+  }
+});
+
 test('v0.24.3 an old save that never won the street lesson is not sent to prologue mission 3', async () => {
   const SN = await import('../js/core/season.js');
   const s = newGame(T0, 5); delete s.intro; s.heroes.tutorialDone = false; delete s.prologue;

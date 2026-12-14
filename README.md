@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.9)
+# Fang City: Animal Gangs (playable prototype v0.24.10)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,10 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.10 (Overnight polish 10: save safety)
+- If a save ever fails to load (a bad update or a save cut off mid-write), the game used to start fresh and quietly overwrite it. It now keeps a copy under fangcity.save.broken first, so the crew can be recovered.
+- A save missing its districts list no longer fails to load (found by deleting every field of a save in turn; everything else already coped).
 
 ## v0.24.9 (Overnight polish 9: x-ray silhouettes)
 - The see-through silhouette for a fighter standing behind a prop is now painted on a small scratch canvas the size of one figure instead of a full-screen one. Same picture (pixel diff mean 0.25/765), but Gator Farm's frame cost fell from about 122 ms to about 50 ms in the throttled test (tests/perf.py), and it helps every map where a piece stands behind cover.
