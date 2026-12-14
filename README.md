@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.21)
+# Fang City: Animal Gangs (playable prototype v0.24.22)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,10 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.22 (Overnight polish 22: battle fuzz)
+- New `tests/fuzz_battle.mjs` (also run from the unit tests): plays real op, prologue and street-lesson setups with every operator, mixing the AI's moves with random junk actions (wrong targets, unknown abilities, off-map tiles, ghost units). Checks nothing throws, HP/AP/ammo stay sane and every fight finishes. 20,000 fights are clean.
+- Hardening: a shot whose mode is not an attack (a forged or stale tap) is now refused instead of throwing. The normal buttons never send it.
 
 ## v0.24.21 (Overnight polish 21: random-tap monkey test)
 - New `tests/monkey.py`: taps random visible buttons for hundreds of taps on a post-prologue save and fails on any page error or a screen with nothing tappable. It found one real bug on its first long run.

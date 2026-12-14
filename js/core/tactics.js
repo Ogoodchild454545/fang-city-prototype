@@ -1003,7 +1003,7 @@ export function apply(b, action) {
     prev = previewShot(b, u, t, 'melee');
     if (prev && prev.ok) log(b, `${nameOf(u)} is out of ammo and goes in with fists.`);
   }
-  if (!prev || !prev.ok) return { ok: false, reason: prev?.reason || 'Cannot shoot' };
+  if (!prev || !prev.ok || !prev.dmg) return { ok: false, reason: prev?.reason || 'Cannot shoot' }; // v0.24.21 a mode that isn't an attack (forged or stale tap) is refused, not thrown
   const mab = abilityOf(u, mode);
   const ap = mode === 'aimed' ? 3 : mode === 'roll' ? 3 : (mab && mab.cd ? mab.ap : 2);
   if (mab && mab.cd && cooldownLeft(u, mab.id) > 0) return { ok: false, reason: `${mab.name} is recharging` };

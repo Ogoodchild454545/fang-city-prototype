@@ -2165,3 +2165,9 @@ test('v0.24.20 a free-ammo fight (tutorial, prologue, op) reports no pointless "
   assert.ok(res.returned && res.returned.free, 'free-ammo fights are marked so the result screen can skip the line');
   assert.equal(res.returned.ammo, 0); assert.equal(res.returned.medkits, 0);
 });
+
+test('v0.24.21 battle fuzz: junk and AI actions never throw, stats stay sane, every fight ends', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const out = execFileSync(process.execPath, ['tests/fuzz_battle.mjs', '12', '4242'], { encoding: 'utf8' });
+  assert.match(out, /fuzz ok: \d+ fights/);
+});
