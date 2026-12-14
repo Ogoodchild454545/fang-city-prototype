@@ -37,9 +37,20 @@ if (params.has('reset')) storage.clear();
 const EditorStub = { render: () => '<div class="pad muted">Loading the editor…</div>', mount() {}, actions: {} };
 // v0.24.12 the battle screen (and its renderer: yard, map lights, figures, effects) loads on first use or
 // in the background once the hideout is up, instead of before the first paint.
-let tacticsMod = null, tacticsP = null;
-const loadTactics = () => tacticsMod ? Promise.resolve(tacticsMod) : (tacticsP ||= import('./tactics.js').then((m) => { tacticsMod = m; SCREENS.tactics = m; return m; }, (e) => { tacticsP = null; throw e; }));
-const TacticsStub = { render: (c) => { loadTactics().then(() => { if (c.tab === 'tactics') c.render(); }).catch(() => toast('Could not load the fight. Check your connection.')); return '<div class="pad muted">Loading the fight…</div>'; }, mount() {}, actions: {} };
+let tacticsMod = null, tacticsP = null, tacticsTries = 0;
+// a retry after a failed load asks for a fresh URL (some browsers remember a failed module import)
+const loadTactics = () => tacticsMod ? Promise.resolve(tacticsMod) : (tacticsP ||= import(tacticsTries++ ? `./tactics.js?retry=${tacticsTries}` : './tactics.js').then((m) => { tacticsMod = m; SCREENS.tactics = m; return m; }, (e) => { tacticsP = null; throw e; }));
+const TacticsStub = {
+  render: (c) => {
+    loadTactics().then(() => { if (c.tab === 'tactics') c.render(); }).catch(() => {
+      const el = document.querySelector('.tstub');
+      if (el) el.innerHTML = 'Could not load the fight. Check your connection.<br><button class="btn red" data-act="tstubRetry" style="margin-top:10px">Try again</button>';
+    });
+    return '<div class="pad muted tstub" style="text-align:center;padding-top:30vh">Loading the fight…</div>';
+  },
+  mount() {},
+  actions: { tstubRetry: (c) => c.render() },
+};
 const SCREENS = { base: Hideout, crew: Crew, missions: Missions, city: City, jobs: Jobs, shop: Shop, battle: Battle, tactics: TacticsStub, heroes: Heroes, loadout: Loadout, editor: EditorStub, hero: Character };
 let editorMod = null;
 const loadEditor = () => editorMod ? Promise.resolve(editorMod) : import('./editor.js').then((m) => { editorMod = m; SCREENS.editor = m; return m; });
