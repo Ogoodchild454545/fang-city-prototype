@@ -2984,7 +2984,7 @@ export function render(ctx) {
     <div class="tbar">
       <div class="tturn">${esc(turnLbl)} · ${esc(b.label)} · T${b.turn}${b.highStakes ? ' · <b class="hsflag">HIGH STAKES</b>' : ''}</div>
       <div class="ttimer" id="ttimer"></div>
-      <button class="btn dim tiny" data-act="retreatFight">Retreat</button>
+      ${(() => { const armed = (ui(ctx).retreatArm || 0) > performance.now() - 3000; return `<button class="btn tiny ${armed ? 'red' : 'dim'}" data-act="retreatFight">${armed ? 'Give up?' : 'Retreat'}</button>`; })()}
       <button class="btn dim tiny tspeed" data-act="tspeed" title="Battle speed">${SPEED}×</button>
       <button class="btn red ${canAct && actor.ap <= 0 ? 'pulse' : ''} ${glowEnd ? 'tglow' : ''}" data-act="endTacticsTurn" ${canAct ? '' : 'disabled'}>${canAct && actor.ap <= 0 ? 'End turn · 0 AP' : 'End turn'}</button>
     </div>
@@ -3107,6 +3107,14 @@ export const actions = {
   },
   retreatFight(ctx) {
     const b = ctx.state.tactics; if (!b) return;
+    // v0.24.14 two taps: Retreat sits next to End turn, and one stray tap used to lose the fight outright
+    const u = ui(ctx), now = performance.now();
+    if (!(u.retreatArm > now - 3000)) {
+      u.retreatArm = now; ctx.toast('Tap again to give up this fight (counts as a loss)'); ctx.render();
+      setTimeout(() => { if (ctx.state.tactics === b && u.retreatArm === now) { u.retreatArm = 0; ctx.render(); } }, 3000);
+      return;
+    }
+    u.retreatArm = 0;
     b.status = 'loss'; b.reason = 'retreat';
     finish(ctx);
   },
