@@ -22,6 +22,7 @@ with sync_playwright() as p:
     assert 'RETREAT' in pg.evaluate(R + ".innerText").upper(), 'the button resets after 3 s'
     pg.evaluate(R + ".click()"); pg.wait_for_timeout(300); pg.evaluate(R + ".click()"); pg.wait_for_timeout(900)
     assert pg.query_selector('.resultov'), 'two taps retreat'
+    assert 'TO THE HIDEOUT' in pg.locator('.resultov .btn.red').first.inner_text().upper(), 'story fights say where Continue goes'
     for _ in range(3):
         if pg.query_selector('.overlay [data-act="closeModal"]'): pg.click('.overlay [data-act="closeModal"] >> nth=-1', force=True); pg.wait_for_timeout(400)
     assert pg.evaluate("window.__game.tab") == 'base'

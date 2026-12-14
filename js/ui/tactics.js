@@ -2234,6 +2234,8 @@ function finish(ctx) {
   if (res.win) Audio.play('win'); else Audio.play('lose');
   const back = ctx.sub.afterBattle;
   ctx.sub.afterBattle = null;
+  // the red button names where it goes when that is the hideout (story fights, tutorial)
+  if ((back || (res.kind === 'tutorial' || (fight && (fight.prologue || fight.intro)) ? 'base' : '')) === 'base') res.toBase = true;
   const el = ctx.modal(resultHtml(res, squad), { center: true, backdrop: false, cls: 'resultov', onClose: () => { const to = ctx.sub.afterBattle || back || (res.kind === 'tutorial' || (fight && (fight.prologue || fight.intro)) ? 'base' : res.opId ? 'missions' : 'city'); ctx.sub.afterBattle = null; ctx.go(to); } });
   if (el) animateResult(el);
 }
@@ -2292,7 +2294,7 @@ export function resultHtml(res, squad) {
       ${quip}
       <div class="row rbtns">
         <button class="btn block" data-act="closeModal" data-then="crew">${res.item ? 'Equip new gear' : 'My Crew'}</button>
-        ${res.practice ? '<button class="btn red block" data-act="closeModal" data-then="editor">Back to editor</button>' : `<button class="btn red block" data-act="closeModal">${res.kind === 'tutorial' ? 'To the hideout' : 'Continue'}</button>`}
+        ${res.practice ? '<button class="btn red block" data-act="closeModal" data-then="editor">Back to editor</button>' : `<button class="btn red block" data-act="closeModal">${res.kind === 'tutorial' || res.toBase ? 'To the hideout' : 'Continue'}</button>`}
       </div>
     </div>
     <div class="rright">
