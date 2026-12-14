@@ -28,6 +28,7 @@ def fight(pg, label, jitter=0):
     pg.wait_for_function("window.__game.state.tactics && window.__game.tab==='tactics'", timeout=15000); pg.wait_for_timeout(800)
     tours(pg)
     print('  start', pg.evaluate("(()=>{const b=window.__game.state.tactics;return b?JSON.stringify(b.units.map(u=>[u.side[0],u.hero||u.kind,u.hp,u.maxHp,u.lv])):'none'})()"))
+    if os.environ.get('FIGHTSHOTS'): shot(pg, f'fight-{label.split()[0]}-start')
     for _ in range(jitter):  # a retry with the same seed would replay the same fight: do something different first
         for _w in range(40):
             if pg.evaluate("window.__game.state.tactics.side==='player'"): break

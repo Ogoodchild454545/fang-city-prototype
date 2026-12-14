@@ -2171,3 +2171,14 @@ test('v0.24.21 battle fuzz: junk and AI actions never throw, stats stay sane, ev
   const out = execFileSync(process.execPath, ['tests/fuzz_battle.mjs', '12', '4242'], { encoding: 'utf8' });
   assert.match(out, /fuzz ok: \d+ fights/);
 });
+
+test('v0.24.22 a save missing daily, boosts, jobs, stats, purchases or base lists still loads', async () => {
+  for (const k of ['daily', 'boosts', 'jobs', 'stats', 'purchases', 'base.buildings', 'base.obstacles']) {
+    const o = JSON.parse(serialize(newGame(T0, 5)));
+    const [a, b] = k.split('.'); if (b) delete o[a][b]; else delete o[a];
+    const s = deserialize(JSON.stringify(o), T0);
+    assert.ok(s, `${k}: save should load`);
+    assert.ok(s.daily && s.boosts && s.jobs && s.stats && s.purchases, `${k}: groups restored`);
+    assert.ok(Array.isArray(s.base.buildings) && s.base.buildings.length >= 1 && Array.isArray(s.base.obstacles), `${k}: base lists restored`);
+  }
+});

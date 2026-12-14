@@ -199,6 +199,15 @@ export function migrate(s, now = Date.now()) {
   if (s.parts == null) s.parts = 0;
     for (const k of ['metal', 'cloth', 'chem', 'circuit']) if (s[k] == null) s[k] = 0;
   s.kit ||= {};
+  // v0.24.22 a save missing one of the always-there groups (hand-edited, half-written, or from a very old build) is
+  // topped up from a fresh game instead of crashing the boot
+  const fresh = newGame(now, 1);
+  for (const k of ['daily', 'boosts', 'jobs', 'stats', 'purchases']) {
+    if (!s[k] || typeof s[k] !== 'object') s[k] = fresh[k];
+    else for (const [kk, vv] of Object.entries(fresh[k])) if (s[k][kk] == null) s[k][kk] = vv;
+  }
+  if (!Array.isArray(s.base.buildings)) s.base.buildings = fresh.base.buildings;
+  if (!Array.isArray(s.base.obstacles)) s.base.obstacles = fresh.base.obstacles || [];
   ensureHeroes(s);
   ensureItems(s);
   ensurePvp(s);

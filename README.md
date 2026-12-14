@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.22)
+# Fang City: Animal Gangs (playable prototype v0.24.23)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,10 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.23 (Overnight polish 23: save field fuzz)
+- New `tests/savefuzz.py`: deletes each field of a post-prologue save in turn (165 variants), loads it and visits every tab, checking for errors.
+- Fixed: a save missing its `daily`, `boosts`, `jobs`, `stats`, `purchases` group or the base building/obstacle lists crashed the boot. Missing groups are now topped up from a fresh game. Real saves always had these, so this protects against half-written or hand-edited saves.
 
 ## v0.24.22 (Overnight polish 22: battle fuzz)
 - New `tests/fuzz_battle.mjs` (also run from the unit tests): plays real op, prologue and street-lesson setups with every operator, mixing the AI's moves with random junk actions (wrong targets, unknown abilities, off-map tiles, ghost units). Checks nothing throws, HP/AP/ammo stay sane and every fight finishes. 20,000 fights are clean.
