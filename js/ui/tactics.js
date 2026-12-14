@@ -734,11 +734,11 @@ function occlusionPass(u, b, sprites, sel, actor, now) {
   };
 }
 let XCV = null;
+// v0.24.9 the x-ray silhouette is painted on a small scratch canvas sized to one figure (it used to be a
+// full-screen canvas, and copying out of that every frame cost more than the rest of the Gator Farm frame).
 function drawXray(g, list, z, now) {
   if (!list.length) return;
-  const W = g.canvas.width, H = g.canvas.height;
   if (!XCV) XCV = document.createElement('canvas');
-  if (XCV.width !== W || XCV.height !== H) { XCV.width = W; XCV.height = H; }
   const x = XCV.getContext('2d');
   x.__noShadow = true;
   const T = g.getTransform();
@@ -749,21 +749,23 @@ function drawXray(g, list, z, now) {
     // device-space box around the figure
     const bx = Math.floor(T.a * (sx - 24 * z) + T.e), by = Math.floor(T.d * (sy - hh) + T.f);
     const bw = Math.ceil(T.a * 48 * z) + 2, bhh = Math.ceil(T.d * (hh + 6 * z)) + 2;
+    if (XCV.width < bw || XCV.height < bhh) { XCV.width = Math.max(XCV.width, bw); XCV.height = Math.max(XCV.height, bhh); }
     x.setTransform(1, 0, 0, 1, 0, 0);
-    x.clearRect(bx, by, bw, bhh);
+    x.globalCompositeOperation = 'source-over';
+    x.clearRect(0, 0, bw, bhh);
     x.save();
-    x.beginPath(); x.rect(bx, by, bw, bhh); x.clip();
-    x.setTransform(T);
+    x.beginPath(); x.rect(0, 0, bw, bhh); x.clip();
+    x.setTransform(T.a, T.b, T.c, T.d, T.e - bx, T.f - by);
     Actors.drawActor(x, it.un, sx, sy, z, now);
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.globalCompositeOperation = 'source-in';
     x.fillStyle = it.un.side === 'player' ? '#5aa8ff' : '#ff5a48';
-    x.fillRect(bx, by, bw, bhh);
+    x.fillRect(0, 0, bw, bhh);
     x.restore();
     g.save();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = it.a;
-    g.drawImage(XCV, bx, by, bw, bhh, bx, by, bw, bhh);
+    g.drawImage(XCV, 0, 0, bw, bhh, bx, by, bw, bhh);
     g.restore();
   }
 }
