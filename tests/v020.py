@@ -47,7 +47,7 @@ with sync_playwright() as p:
     kit = pg.evaluate("(()=>{const s=window.__game.state;return {eq:s.heroes.owned.rook.equip,stash:s.stash,flag:s.slotsByHero}})()")
     print('fresh kit', kit); assert kit['eq'] == {'melee': 'tyreiron', 'primary': 'snub'} and kit['stash'] == {} and kit['flag'] == 1, kit
     pg.wait_for_timeout(2600); s0 = sb(pg); print('new game panel', s0)
-    assert s0['dots'] == 9 and s0['on'] == 2 and s0['anim'] == 'kb', s0
+    assert s0['dots'] == 10 and s0['on'] == 2 and s0['anim'] == 'kb', s0
     shot(pg, 'storyboard-panel', 600)
     pg.close()
     pg = new_page(br)
@@ -56,27 +56,44 @@ with sync_playwright() as p:
     assert pg.locator('.objcard').count(), 'Boss\'s orders missing on a plain fast game'
     pg.close()
 
-    # ---------------- 1. storyboard: 7 panels, captions reveal, tap reveals then advances ----------------
+    # ---------------- 1. storyboard: 10 panels (v0.24.26), captions reveal, tap reveals then advances ----------------
     pg = new_page(br)
     pg.goto(URL + '?reset=1&intro=1&fast=1'); pg.wait_for_selector('.introsb'); pg.wait_for_timeout(400)
     seen = []
-    for i in range(9):
+    for i in range(10):
         s = sb(pg); seen.append(s)
         assert len(s['caps']) == 2 and all(len(c) <= 80 for c in s['caps']), s
+        assert s['dots'] == 10, s
         assert re.search(r'assets/intro/\d[a-z]?-[a-z]+\.webp', s['img']), s
-        if i < 8:
+        if i < 9:
             pg.mouse.click(420, VH // 2); pg.wait_for_timeout(150)
             if sb(pg)['tag'] == s['tag']: pg.mouse.click(420, VH // 2); pg.wait_for_timeout(150)
     text = ' '.join(' '.join(s['caps']) for s in seen)
     print('tags', [s['tag'] for s in seen])
-    for must in ['PIG HEARTS', 'DNA', 'VIABLE ORGANS', 'SMARTER AND STRONGER', 'CHEAP MUSCLE', 'WORLD WAR THREE', 'NUCLEAR WAR', 'DRAIN', 'WATER', 'EVERY ANIMAL', 'INSTINCTS', 'HYENAS', 'LIONS', 'PACT', 'SLIP', 'ICE', 'HELIX', 'VALE', 'RATIONS', 'SLIPPING', 'HALE', 'REBELS', 'ROOK', 'DOCKS']: assert must in text.upper(), must
+    for must in ['PIG DNA', 'HUMAN ORGANS', 'ENGINEERED VIRUSES', 'WORLD WAR THREE', 'NUCLEAR WAR', 'FALLOUT', 'MUTATED', 'OVER GENERATIONS', 'STANDING UPRIGHT', 'AWAKENING', 'CENTURIES', 'LIONS', 'HYENAS', 'BLOOD FEUDS', 'PACT', 'GRUDGES', 'SLIP', 'I.C.E.', 'INDUCED CELLULAR EQUILIBRIUM', 'HELIX', 'VALE', 'RATIONS', 'MERC WORK', 'HALE', 'REBELS', 'TWO VIALS', 'ROOK', 'DOCKS']: assert must in text.upper(), must
+    WANT = [
+        ('Before us', '1-spark', ['First they edited pig DNA to grow human organs. Real medicine, real labs.', 'Then they used engineered viruses to carry human genes into living cells.']),
+        ('World War Three', '2c-nuke', ['Before they could finish the work, World War Three broke out.', 'The nuclear war wiped out human life as they knew it.']),
+        ('In the water', '2d-drain', ['Fallout hit the labs. The engineered virus leaked into the water and mutated.', 'Over generations, it rewrote animal DNA. Smarter minds. Standing upright.']),
+        ('The Awakening', '2e-awakening', ["I'm told the Awakening lasted centuries. Old instincts don't die easy.", 'Predator hunted prey. Lions tore into hyenas. Blood feuds built this world.']),
+        ('The Pact', '3-pact', ['As we grew smarter, the slaughter slowed. We signed the Pact and rebuilt.', 'Cities rose from the ruins. The wars ended, though the grudges never did.']),
+        ('100 years on', '4-slip', ['Now the human in us is fading. Folk go wild.', 'Doctors call it the Slip.']),
+        ('Helix', '5-helix', ['Only I.C.E. holds it off — Induced Cellular Equilibrium. Helix makes it all.', 'Augustus Vale owns Helix. He sets the price, and who gets it.']),
+        ('The ration line', '7b-ration', ["Helix rations Ice. Normal work doesn't cover Vale's price any more.", 'Word is merc work pays better. Sometimes it even pays in Ice.']),
+        ('The rebels', '6-hire', ["Bracken Hale's rebels hit Helix shipments and pay their muscle in Ice.", 'Hale offered me a job at the docks. One hit, two vials, no questions.']),
+        ('Rook', '7-rook', ["I don't care about their cause. I care about staying me.", "Name's Rook."]),
+    ]
+    assert len(seen) == 10 and len({s['tag'] for s in seen}) == 10, [s['tag'] for s in seen]
+    for s, (tag, img, lines) in zip(seen, WANT):
+        assert s['tag'].upper() == tag.upper() and img + '.webp' in s['img'] and [c.upper() for c in s['caps']] == [l.upper() for l in lines], (s, tag)
+    for old in ['THIRTY YEARS', 'APES AND DOGS', 'CHEAP MUSCLE', 'PIG HEARTS', "CLAWS DON\'T STAY IN"]: assert old not in (text + ' '.join(s['tag'] for s in seen)).upper(), old
     assert seen[1]['tag'].upper() == 'WORLD WAR THREE' and '2c-nuke' in seen[1]['img'], seen[1]
     assert seen[2]['tag'].upper() == 'IN THE WATER' and '2d-drain' in seen[2]['img'], seen[2]
     assert 'NOBODY' not in text.upper() and 'GENE DRIVE' not in text.upper()
     assert 'CONTRABAND' not in text.upper() and 'THAW' not in (text + ' '.join(s['tag'] for s in seen)).upper()
     assert seen[-1]['next'].upper().startswith('TAKE THE JOB'), seen[-1]
     # every panel image is served
-    for k in ['1-spark', '2c-nuke', '2-fall', '3-pact', '4-slip', '5-helix', '7b-ration', '6-hire', '7-rook']:
+    for k in ['1-spark', '2c-nuke', '2d-drain', '2e-awakening', '2-fall', '3-pact', '4-slip', '5-helix', '7b-ration', '6-hire', '7-rook']:
         st = pg.evaluate(f"fetch('assets/intro/{k}.webp').then(r=>r.status)"); assert st == 200, (k, st)
     shot(pg, 'storyboard-last')
     tap(pg, '.sbnext.go')

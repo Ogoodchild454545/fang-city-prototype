@@ -25,23 +25,26 @@ const TEACH = ['tour', 'turn', 'move', 'cover', 'special', 'target', 'odds', 'en
 // kb = Ken Burns pan: [scale, x%, y%] from -> to. cap: 'tl' | 'br' | 'bl' | 'tr' where the caption boxes sit.
 export const PANELS = [
   { img: 'assets/intro/1-spark.webp', tag: 'Before us', cap: 'tl', kb: [[1.18, 4, 2], [1.04, -2, 0]],
-    lines: ['Pig hearts first. Then they mixed human DNA into animals for viable organs.', 'Apes and dogs were made smarter and stronger: cheap muscle for the worst jobs.'] },
+    lines: ['First they edited pig DNA to grow human organs. Real medicine, real labs.', 'Then they used engineered viruses to carry human genes into living cells.'] },
   { img: 'assets/intro/2c-nuke.webp', tag: 'World War Three', cap: 'tl', kb: [[1.05, 0, 2], [1.2, -2, 4]],
     lines: ['Before they could finish the work, World War Three broke out.', 'The nuclear war wiped out human life as they knew it.'] },
   { img: 'assets/intro/2d-drain.webp', tag: 'In the water', cap: 'tl', kb: [[1.04, 0, -2], [1.2, -3, 2]],
-    lines: ['A smashed virus canister leaked down a drain and into the water.', 'It spread through the world. Now every animal is part human, mind and body.'] },
+    lines: ['Fallout hit the labs. The engineered virus leaked into the water and mutated.', 'Over generations, it rewrote animal DNA. Smarter minds. Standing upright.'] },
+  // v0.24.26 new panel: the Awakening centuries of predator-vs-prey feuds, before the Pact
+  { img: 'assets/intro/2e-awakening.webp', tag: 'The Awakening', cap: 'bl', kb: [[1.2, -4, 1], [1.05, 3, -2]],
+    lines: ["I'm told the Awakening lasted centuries. Old instincts don't die easy.", 'Predator hunted prey. Lions tore into hyenas. Blood feuds built this world.'] },
   { img: 'assets/intro/3-pact.webp', tag: 'The Pact', cap: 'bl', kb: [[1.2, 5, -3], [1.05, -3, 1]],
-    lines: ['Our animal instincts still ruled us. Hyenas fought lions, deer fought wolves.', 'Then we signed the Pact, and we rebuilt.'] },
-  { img: 'assets/intro/4-slip.webp', tag: 'Thirty years on', cap: 'br', kb: [[1.05, 3, 0], [1.22, 6, 3]],
+    lines: ['As we grew smarter, the slaughter slowed. We signed the Pact and rebuilt.', 'Cities rose from the ruins. The wars ended, though the grudges never did.'] },
+  { img: 'assets/intro/4-slip.webp', tag: '100 years on', cap: 'br', kb: [[1.05, 3, 0], [1.22, 6, 3]],
     lines: ['Now the human in us is fading. Folk go wild.', 'Doctors call it the Slip.'] },
   { img: 'assets/intro/5-helix.webp', tag: 'Helix', cap: 'br', kb: [[1.22, 8, 3], [1.06, 0, 0]],
-    lines: ['Only Ice holds the Slip off. Helix makes every vial.', 'Augustus Vale owns Helix. He sets the price, and who gets it.'] },
+    lines: ['Only I.C.E. holds it off — Induced Cellular Equilibrium. Helix makes it all.', 'Augustus Vale owns Helix. He sets the price, and who gets it.'] },
   { img: 'assets/intro/7b-ration.webp', tag: 'The ration line', cap: 'br', kb: [[1.04, -2, 0], [1.2, 4, 2]],
-    lines: ['Helix rations Ice. Merc pay doesn’t cover Vale’s price any more.', 'And I’m slipping. My claws don’t stay in.'] },
+    lines: ["Helix rations Ice. Normal work doesn't cover Vale's price any more.", 'Word is merc work pays better. Sometimes it even pays in Ice.'] },
   { img: 'assets/intro/6-hire.webp', tag: 'The rebels', cap: 'br', kb: [[1.05, -2, 0], [1.2, 6, 2]],
-    lines: ['Bracken Hale’s rebels steal Ice from Helix and pay their muscle in it.', 'Hit a Helix shipment at the docks. Get paid in Ice I can’t buy anywhere else.'] },
+    lines: ["Bracken Hale's rebels hit Helix shipments and pay their muscle in Ice.", 'Hale offered me a job at the docks. One hit, two vials, no questions.'] },
   { img: 'assets/intro/7-rook.webp', tag: 'Rook', cap: 'bl', kb: [[1.04, -3, 0], [1.24, -8, 2]],
-    lines: ['I don’t care about their cause. I care about staying me.', 'Name’s Rook. Tonight, I work for the rebels.'] },
+    lines: ["I don't care about their cause. I care about staying me.", "Name's Rook."] },
 ];
 // One-panel story beats between the guided steps.
 const BEATS = {

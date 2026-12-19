@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.25)
+# Fang City: Animal Gangs (playable prototype v0.24.26)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,14 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.26 (Opening storyboard: Oliver's locked 10 panels)
+- The opening storyboard now has the 10 panels Oliver locked with Fang City Story, word for word. New panel 4, "The Awakening", sits between "In the water" and "The Pact", with new painted art (`assets/intro/2e-awakening.webp`): a lion and a hyena fighting with spears in ruined, burning streets.
+- Lore: panel 1 is now pig DNA for human organs and engineered viruses; "In the water" is fallout, the leaked virus and a rewrite over generations; present day is "100 years on"; Helix spells out I.C.E. (Induced Cellular Equilibrium).
+- The ration line panel no longer says Rook is slipping. The art (`7b-ration.webp`) now shows it instead: Rook's other paw grips his coat lapel with the claws out. The paw sits on his chest, left of the caption boxes, so it stays visible.
+- Panel 1 art (`1-spark.webp`) is unchanged: a lab with a syringe, glowing vials and a pig, wolf and horse behind glass. It has no apes or dogs.
+- The progress dots, the next-panel preload and the tap flow all follow the panel list, so they handle 10 panels with no code change.
+- `tests/v020.py` now checks all 10 panels: tags, images, exact caption text, 10 dots, and that the old wording is gone.
 
 ## v0.24.25 (Finished hideout building art)
 - Workshop: the hideout showed a flat brown placeholder box. It now has painted art like the other buildings: a brick and tin workshop with a lit bench, tools, a wrench-and-gear sign, scrap, rags, drums and a parts crate.
