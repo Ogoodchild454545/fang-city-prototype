@@ -2214,8 +2214,8 @@ async function enemyTurn(ctx) {
       lastUid = up.uid;
       // v0.17: a shorter beat (was 620ms); the camera glide still lands before they act
       // v0.20.2: the docks lesson's first rival turn holds a moment longer so its note can be read
-      const lessonBeat = b.intro === 1 && b.lesson && !b.lesson.enemy ? 1600 : 0;
-      if (!ctx.fast) { ctx.render(); await new Promise((r) => setTimeout(r, ((guard === 1 ? 520 : 400) + lessonBeat) / SPEED)); }
+      const lessonBeat = b.intro === 1 && b.lesson && !b.lesson.enemy ? 1100 : 0;
+      if (!ctx.fast) { ctx.render(); await new Promise((r) => setTimeout(r, ((guard === 1 ? 280 : 190) + lessonBeat) / SPEED)); }
       else if (lessonBeat) ctx.render();
       if (u.closed || ctx.state.tactics !== b) return;
     }
@@ -2248,6 +2248,11 @@ function finish(ctx) {
   ctx.sub.afterBattle = null;
   // the red button names where it goes when that is the hideout (story fights, tutorial)
   if ((back || (res.kind === 'tutorial' || (fight && (fight.prologue || fight.intro)) ? 'base' : '')) === 'base') res.toBase = true;
+  if (!res.win && !res.practice && fight) {
+    if (fight.prologue) res.retry = { kind: 'prologue', n: fight.prologue };
+    else if (fight.opId) res.retry = { kind: 'op', id: fight.opId };
+    else if (fight.tutorial || res.kind === 'tutorial') res.retry = { kind: 'tutorial' };
+  }
   const el = ctx.modal(resultHtml(res, squad), { center: true, backdrop: false, cls: 'resultov', onClose: () => { const to = ctx.sub.afterBattle || back || (res.kind === 'tutorial' || (fight && (fight.prologue || fight.intro)) ? 'base' : res.opId ? 'missions' : 'city'); ctx.sub.afterBattle = null; ctx.go(to); } });
   if (el) animateResult(el);
 }
@@ -2305,6 +2310,7 @@ export function resultHtml(res, squad) {
       <div class="rsquad">${sq}</div>
       ${quip}
       <div class="row rbtns">
+        ${!res.win && res.retry ? `<button class="btn gold block" data-act="retryFight" data-rkind="${esc(res.retry.kind)}" data-rid="${esc(res.retry.id || res.retry.n || '')}">↻ Retry</button>` : ''}
         <button class="btn block" data-act="closeModal" data-then="crew">${res.item ? 'Equip new gear' : 'My Crew'}</button>
         ${res.practice ? '<button class="btn red block" data-act="closeModal" data-then="editor">Back to editor</button>' : `<button class="btn red block" data-act="closeModal">${res.kind === 'tutorial' || res.toBase ? 'To the hideout' : 'Continue'}</button>`}
       </div>
@@ -2999,7 +3005,7 @@ export function render(ctx) {
       <div class="tturn">${esc(turnLbl)} · ${esc(b.label)} · T${b.turn}${b.highStakes ? ' · <b class="hsflag">HIGH STAKES</b>' : ''}</div>
       <div class="ttimer" id="ttimer"></div>
       ${(() => { const armed = (ui(ctx).retreatArm || 0) > performance.now() - 3000; return `<button class="btn tiny ${armed ? 'red' : 'dim'}" data-act="retreatFight">${armed ? 'Give up?' : 'Retreat'}</button>`; })()}
-      <button class="btn dim tiny tspeed" data-act="tspeed" title="Battle speed">${SPEED}×</button>
+      <button class="btn tiny tspeed ${SPEED === 2 ? 'fast' : 'dim'}" data-act="tspeed" title="Battle speed (1× / 2×)">${SPEED}×</button>
       <button class="btn red ${canAct && actor.ap <= 0 ? 'pulse' : ''} ${glowEnd ? 'tglow' : ''}" data-act="endTacticsTurn" ${canAct ? '' : 'disabled'}>${canAct && actor.ap <= 0 ? 'End turn · 0 AP' : 'End turn'}</button>
     </div>
     ${queueHtml(b)}
@@ -3105,6 +3111,17 @@ export const actions = {
   tmoveCancel(ctx) { ui(ctx).preview = null; ctx.render(); },
   tundo(ctx) { undoMove(ctx); },
   tspeed(ctx) { setSpeed(SPEED === 2 ? 1 : 2); ctx.toast(`Battle speed ${SPEED}×`); ctx.render(); },
+  retryFight(ctx, el) {
+    const kind = el.dataset.rkind, rid = el.dataset.rid;
+    ctx.closeModal();
+    if (kind === 'prologue' && rid) {
+      import('./prologue.js').then((Pr) => Pr.go(ctx, +rid));
+    } else if (kind === 'op' && rid) {
+      import('./missions.js').then((Ms) => Ms.actions.startOp(ctx, { dataset: { id: rid } }));
+    } else if (kind === 'tutorial') {
+      T.startTutorial(ctx.state); ctx.save(); ctx.go('tactics');
+    }
+  },
   tconfirm(ctx, el) {
     const b = ctx.state.tactics, u = ui(ctx);
     const t = b && b.units.find((x) => x.uid === el.dataset.uid);

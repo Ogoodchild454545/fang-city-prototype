@@ -54,7 +54,7 @@ export function render(ctx) {
         ${ico('medkits')} <b data-live="medkits">${fmt(Math.floor(s.medkits || 0))}</b>
         ${P.isUnlocked(s, 'crafting') ? `${ico('parts')} <b data-live="parts">${fmt(Math.floor(s.parts || 0))}</b>` : ''}</div>
       ${stockOn ? `<button class="pillbtn stockpill ${sp.full ? 'gold' : ''}" data-act="collectStockHud" title="Hideout stockpile: tap to collect"><span class="pill-i">${uiIco('crate')}</span><b data-live="hudstock">${money(sp.cash)}</b><span class="tiny dim">${sp.full ? 'FULL' : 'collect'}</span></button>` : ''}
-      <button class="pillbtn ${ad ? 'gold' : ''}" data-act="adBoost">${ad ? `x2 cash · <span data-live="adleft"></span>` : '▶ x2 cash (ad)'}</button>
+      ${(SN.done(s) >= 5 || ad) ? `<button class="pillbtn ${ad ? 'gold' : ''}" data-act="adBoost">${ad ? `x2 cash · <span data-live="adleft"></span>` : '▶ x2 cash (ad)'}</button>` : ''}
     </div>
     <div class="hud hud-br">
       ${pm ? `<button class="bigbtn gold nextop${Intro.glow(s, 'nextop')}" data-act="prologueGo" data-n="${pm.n}" title="${esc(pm.name)}"><span class="i">${uiIco('ops')}</span>Next op<small>Prologue ${pm.n}/5 · ${esc(pm.name)}</small></button>`

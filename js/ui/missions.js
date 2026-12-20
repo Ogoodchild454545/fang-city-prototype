@@ -68,7 +68,14 @@ function opCard(ctx, op) {
     <div class="tiny gold">${esc(map.name || 'Docklands')} · ${op.lesson ? '1 v 1' : `${n} v ${op.foes.length}`} · ~${op.foes.length <= 1 ? 3 : op.foes.length <= 2 ? 4 : 5} min</div>
     <div class="tiny dim opblurb">${esc(op.blurb)}</div>
     ${opJoiner(s, op)}
-    <div class="opfoes">${foes}<span class="tiny dim">Lv ${op.elv}</span></div>
+    <div class="opfoes">${foes}${(() => {
+      const sqIds = P.opsSquad(s, ctx.now());
+      const avgLv = sqIds.length ? Math.round(sqIds.reduce((a, id) => a + (s.heroes?.owned?.[id]?.lv || 1), 0) / sqIds.length) : 1;
+      const diff = (op.elv || 1) - avgLv;
+      const cls = diff <= 0 ? 'ready' : diff <= 2 ? 'tough' : 'hard';
+      const lbl = diff <= 0 ? 'Ready' : diff <= 2 ? 'Tough' : 'Hard';
+      return `<span class="oprec ${cls}">Rec. Lv ${op.elv || 1} · ${lbl}</span>`;
+    })()}</div>
     <div class="tiny">${money(r.cash)}${r.influence ? ` · ${ico('influence')} ${r.influence}` : ''} · +${xp} XP${first && !op.tut ? ' <span class="gold">first clear ×2</span>' : st.cleared && !op.tut ? ' <span class="dim">replay · ½ rewards</span>' : ''}</div>
     <button class="btn ${st.cleared ? '' : 'red'} block" data-act="startOp" data-id="${op.id}">${st.cleared ? (op.tut ? '↻ Replay · free' : `↻ Replay · ${uiIco('bolt')}1`) : op.tut ? 'Play · free' : `Play · ${uiIco('bolt')}1`}</button>
   </article>`;
