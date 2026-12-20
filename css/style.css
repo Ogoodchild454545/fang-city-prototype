@@ -1357,3 +1357,35 @@ em.up{color:#7bd36a}em.dn{color:#ff6b5e}
 html{touch-action:manipulation}
 button,[data-act]:not(input):not(textarea){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 img{-webkit-touch-callout:none}
+
+/* v0.24.27 battle HUD: nothing sits on top of anything else on iPhone landscape, notch insets included.
+   --sar/--sal/--sat/--sab = distance from each screen edge to the safe area (plus the usual margin). */
+.twrap{--sar:max(8px,env(safe-area-inset-right));--sal:max(8px,env(safe-area-inset-left));--sat:max(6px,env(safe-area-inset-top));--sab:env(safe-area-inset-bottom);--dk:76px}
+/* the floating mute button lives in the top-right corner: keep the top bar, zoom stack and right hints clear of it */
+.mode-tactics .muter.float,.mode-battle .muter.float{right:var(--sar,max(8px,env(safe-area-inset-right)))}
+.tbar{right:calc(var(--sar) + 38px)}
+.tzoom{right:var(--sar);top:calc(var(--sat) + 50px)}
+.tinsp{right:var(--sar);top:calc(var(--sat) + 50px);bottom:calc(var(--dk) + var(--sab) + 6px);width:min(240px,34%)}
+.tfeed{top:calc(var(--sat) + 38px)}
+.thint{top:calc(var(--sat) + 50px)}
+.thint.r{right:calc(var(--sar) + 40px)}
+.twrap:has(.tinsp) .thint.r{right:calc(var(--sar) + min(240px,34%) + 10px)}
+.tabar{bottom:calc(var(--dk) + var(--sab) + 8px)}
+.twrap:has(.tinsp) .tabar{max-width:calc(100% - var(--sal) - var(--sar) - min(240px,34%) - 12px);flex-wrap:wrap}
+.twrap:has(.tinsp) .tcoach{right:auto}
+@media (max-height:360px){
+  .twrap{--dk:70px}
+  .tinsp{top:calc(var(--sat) + 50px);bottom:calc(var(--dk) + var(--sab) + 6px)}
+  .tzoom{top:calc(var(--sat) + 50px)}
+  .tabar{bottom:calc(var(--dk) + var(--sab) + 6px)}
+  .thint{top:calc(var(--sat) + 50px)}
+}
+/* v0.24.27 inspector content scrolls smoothly instead of being cut off on short landscape screens */
+.tinsp{overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:thin}
+.tinsp>*{flex-shrink:0}
+/* v0.24.27 a hint parked bottom-right sat on the ability description above the tray: keep it top-right, clear of the zoom stack */
+.thint.b{top:calc(var(--sat) + 50px);bottom:auto;right:calc(var(--sar) + 40px)}
+.twrap:has(.tinsp) .thint.b{right:auto;left:max(10px,env(safe-area-inset-left))}
+/* v0.24.27 narrow landscape (iPhone SE, 667 wide): the turn-order portraits ran under Retreat */
+@media (max-width:740px){.tqueue{left:auto;right:calc(var(--sar) + 266px);transform:none;max-width:none;gap:3px;padding:2px 5px}.tqueue .tq{width:22px;height:22px}}
+@media (max-height:430px){.tinsp{gap:3px;padding:5px 7px;font-size:11px}.tinsp .tihead img{width:32px;height:32px}.tinsp .tist{padding:3px 5px}}

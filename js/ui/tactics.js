@@ -527,20 +527,29 @@ function drawAimLine(g, b, a, t, pr, z, now) {
   g.restore();
 }
 
+// v0.24.27 painted loot: an open gunmetal ammo crate with brass cartridges, a strapped leather satchel and a pouch of salvage
+let lootImg = null; // loaded on the first loot drop, so the hideout never fetches battle art
+
 function drawDrop(g, d, z, now) {
   const p = toWorld(d.x, d.y);
-  const x = p.x * z, y = (p.y + 5) * z, k = 0.5 + 0.5 * Math.sin(now / 280);
+  const x = p.x * z, y = (p.y + 6) * z, k = 0.5 + 0.5 * Math.sin(now / 420);
   g.save();
-  g.translate(x, y);
-  // olive ammo tin
-  g.fillStyle = '#3a4a32'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 0.8 * z;
-  g.beginPath(); g.roundRect(-7 * z, -4 * z, 9 * z, 6 * z, 1.2 * z); g.fill(); g.stroke();
-  g.fillStyle = '#c4a24a'; g.fillRect(-5 * z, -3 * z, 5 * z, 1.3 * z);
-  // scrap sack
-  g.fillStyle = '#6a4e32'; g.beginPath(); g.ellipse(6 * z, 0, 5 * z, 3.6 * z, 0, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.55)'; g.stroke();
-  g.fillStyle = `rgba(255,210,90,${0.35 + 0.35 * k})`;
-  g.beginPath(); g.arc(0, -8 * z, 2.2 * z, 0, Math.PI * 2); g.fill();
+  // soft ground shadow under the stash
+  g.fillStyle = 'rgba(0,0,0,.38)';
+  g.beginPath(); g.ellipse(x, y + 1 * z, 17 * z, 6 * z, 0, 0, Math.PI * 2); g.fill();
+  // pickup marker: a thin gold ring on the ground that breathes slowly, so it reads as lootable
+  g.strokeStyle = `rgba(232,190,92,${0.45 + 0.3 * k})`; g.lineWidth = 1.4 * z;
+  g.beginPath(); g.ellipse(x, y + 1 * z, 19 * z, 7.5 * z, 0, 0, Math.PI * 2); g.stroke();
+  if (!lootImg && typeof Image !== 'undefined') lootImg = preload('assets/props/docklands/loot-drop.webp');
+  if (lootImg && lootImg.complete && lootImg.naturalWidth) {
+    const w = 34 * z, h = w * lootImg.naturalHeight / lootImg.naturalWidth;
+    const bob = (k - 0.5) * 0.8 * z;
+    g.drawImage(lootImg, x - w / 2, y - h + 3 * z + bob, w, h);
+  } else {
+    // until the art loads: a plain dark crate silhouette (no flat bright shapes)
+    g.fillStyle = '#2e332c'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 0.8 * z;
+    g.beginPath(); g.roundRect(x - 8 * z, y - 8 * z, 16 * z, 9 * z, 1.2 * z); g.fill(); g.stroke();
+  }
   g.restore();
 }
 
@@ -1303,7 +1312,6 @@ function draw(ctx) {
   drawTags(g, tagQ, barR, z);
   drawBubbles(g, bubQ, z, now, barR.concat(tagQ));
 
-  for (const d of (b.drops || [])) drawDrop(g, d, z, now);
   // v0.22.2 aim line: shooter -> inspected rival, with a shield where the shot meets his cover (red when flanked)
   if (sel && sel.side === 'player' && u.inspect && b.status === 'active' && !u.busy) {
     const tg = b.units.find((q) => q.uid === u.inspect && q.side !== sel.side && q.hp > 0);
@@ -1311,6 +1319,8 @@ function draw(ctx) {
     if (pr && pr.ok && !pr.melee) drawAimLine(g, b, sel, tg, pr, z, now);
   }
   if (u.spot && b.status === 'active') drawSpot(g, u.spot, z, now, T.unitAt(b, u.spot.x, u.spot.y));
+  // v0.24.27 loot is painted after the lesson spotlight so the gold tile tint never washes the art out
+  for (const d of (b.drops || [])) drawDrop(g, d, z, now);
   Vfx.draw(g, fx, z);
 
   // Howl: a shock ring out to the ability radius (a Manhattan diamond, exactly the tiles it reaches)

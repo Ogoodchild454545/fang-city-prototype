@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.24.26)
+# Fang City: Animal Gangs (playable prototype v0.24.27)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed
@@ -30,6 +30,17 @@ factions you fight in Missions.
 - Ammo and medkits are finite. The Armoury, Clinic and Workshop are placeable, upgradeable producers with collect bubbles and storage caps (the Armoury also still upgrades troops). Before a fight each operator carries a limited load; each shot spends a round for good; unused rounds come back after the fight; there is no mid-battle refill (empty guns fall back to melee).
 - High Stakes is an opt-in mode with a confirm step and triple rewards. It is not permadeath: a KO'd operator stays in the crew, but their level and perks reset and any gear they carried is taken. Normal fights have no such penalty.
 - Saves are version 5. Older saves migrate and get a starting ammo / medkit stock.
+
+## v0.24.27 (Battle HUD overlaps fixed on iPhone landscape, painted loot drops)
+
+- Oliver's iPhone playtest showed battle panels sitting on top of each other. Fixed:
+  - The sound/mute button sat on the right edge of **End turn**: the top bar now stops short of the mute button, notch inset included.
+  - The zoom stack (+ / − / fit) started underneath End turn: it now starts below the top bar.
+  - The unit inspector card covered the top bar, the zoom buttons and the Strike/Shoot confirm bar: it now starts below the top bar, ends above the bottom unit bar, and the confirm bar stays to its left. Long inspector text scrolls smoothly instead of being cut off.
+  - Hints (including the bottom-right loot hint) now keep clear of the zoom stack and the ability description above the tray.
+  - The turn feed no longer touches the turn label; on narrow phones (iPhone SE, 667 wide) the turn-order portraits no longer run under Retreat.
+- New painted loot drop on the battle map: an open gunmetal ammo crate with brass cartridges, a strapped leather satchel and a pouch of salvage, with a thin gold pickup ring (`assets/props/docklands/loot-drop.webp`). It is drawn after the lesson spotlight so the gold tile tint doesn't wash it out.
+- New `tests/hud_overlap.py`: checks the bounding boxes of every visible battle HUD element in 8 states (plain, inspector, ability tip, attack confirm, confirm + inspector, strike + inspector, loot hint, lesson hint) at 844x390, 844x340, 932x430 and 667x375, with and without iPhone notch insets, and fails on any overlap.
 
 ## v0.24.26 (Opening storyboard: Oliver's locked 10 panels)
 - The opening storyboard now has the 10 panels Oliver locked with Fang City Story, word for word. New panel 4, "The Awakening", sits between "In the water" and "The Pact", with new painted art (`assets/intro/2e-awakening.webp`): a lion and a hyena fighting with spears in ruined, burning streets.
