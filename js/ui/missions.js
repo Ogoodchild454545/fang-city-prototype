@@ -4,7 +4,7 @@ import { MISSIONS, GANGS } from '../core/data.js';
 import * as M from '../core/meta.js';
 import * as C from '../core/crew.js';
 import * as BS from '../core/base.js';
-import { fmt, money, esc, ico, dur } from './fmt.js';
+import { fmt, money, esc, ico, uiIco, dur } from './fmt.js';
 import * as O from '../core/ops.js';
 import * as P from '../core/progression.js';
 import { HEROES, defOf } from '../core/heroes.js';
@@ -21,7 +21,7 @@ function stageRow(ctx, gi, si, campLocked) {
     <span class="mn">${si + 1}</span>
     <span class="grow"><b class="tiny h">${esc(stage.name)}</b>
       <span class="tiny dim">${stage.count} enemies · lv ${stage.level}${stage.boss ? ' · Boss' : ''}${done ? ' · rematch' : ''}</span></span>
-    <span class="tiny ${locked ? 'faint' : done ? 'green' : 'gold'}">${locked ? '🔒' : done ? '✓' : money(r.cash)}</span>
+    <span class="tiny ${locked ? 'faint' : done ? 'green' : 'gold'}">${locked ? uiIco('lock') : done ? '✓' : money(r.cash)}</span>
   </button>`;
 }
 
@@ -35,7 +35,7 @@ function campaign(ctx, m, gi, den) {
         <div class="h">${esc(m.name)}</div>
         <div class="tiny" style="color:${g.colour}">${esc(g.name)}</div>
       </div>
-      ${locked ? `<span class="mlock">🔒 Den ${m.den}</span>` : cleared >= m.stages.length ? '<span class="mdone">Cleared</span>' : ''}
+      ${locked ? `<span class="mlock">${uiIco('lock')} Den ${m.den}</span>` : cleared >= m.stages.length ? '<span class="mdone">Cleared</span>' : ''}
     </div>
     <p class="mblurb tiny dim">${esc(m.blurb)}</p>
     <div class="mstages">${m.stages.map((_, si) => stageRow(ctx, gi, si, locked)).join('')}</div>
@@ -60,7 +60,7 @@ function opCard(ctx, op) {
   const xp = O.opXp(op, true, first);
   const foes = op.foes.map((f) => `<img loading="lazy" decoding="async" src="${defOf(f).thumb || defOf(f).portrait}" alt="" title="${esc(defOf(f).name)} · ${esc(defOf(f).role)}">`).join('');
   if (st.locked) {
-    return `<article class="opscard locked" data-act="opLocked" data-id="${op.id}"><div class="ophd"><b class="h">${esc(op.name)}</b><span class="tiny">🔒 ${esc(st.reason)}</span></div>
+    return `<article class="opscard locked" data-act="opLocked" data-id="${op.id}"><div class="ophd"><b class="h">${esc(op.name)}</b><span class="tiny">${uiIco('lock')} ${esc(st.reason)}</span></div>
       <div class="tiny dim">${esc(map.name || '')} · ${op.foes.length} ${op.foes.length === 1 ? 'foe' : 'foes'}</div><div class="opfoes dimmed">${foes}</div></article>`;
   }
   return `<article class="opscard ${st.cleared ? 'done' : 'new'}">
@@ -70,7 +70,7 @@ function opCard(ctx, op) {
     ${opJoiner(s, op)}
     <div class="opfoes">${foes}<span class="tiny dim">Lv ${op.elv}</span></div>
     <div class="tiny">${money(r.cash)}${r.influence ? ` · ${ico('influence')} ${r.influence}` : ''} · +${xp} XP${first && !op.tut ? ' <span class="gold">first clear ×2</span>' : st.cleared && !op.tut ? ' <span class="dim">replay · ½ rewards</span>' : ''}</div>
-    <button class="btn ${st.cleared ? '' : 'red'} block" data-act="startOp" data-id="${op.id}">${st.cleared ? (op.tut ? '↻ Replay · free' : '↻ Replay · ⚡1') : op.tut ? 'Play · free' : 'Play · ⚡1'}</button>
+    <button class="btn ${st.cleared ? '' : 'red'} block" data-act="startOp" data-id="${op.id}">${st.cleared ? (op.tut ? '↻ Replay · free' : `↻ Replay · ${uiIco('bolt')}1`) : op.tut ? 'Play · free' : `Play · ${uiIco('bolt')}1`}</button>
   </article>`;
 }
 
@@ -85,8 +85,8 @@ function opsList(ctx) {
   const sq = P.opsSquad(s, now);
   const e = P.energy(s, now);
   return `<div class="opsbar">
-      <span class="opchip">👥 Squad: <b>${sq.map((id) => esc(HEROES[id].name)).join(', ') || 'nobody home'}</b> (${sq.length}/${P.squadCap(s)})</span>
-      <span class="opchip">⚡ <b>${e.n}/${e.max}</b> energy · 1 per op, tutorial ops free</span>
+      <span class="opchip">${uiIco('crew')} Squad: <b>${sq.map((id) => esc(HEROES[id].name)).join(', ') || 'nobody home'}</b> (${sq.length}/${P.squadCap(s)})</span>
+      <span class="opchip">${uiIco('bolt')} <b>${e.n}/${e.max}</b> energy · 1 per op, tutorial ops free</span>
       <button class="btn sm" data-act="nav" data-tab="heroes">Squad</button>
     </div>
     <div class="opsscroll">${list.map((o) => opCard(ctx, o)).join('')}${teaser ? opCard(ctx, teaser) : ''}</div>`;

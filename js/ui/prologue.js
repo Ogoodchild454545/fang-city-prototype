@@ -2,7 +2,7 @@
 // hideout tour after missions 3 and 4, and Anvil joining the crew after 5.
 import * as SN from '../core/season.js';
 import { storyboard } from './intro.js';
-import { esc } from './fmt.js';
+import { esc, uiIco } from './fmt.js';
 
 const K = { in: [[1.04, 0, 0], [1.22, -4, 2]], out: [[1.22, 6, 2], [1.04, 0, 0]] };
 export const BEATS = {
@@ -23,7 +23,7 @@ export const BEATS = {
   { img: 'assets/intro/3-pact.webp', tag: 'Anvil joins your crew', cap: 'br', kb: K.out,
     lines: ['Anvil: “You’re slipping. Fine.”', '“Somebody’s got to keep you on two legs.”'] },
   { img: 'assets/intro/7-rook.webp', tag: 'Fang City', cap: 'bl', kb: K.out, btn: 'Back to the hideout',
-    lines: ['Hale got his Ice. Vale lost a commander.', 'Now there are two of us. Helix will send more.'] }],
+    lines: ['Hale got his Ice. Vale lost a commander.', 'Now there are two of us. Helix will send more.', 'Word’s out we cracked Vale’s depot. Rival crews are already sniffing round our yard.'] }],
 };
 
 export function go(ctx, n) {
@@ -84,12 +84,12 @@ export function seasonCard(ctx) {
   if (s.intro && s.intro.step !== 'done' && s.intro.step !== 'tour') return '';
   const d = SN.done(s);
   const rows = SN.SEASONS.map((se, si) => {
-    const head = `<div class="snhead"><b class="h">${esc(se.name)}</b> <span class="tiny dim">· ${esc(se.sub)} · ${se.length} missions</span>${si === 0 ? `<span class="tiny ${d >= 5 ? 'green' : 'gold'} snprog">${Math.min(d, se.length)}/${se.length}${d >= 5 ? ' · Complete' : ''}</span>` : '<span class="tiny faint snprog">🔒 Locked</span>'}</div>`;
-    if (si > 0) return `<div class="season locked">${head}<div class="tiny dim">Opens after the prologue. ${se.length} missions.</div></div>`;
+    const head = `<div class="snhead"><b class="h">${esc(se.name)}</b> <span class="tiny dim">· ${esc(se.sub)} · ${se.length} missions</span>${si === 0 ? `<span class="tiny ${d >= 5 ? 'green' : 'gold'} snprog">${Math.min(d, se.length)}/${se.length}${d >= 5 ? ' · Complete' : ''}</span>` : `<span class="tiny faint snprog">${uiIco('lock')} Locked</span>`}</div>`;
+    if (si > 0) return `<div class="season locked">${head}<div class="tiny dim">${d >= 5 ? 'Coming next season.' : 'Opens after the prologue.'} ${se.length} missions.</div></div>`;
     return `<div class="season">${head}<div class="snlist">${se.missions.map((m) => {
       const st = SN.missionState(s, m.n);
       return `<div class="snrow ${st}"><span class="mn">${m.n}</span><span class="grow"><b class="tiny h">${esc(m.name)}</b><span class="tiny dim">${esc(m.teach)}</span></span>${
-        st === 'complete' ? '<span class="tiny green">✓ Complete</span>' : st === 'unlocked' && m.intro ? (m.n === 1 && !s.intro ? '<button class="btn sm red" data-act="startOp" data-id="t1">Play · free</button>' : '<span class="tiny gold">Next op</span>') : st === 'unlocked' ? `<button class="btn sm red" data-act="prologueGo" data-n="${m.n}">Play · free</button>` : '<span class="tiny faint">🔒 Locked</span>'}</div>`;
+        st === 'complete' ? '<span class="tiny green">✓ Complete</span>' : st === 'unlocked' && m.intro ? (m.n === 1 && !s.intro ? '<button class="btn sm red" data-act="startOp" data-id="t1">Play · free</button>' : '<span class="tiny gold">Next op</span>') : st === 'unlocked' ? `<button class="btn sm red" data-act="prologueGo" data-n="${m.n}">Play · free</button>` : `<span class="tiny faint">${uiIco('lock')} Locked</span>`}</div>`;
     }).join('')}</div></div>`;
   }).join('');
   return `<div class="sect">Story</div><div class="seasons">${rows}</div>`;

@@ -5,7 +5,7 @@ import { BUILDINGS, turretOf } from '../core/buildings.js';
 import * as C from '../core/crew.js';
 import * as M from '../core/meta.js';
 import { layoutPreview } from './battle.js';
-import { fmt, money, dur, esc, ico } from './fmt.js';
+import { fmt, money, dur, esc, ico , uiIco } from './fmt.js';
 import { ensurePvp, leagueOf } from '../core/pvp.js';
 
 const gangImg = (g) => SPECIES[GANGS[g].species[0]].img;
@@ -33,7 +33,7 @@ export function render(ctx) {
       <svg>${links}</svg>
       ${DISTRICTS.map((d) => { const st = districtState(s, d); const own = st === 'own';
         return `<button class="dnode ${st}" style="left:${d.x}%;top:${d.y}%" data-act="district" data-id="${d.id}">
-          <div class="dot" style="${own ? `background-image:url(assets/boss-magrey.webp)` : d.rival ? `background-image:url(${d.tier >= 5 ? 'assets/croc.webp' : gangImg(M.districtRival(s, d))})` : ''}">${st === 'locked' ? '🔒' : ''}</div>
+          <div class="dot" style="${own ? `background-image:url(assets/boss-magrey.webp)` : d.rival ? `background-image:url(${d.tier >= 5 ? 'assets/croc.webp' : gangImg(M.districtRival(s, d))})` : ''}">${st === 'locked' ? uiIco('lock') : ''}</div>
           <div class="lbl" style="color:${own ? '#ff8a7a' : d.rival ? GANGS[M.districtRival(s, d)].colour : '#ccc'}">${d.name}</div></button>`; }).join('')}
     </div>
   </div>
@@ -52,7 +52,7 @@ export function render(ctx) {
       <div class="bar gold" style="margin-top:6px"><i style="width:${next ? ((s.rep - tier.min) / (next.min - tier.min)) * 100 : 100}%"></i></div>
     </div>
     <div class="sect">Rival bases to raid <span class="pill" style="margin-left:4px">simulated</span></div>
-    ${C.lineup(s, ctx.now()).length ? '' : '<div class="card tiny dim troopnote">🔒 Raids and turf wars need troops. Troop hiring at the base is coming soon.</div>'}
+    ${C.lineup(s, ctx.now()).length ? '' : `<div class="card tiny dim troopnote">${uiIco('lock')} Raids and turf wars need troops. Troop hiring at the base is coming soon.</div>`}
     ${s.rivals.map((r) => `<div class="card rival" style="grid-template-columns:44px 1fr auto">
       <div class="portrait" style="width:44px;height:44px;background-image:url(${gangImg(r.gang)})"></div>
       <div class="grow"><div class="h">${esc(r.name)} <span class="lvtag">Den ${r.denLv}</span></div>

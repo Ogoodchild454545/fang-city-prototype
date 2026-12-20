@@ -119,7 +119,7 @@ export const HEROES = {
         stash: ['helmet'],
       },
     },
-    bio: "Ten years on the door of the Harbour Lights club, two on a prison landing, and not one night where anyone got past him. Anvil came out with a dented riot shield he lifted on the way, a debt to Rook's family, and no interest in running. He walks in at his own pace and stands where the bullets are.",
+    bio: "Anvil runs a Helix security unit, and he's a wall of hide and horn nobody gets past. He doesn't believe in the company. Helix pays for his family's Ice, and if he walks, they slip.",
     quips: {
       move: ["I'm coming. Slowly.", "Behind me.", "Make room."],
       shoot: ["Knock knock.", "Stay down.", "Wrong door."],

@@ -6,7 +6,7 @@ import { playerLv, busyReason, isUnlocked, squadCap } from '../core/progression.
 import { SPECIES, ROLES, TROOPS, TROOP_ORDER, BOSSES, BOSS_ORDER, BOSS_SLOTS, DEPLOY_CAP, GEAR } from '../core/data.js';
 import * as C from '../core/crew.js';
 import * as BS from '../core/base.js';
-import { fmt, money, dur, esc, ico } from './fmt.js';
+import { fmt, money, dur, esc, ico , uiIco } from './fmt.js';
 import { HEROES, HERO_ORDER, classOf } from '../core/heroes.js';
 import { statsFor, ensureItems, equippedIds, ITEMS, STAT_DEFS } from '../core/items.js';
 import { abilityIcon } from './abicons.js';
@@ -18,7 +18,7 @@ export const TROOPS_UI = false;
 
 function bossSlot(ctx, id, i) {
   const s = ctx.state, now = ctx.now();
-  if (!id) return `<div class="bslot locked"><div class="bpor" style="background-image:url(assets/turf/lineup.webp)"></div><div class="bmeta"><b class="h small">Locked</b><span class="tiny faint">Den 6 · coming soon</span></div><span class="lockic">🔒</span></div>`;
+  if (!id) return `<div class="bslot locked"><div class="bpor" style="background-image:url(assets/turf/lineup.webp)"></div><div class="bmeta"><b class="h small">Locked</b><span class="tiny faint">Den 6 · coming soon</span></div><span class="lockic">${uiIco('lock')}</span></div>`;
   const d = BOSSES[id], own = s.bosses[id];
   const unlocked = C.bossUnlocked(s, id);
   const resting = own && own.restUntil > now;
@@ -27,7 +27,7 @@ function bossSlot(ctx, id, i) {
     <div class="bmeta"><b class="h small">${esc(d.name)}</b>
       <span class="tiny ${own ? 'gold' : 'dim'}">${d.skillName}</span>
       <span class="tiny ${resting ? 'red' : own ? 'green' : unlocked ? 'gold' : 'faint'}">${resting ? `Resting <span data-live-rest="${id}">${dur((own.restUntil - now) / 1000)}</span>` : own ? 'Ready' : unlocked ? `Hire · ${money(d.cost)}` : `Den ${d.den}`}</span></div>
-    ${own || unlocked ? '' : '<span class="lockic">🔒</span>'}
+    ${own || unlocked ? '' : `<span class="lockic">${uiIco('lock')}</span>`}
   </div>`;
 }
 
@@ -74,8 +74,8 @@ function heroShow(ctx, id) {
       ${busy ? `<div class="tiny gold">${busy.kind === 'job' ? '💼' : '🏥'} ${esc(busy.text)}</div>` : ''}
       <div class="hsbtns">
         <button class="btn red" data-act="openHero" data-id="${id}">Gear &amp; abilities</button>
-        ${s.heroes.tutorialDone ? `<button class="btn" data-act="nav" data-tab="missions">🎯 Ops</button>` : '<button class="btn gold" data-act="startTutorial">⚔ Street lesson</button>'}
-        ${isUnlocked(s, 'pvpcopy') ? '<button class="btn" data-act="startStreet">⚔ PvP</button>' : ''}
+        ${s.heroes.tutorialDone ? `<button class="btn" data-act="nav" data-tab="missions">${uiIco('ops')} Ops</button>` : `<button class="btn gold" data-act="startTutorial">${uiIco('swords')} Street lesson</button>`}
+        ${isUnlocked(s, 'pvpcopy') ? `<button class="btn" data-act="startStreet">${uiIco('swords')} PvP</button>` : ''}
       </div>
     </div>
   </div>`;
@@ -92,7 +92,7 @@ function heroTab(ctx) {
   return `
   <div class="armyscr heroonly">
     <div class="bosscol crewcol"><div class="sect" style="margin-top:0" title="Tap + / ✓ next to an operator to pick who fights">Squad ${(s.heroes.squad || []).length}/${squadCap(s)}</div>
-      <div class="sqseats">${Array.from({ length: 4 }, (_, i) => { const sid = (s.heroes.squad || [])[i]; const lockd = i >= squadCap(s); return `<span class="sqseat ${sid ? 'full' : ''} ${lockd ? 'lock' : ''}" ${sid ? `style="background-image:url(${HEROES[sid].thumb || HEROES[sid].portrait})"` : ''} title="${sid ? esc(HEROES[sid].name) : lockd ? `Seat ${i + 1} opens at player level ${[1, 5, 7, 10][i]}` : 'Empty seat'}">${sid ? '' : lockd ? `🔒<small>Lv ${[1, 5, 7, 10][i]}</small>` : '+'}</span>`; }).join('')}</div>
+      <div class="sqseats">${Array.from({ length: 4 }, (_, i) => { const sid = (s.heroes.squad || [])[i]; const lockd = i >= squadCap(s); return `<span class="sqseat ${sid ? 'full' : ''} ${lockd ? 'lock' : ''}" ${sid ? `style="background-image:url(${HEROES[sid].thumb || HEROES[sid].portrait})"` : ''} title="${sid ? esc(HEROES[sid].name) : lockd ? `Seat ${i + 1} opens at player level ${[1, 5, 7, 10][i]}` : 'Empty seat'}">${sid ? '' : lockd ? `${uiIco('lock')}<small>Lv ${[1, 5, 7, 10][i]}</small>` : '+'}</span>`; }).join('')}</div>
       ${ops.map((id) => opSlot(ctx, id, id === sel)).join('')}
       ${more ? `<button class="bslot locked" data-act="nav" data-tab="heroes"><div class="bpor" style="background-image:none">?</div><div class="bmeta"><b class="h small">All operators</b><span class="tiny faint">${more} more to recruit</span></div></button>` : ''}
       <div class="tiny faint" style="padding:4px 2px">Troops will be hired at the base later.</div>
@@ -146,7 +146,7 @@ function trainCard(ctx, t) {
   const cost = C.trainCost(s, t);
   const fits = C.armyUsed(s) + C.queuedSpace(s) + d.space <= C.armyCap(s);
   return `<button class="tcard ${ok ? '' : 'locked'} ${ok && (!fits || s.cash < cost) ? 'cant' : ''}" data-act="train" data-t="${t}">
-    <div class="tpor" style="background-image:url(${img(t)})">${ok ? `<span class="tl">${C.troopLevel(s, t)}</span>` : '<span class="lockic">🔒</span>'}<span class="ti" data-act="troopInfo" data-t="${t}">i</span></div>
+    <div class="tpor" style="background-image:url(${img(t)})">${ok ? `<span class="tl">${C.troopLevel(s, t)}</span>` : `<span class="lockic">${uiIco('lock')}</span>`}<span class="ti" data-act="troopInfo" data-t="${t}">i</span></div>
     <b class="tiny h">${d.name}</b>
     ${ok ? `<span class="tiny">${money(cost)}</span><span class="tiny dim">🏠${d.space} · ${dur(C.trainSeconds(s, t, ctx.now()))}</span>` : `<span class="tiny faint">Yard lv ${d.yard}</span>`}
   </button>`;

@@ -7,7 +7,7 @@ import * as M from '../core/meta.js';
 import * as C from '../core/crew.js';
 import { TROOPS, TROOP_ORDER, BOSSES, BOSS_ORDER } from '../core/data.js';
 import { BaseView, preload, spriteNames, tileToWorld } from './iso.js';
-import { fmt, money, dur, esc, rewardText, rewardTextPlain, resName, ico } from './fmt.js';
+import { fmt, money, dur, esc, rewardText, rewardTextPlain, resName, ico , uiIco } from './fmt.js';
 import * as Audio from './audio.js';
 import * as P from '../core/progression.js';
 import * as O from '../core/ops.js';
@@ -38,7 +38,7 @@ export function render(ctx) {
   <div class="basewrap" id="basewrap">
     <canvas id="basecv"></canvas>
     <div class="hud hud-tl">
-      <button class="pillbtn" data-act="builders"><span>🔨</span><b data-live="builders">${BS.buildersFree(s)}/${s.base.builders}</b><span class="tiny dim">builders</span></button>
+      <button class="pillbtn" data-act="builders"><span class="pill-i">${uiIco('hammer')}</span><b data-live="builders">${BS.buildersFree(s)}/${s.base.builders}</b><span class="tiny dim">builders</span></button>
       ${intro ? Intro.baseCard(ctx) : ''}
       ${obj ? `<div class="objcard ${obj.done ? 'glow' : ''}" data-act="${obj.done ? 'claimObj' : 'objHint'}">
         <div class="tick">${obj.done ? '✔' : obj.index + 1}</div>
@@ -53,15 +53,15 @@ export function render(ctx) {
       <div class="pillbtn supplies">${ico('ammo')} <b data-live="ammo">${fmt(Math.floor(s.ammo || 0))}</b><span class="tiny dim">/${fmt(BS.caps(s).ammo)}</span>
         ${ico('medkits')} <b data-live="medkits">${fmt(Math.floor(s.medkits || 0))}</b>
         ${P.isUnlocked(s, 'crafting') ? `${ico('parts')} <b data-live="parts">${fmt(Math.floor(s.parts || 0))}</b>` : ''}</div>
-      ${stockOn ? `<button class="pillbtn stockpill ${sp.full ? 'gold' : ''}" data-act="collectStockHud" title="Hideout stockpile: tap to collect">📦 <b data-live="hudstock">${money(sp.cash)}</b><span class="tiny dim">${sp.full ? 'FULL' : 'collect'}</span></button>` : ''}
+      ${stockOn ? `<button class="pillbtn stockpill ${sp.full ? 'gold' : ''}" data-act="collectStockHud" title="Hideout stockpile: tap to collect"><span class="pill-i">${uiIco('crate')}</span><b data-live="hudstock">${money(sp.cash)}</b><span class="tiny dim">${sp.full ? 'FULL' : 'collect'}</span></button>` : ''}
       <button class="pillbtn ${ad ? 'gold' : ''}" data-act="adBoost">${ad ? `x2 cash · <span data-live="adleft"></span>` : '▶ x2 cash (ad)'}</button>
     </div>
     <div class="hud hud-br">
-      ${pm ? `<button class="bigbtn gold nextop${Intro.glow(s, 'nextop')}" data-act="prologueGo" data-n="${pm.n}" title="${esc(pm.name)}"><span class="i">🎯</span>Next op<small>Prologue ${pm.n}/5 · ${esc(pm.name)}</small></button>`
-        : `<button class="bigbtn gold nextop${Intro.glow(s, 'nextop')}" data-act="startOp" data-id="${nx.id}" title="${esc(nx.name)}"><span class="i">🎯</span>${nx.tut ? 'Next op' : 'Next op'}<small>${esc(nx.name)}${nx.tut ? ' · free' : ' · ⚡1'}</small></button>`}
-      <button class="bigbtn" data-act="nav" data-tab="missions"><span class="i">🗂️</span>Ops</button>
-      <button class="bigbtn${Intro.glow(s, 'build')}" data-act="openBuild"><span class="i">🔨</span>Build</button>
-      ${trackOn ? '<button class="bigbtn" data-act="openTrack"><span class="i">🛤️</span>Track</button>' : `<button class="bigbtn off" data-act="openTrack"><span class="i">🔒</span>Track<small>Lv ${P.unlockLv('track')}</small></button>`}
+      ${pm ? `<button class="bigbtn gold nextop${Intro.glow(s, 'nextop')}" data-act="prologueGo" data-n="${pm.n}" title="${esc(pm.name)}"><span class="i">${uiIco('ops')}</span>Next op<small>Prologue ${pm.n}/5 · ${esc(pm.name)}</small></button>`
+        : `<button class="bigbtn gold nextop${Intro.glow(s, 'nextop')}" data-act="startOp" data-id="${nx.id}" title="${esc(nx.name)}"><span class="i">${uiIco('ops')}</span>${nx.tut ? 'Next op' : 'Next op'}<small>${esc(nx.name)}${nx.tut ? ' · free' : ' · 1 EN'}</small></button>`}
+      <button class="bigbtn" data-act="nav" data-tab="missions"><span class="i">${uiIco('folder')}</span>Ops</button>
+      <button class="bigbtn${Intro.glow(s, 'build')}" data-act="openBuild"><span class="i">${uiIco('hammer')}</span>Build</button>
+      ${trackOn ? `<button class="bigbtn" data-act="openTrack"><span class="i">${uiIco('track')}</span>Track</button>` : `<button class="bigbtn off" data-act="openTrack"><span class="i">${uiIco('lock')}</span>Track<small>Lv ${P.unlockLv('track')}</small></button>`}
     </div>
     <div class="hud hud-bc" id="selpanel"></div>
   </div>`;
@@ -175,7 +175,7 @@ function obstaclePanel(ctx, o, now) {
   if (o.clr) {
     const c = BS.speedUpCost(o, now);
     return `<div class="selbar"><div class="col grow"><b class="h">${d.name}</b><span class="tiny dim">Clearing · <span data-live="jobleft">${dur((o.clr.endsAt - now) / 1000)}</span></span></div>
-      <button class="act2 gold" data-act="speed" data-id="${o.id}"><span class="i">⚡</span>Finish<span class="c" data-live="speedc">${ico('teeth')} ${c}</span></button></div>`;
+      <button class="act2 gold" data-act="speed" data-id="${o.id}"><span class="i">${uiIco('bolt')}</span>Finish<span class="c" data-live="speedc">${ico('teeth')} ${c}</span></button></div>`;
   }
   return `<div class="selbar"><div class="col grow"><b class="h">${d.name}</b><span class="tiny dim">Clear it to free ${d.size * d.size} tile${d.size > 1 ? 's' : ''}. Takes ${dur(d.time)}, needs a builder. Sometimes hides Ice.</span></div>
     <button class="act2 ${afford(s, 'cash', d.cost) && BS.buildersFree(s) > 0 ? 'red' : 'off'}" data-act="clearO" data-id="${o.id}"><span class="i">🪓</span>Clear<span class="c">${money(d.cost)}</span></button></div>`;
@@ -214,11 +214,11 @@ function buildingPanel(ctx, b, now) {
   const btns = [];
   if (b.job) {
     const c = BS.speedUpCost(b, now);
-    btns.push(`<button class="act2 gold" data-act="speed" data-id="${b.id}"><span class="i">⚡</span>Finish<span class="c" data-live="speedc">${ico('teeth')} ${c}</span></button>`);
+    btns.push(`<button class="act2 gold" data-act="speed" data-id="${b.id}"><span class="i">${uiIco('bolt')}</span>Finish<span class="c" data-live="speedc">${ico('teeth')} ${c}</span></button>`);
   } else {
     const up = BS.upgradeInfo(s, b);
     if (up.ok) btns.push(`<button class="act2 ${afford(s, up.res, up.cost) && (up.time === 0 || BS.buildersFree(s) > 0) ? 'red' : 'off'}" data-act="upgrade" data-id="${b.id}"><span class="i">⬆</span>Upgrade<span class="c">${price(up.res, up.cost)}</span></button>`);
-    else if (!up.max) btns.push(`<button class="act2 off" data-act="upgradeWhy" data-id="${b.id}"><span class="i">🔒</span>Upgrade<span class="c">Den ${Math.ceil((b.lv + 1) / 2)}</span></button>`);
+    else if (!up.max) btns.push(`<button class="act2 off" data-act="upgradeWhy" data-id="${b.id}"><span class="i">${uiIco('lock')}</span>Upgrade<span class="c">Den ${Math.ceil((b.lv + 1) / 2)}</span></button>`);
   }
   if (d.produce && b.lv > 0 && b.till >= 1) btns.push(`<button class="act2" data-act="collectB" data-id="${b.id}"><span class="i">${ico(d.produce.res)}</span>Collect<span class="c" data-live="till">${d.produce.res === 'cash' ? money(b.till) : fmt(b.till)}</span></button>`);
   if (d.produce && b.lv > 0 && !b.lt) btns.push(`<button class="act2" data-act="hireLt" data-id="${b.id}"><span class="i">🕴</span>Lieutenant<span class="c">${money(BS.lieutenantCost(b))}</span></button>`);

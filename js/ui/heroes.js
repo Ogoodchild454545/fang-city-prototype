@@ -6,7 +6,7 @@ import { ensureItems } from '../core/items.js';
 const roleOf = (h, cls) => h.roleTag || (cls && cls.name) || h.role;
 import { abilityIcon } from './abicons.js';
 import { startTutorial } from '../core/tactics.js';
-import { money, fmt, ico, esc } from './fmt.js';
+import { money, fmt, ico, uiIco, esc } from './fmt.js';
 import * as Audio from './audio.js';
 import { openLoadout } from './loadout.js';
 import { rankName, xpToNext, PERKS, pickPerk } from '../core/progress.js';
@@ -33,17 +33,17 @@ export function render(ctx) {
       <span class="h opstitle">Operators</span>
       <button class="infob" data-act="opsInfo" title="How operators work" aria-label="How operators work">i</button>
       <div class="opschips">
-        <span class="opchip" title="Squad size grows with your player level">👥 Squad <b>${squad.length}/${squadCap(s)}</b></span>
-        <span class="opchip" title="Universal shards: spend on any operator">💠 <b>${s.heroes.universal || 0}</b> universal</span>
-        <span class="opchip" title="Weekly featured operator drops more often">⭐ <b>${esc(HEROES[feat].name)}</b> ${days}d</span>
-        <span class="opchip" title="Pinned target gets boosted shard drops">📌 ${s.heroes.pin ? `<b>${esc(HEROES[s.heroes.pin].name)}</b>` : 'No pin'}</span>
+        <span class="opchip" title="Squad size grows with your player level">${uiIco('crew')} Squad <b>${squad.length}/${squadCap(s)}</b></span>
+        <span class="opchip" title="Universal shards: spend on any operator">${uiIco('shard')} <b>${s.heroes.universal || 0}</b> universal</span>
+        <span class="opchip" title="Weekly featured operator drops more often">${uiIco('star')} <b>${esc(HEROES[feat].name)}</b> ${days}d</span>
+        <span class="opchip" title="Pinned target gets boosted shard drops">${uiIco('pin')} ${s.heroes.pin ? `<b>${esc(HEROES[s.heroes.pin].name)}</b>` : 'No pin'}</span>
         ${syn.length ? `<span class="opchip gold" title="Squad synergy">${syn.map((g) => esc(g.name)).join(', ')}</span>` : ''}
       </div>
       <div class="opsbtns">
         ${s.heroes.tutorialDone ? '' : '<button class="btn sm gold" data-act="startTutorial">Lesson</button>'}
-        <button class="btn sm red" data-act="nav" data-tab="missions">🎯 Ops</button>
-        ${isUnlocked(s, 'pvpcopy') ? `<button class="btn sm" data-act="startStreet" ${squad.length ? '' : 'disabled'}>⚔ PvP</button>` : `<button class="btn sm off" data-act="lockedFeature" data-id="pvpcopy">🔒 PvP · Lv ${unlockLv('pvpcopy')}</button>`}
-        <button class="btn sm" data-act="openEditor" title="Map editor">🗺 Maps</button>
+        <button class="btn sm red" data-act="nav" data-tab="missions">${uiIco('ops')} Ops</button>
+        ${isUnlocked(s, 'pvpcopy') ? `<button class="btn sm" data-act="startStreet" ${squad.length ? '' : 'disabled'}>${uiIco('swords')} PvP</button>` : `<button class="btn sm off" data-act="lockedFeature" data-id="pvpcopy">${uiIco('lock')} PvP · Lv ${unlockLv('pvpcopy')}</button>`}
+        <button class="btn sm" data-act="openEditor" title="Map editor">${uiIco('map')} Maps</button>
       </div>
     </div>
     <div class="tiny dim opsgridnote">Every operator in Fang City. Greyed out = not recruited yet: tap for their story, abilities and stats.</div>
@@ -68,7 +68,7 @@ function opTile(s, id, rec, inSquad, feat, future = false) {
     : prog && prog.need ? `${prog.have}/${prog.need} shards` : esc(unlockHint(s, id));
   return `<button class="optile ${rec ? 'own' : 'grey'} ${future ? 'future' : ''} ${inSquad ? 'in' : ''}" data-act="${rec ? 'openHero' : 'heroInfo'}" data-id="${id}" title="${esc(h.name)}${rec ? ' · open gear and abilities' : ' · story, abilities and stats'}">
     <span class="otp" style="background-image:url(${h.portrait})"></span>
-    ${inSquad ? '<span class="squadtag">SQUAD</span>' : ''}${!rec && !future ? '<span class="otlock">🔒</span>' : ''}${future ? '<span class="feattag">COMING SOON</span>' : feat === id ? '<span class="feattag">FEATURED</span>' : ''}${pinned ? '<span class="pintag">PINNED</span>' : ''}
+    ${inSquad ? '<span class="squadtag">SQUAD</span>' : ''}${!rec && !future ? `<span class="otlock">${uiIco('lock')}</span>` : ''}${future ? '<span class="feattag">COMING SOON</span>' : feat === id ? '<span class="feattag">FEATURED</span>' : ''}${pinned ? '<span class="pintag">PINNED</span>' : ''}
     <span class="otm"><b class="h">${esc(h.name)}</b><span class="tiny">${esc(h.species)} · ${esc(roleOf(h, cls))}</span><span class="tiny ${rec ? 'gold' : 'dim'}">${sub}</span></span>
   </button>`;
 }

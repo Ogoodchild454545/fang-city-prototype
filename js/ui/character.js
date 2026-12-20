@@ -10,7 +10,7 @@ import {
 import { isUnlocked, unlockLv, playerLv } from '../core/progression.js';
 import { baseCarry, KIT, medCarry } from '../core/loadout.js';
 import { perkMods, rankName, xpToNext, PERKS, MAX_LV } from '../core/progress.js';
-import { esc } from './fmt.js';
+import { esc , uiIco } from './fmt.js';
 import * as Audio from './audio.js';
 import { abilityIcon } from './abicons.js';
 
@@ -125,9 +125,9 @@ function detail(s, c) {
   if (!it || !it.slot) return '';
   const fits = SLOTS.filter((sl) => sl.kind === it.slot && slotOpen(s, c.hero, sl.id));
   const tgt = sel.slot || targetSlot(rec, sel.id, s, c.hero);
-  if (!fits.length) return `<div class="cdetail">${itemCard(sel.id, `<div class="tiny cmp red">🔒 ${esc(SLOT_BY_ID[tgt].name)} slot opens at level ${SLOT_UNLOCK[tgt]}.</div>`, s)}</div>`;
+  if (!fits.length) return `<div class="cdetail">${itemCard(sel.id, `<div class="tiny cmp red">${uiIco('lock')} ${esc(SLOT_BY_ID[tgt].name)} slot opens at level ${SLOT_UNLOCK[tgt]}.</div>`, s)}</div>`;
   const cur = rec.equip[tgt];
-  if (slotLevel(s, c.hero) < it.lv) return `<div class="cdetail">${itemCard(sel.id, `${compareTable(sel.id, cur)}<div class="tiny cmp red">🔒 Needs level ${it.lv} (${esc(HEROES[c.hero].name)}${s.slotsByHero ? '' : ' or your player level'}).</div>`, s)}</div>`;
+  if (slotLevel(s, c.hero) < it.lv) return `<div class="cdetail">${itemCard(sel.id, `${compareTable(sel.id, cur)}<div class="tiny cmp red">${uiIco('lock')} Needs level ${it.lv} (${esc(HEROES[c.hero].name)}${s.slotsByHero ? '' : ' or your player level'}).</div>`, s)}</div>`;
   const btns = fits.length > 1
     ? fits.map((sl) => `<button class="btn sm ${sl.id === tgt ? 'gold' : ''}" data-act="charEquip" data-id="${sel.id}" data-slot="${sl.id}">Equip · ${esc(sl.short)} ${sl.id.slice(-1)}</button>`).join('')
     : `<button class="btn sm gold" data-act="charEquip" data-id="${sel.id}" data-slot="${tgt}">Equip</button>`;
@@ -139,7 +139,7 @@ function slotBtn(s, rec, c, sl) {
   const id = (rec.equip || {})[sl.id];
   if (!slotOpen(s, c.hero, sl.id) && !id) {
     return `<button class="cslot locked" data-act="charSlotLocked" data-slot="${sl.id}" title="${esc(sl.name)}: opens at level ${SLOT_UNLOCK[sl.id]}">
-      <span class="sico"><i>🔒</i></span><span class="slab">Lv ${SLOT_UNLOCK[sl.id]}</span></button>`;
+      <span class="sico"><i>${uiIco('lock')}</i></span><span class="slab">Lv ${SLOT_UNLOCK[sl.id]}</span></button>`;
   }
   const it = id && ITEMS[id];
   const selItem = c.sel && c.sel.from === 'stash' ? ITEMS[c.sel.id] : null;
@@ -150,8 +150,8 @@ function slotBtn(s, rec, c, sl) {
 }
 
 function bestBtn(s, c) {
-  if (playerLv(s) >= BEST_GEAR_LV) return '<button class="btn sm gold" data-act="charBest" title="Equip the strongest gear you own in every open slot">✨ Best gear</button>';
-  return `<button class="btn sm off" data-act="charBestLocked" title="Unlocks at player level ${BEST_GEAR_LV}">✨ Best gear · Lv ${BEST_GEAR_LV}</button>`;
+  if (playerLv(s) >= BEST_GEAR_LV) return `<button class="btn sm gold" data-act="charBest" title="Equip the strongest gear you own in every open slot">${uiIco('sparkle')} Best gear</button>`;
+  return `<button class="btn sm off" data-act="charBestLocked" title="Unlocks at player level ${BEST_GEAR_LV}">${uiIco('sparkle')} Best gear · Lv ${BEST_GEAR_LV}</button>`;
 }
 
 function stashGrid(s, c) {
@@ -185,7 +185,7 @@ function abilityPanel(s, c) {
     if (a.heal) nums.push(`heal ${Math.round(a.heal * 100)}%`);
     if (a.radius) nums.push(`radius ${a.radius}`);
     return `<div class="abil ${locked ? 'locked' : ''}"><span class="aico">${abilityIcon(a.kind)}</span>
-      <div><b class="h small">${esc(a.name)}</b> ${locked ? `<span class="tiny red">🔒 Unlocks at level ${a.unlock}</span>` : a.unlock ? '<span class="tiny green">Unlocked</span>' : '<span class="tiny dim">Basic</span>'}
+      <div><b class="h small">${esc(a.name)}</b> ${locked ? `<span class="tiny red">${uiIco('lock')} Unlocks at level ${a.unlock}</span>` : a.unlock ? '<span class="tiny green">Unlocked</span>' : '<span class="tiny dim">Basic</span>'}
       <div class="tiny">${esc(a.text)}</div><div class="tiny gold">${nums.join(' · ')}</div></div></div>`;
   };
   const perks = (rec.perks || []).map((p) => PERKS[p]?.name).filter(Boolean);

@@ -26,6 +26,40 @@ export const ICO = {
 };
 const NAMES = { influence: 'Rep', cash: 'Cash', teeth: 'Ice', ammo: 'Ammo', medkits: 'Medkits', parts: 'Parts', metal: 'Scrap metal', cloth: 'Cloth', chem: 'Chemicals', circuit: 'Helix circuit' };
 export const resName = (r) => NAMES[r] || r;
+
+const UI_SVG = {
+  hideout: '<path d="M3 11.5L12 4l9 7.5"/><path d="M5 10v9.5h14V10"/><path d="M9.5 19.5V14h5v5.5"/>',
+  crew: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9.5" r="2.3"/><path d="M15.8 14.3c2 .4 3.7 2 4.2 4.7"/>',
+  ops: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>',
+  safehouse: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M12 9v-1.5M12 16.5V15M9 12H7.5M16.5 12H15"/>',
+  city: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  market: '<path d="M12 4v16M6 7h12M4 14l2-7 2 7a2.5 2.5 0 0 1-4 0zM16 14l2-7 2 7a2.5 2.5 0 0 1-4 0zM8 20h8"/>',
+  bolt: '<path d="M13 2.5L5.5 13h5.5l-1 8.5L18.5 11H13z" fill="currentColor" stroke="none"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  sound: '<path d="M4.5 9.5H8l4.5-4v13L8 14.5H4.5z"/><path d="M16 8.5a4.5 4.5 0 0 1 0 7M18.8 6a8 8 0 0 1 0 12"/>',
+  mute: '<path d="M4.5 9.5H8l4.5-4v13L8 14.5H4.5z"/><path d="M16 9l5 6M21 9l-5 6"/>',
+  lock: '<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
+  hammer: '<path d="M14.5 4.5l5 5-2 2-1.5-1.5-8 8-3-3 8-8L11.5 5.5z"/><path d="M11 4.5l3.5 0 5 5"/>',
+  crate: '<path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/>',
+  folder: '<path d="M3.5 6.5h6l2 2h9v10a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"/>',
+  track: '<path d="M4 18l5-12M20 18l-5-12M7.5 10h9M6 14h12M4.5 18h15"/>',
+  briefcase: '<rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5.5v2M3.5 12.5h17"/>',
+  shard: '<path d="M12 2.5l7 7.5-7 11.5L5 10z"/><path d="M5 10h14"/>',
+  star: '<path d="M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9z"/>',
+  pin: '<path d="M12 17v4.5M7.5 4.5h9l-1.5 5 2.5 3.5h-11L9 9.5z"/>',
+  swords: '<path d="M5 19l14-14M15 5h4v4M19 19L5 5M9 5H5v4"/>',
+  map: '<path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/>',
+  sparkle: '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
+  ticket: '<path d="M3.5 8a1.5 1.5 0 0 1 1.5-1.5h14A1.5 1.5 0 0 1 20.5 8v2a2 2 0 0 0 0 4v2a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 16v-2a2 2 0 0 0 0-4z"/><path d="M12 6.5v11" stroke-dasharray="2 2"/>',
+  paint: '<path d="M18.5 3.5l2 2-9 9-3.5 1.5 1.5-3.5z"/><path d="M7.5 15.5c-2 .5-3 2-3.5 4 2-.5 3.5-1.5 4-3.5"/>',
+  shield: '<path d="M12 3l7.5 3v6c0 4.5-3.2 7.8-7.5 9-4.3-1.2-7.5-4.5-7.5-9V6z"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+};
+export const uiIco = (name, cls = 'ui-ico') => {
+  const d = UI_SVG[name] || UI_SVG.ops;
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+};
+
 export const ico = (r, cls = 'ico-img') => `<img loading="lazy" decoding="async" class="${cls}" src="${ICO[r] || ICO.cash}" alt="${resName(r)}">`;
 export function dur(sec) {
   sec = Math.max(0, Math.ceil(sec));
@@ -43,9 +77,9 @@ export function rewardText(r) {
   if (r.influence) p.push(`${ico('influence')} ${fmt(r.influence)} Rep`);
   if (r.ammo) p.push(`${ico('ammo')} ${fmt(r.ammo)} ammo`);
   if (r.medkits) p.push(`${ico('medkits')} ${fmt(r.medkits)} medkits`);
-  if (r.ticket) p.push(`🎟️ ${r.ticket} rush ticket`);
-  if (r.gear) p.push(`🎒 gear`);
-  if (r.skin) p.push(`✨ ${r.skin} skin`);
+  if (r.ticket) p.push(`${uiIco('ticket')} ${r.ticket} rush ticket`);
+  if (r.gear) p.push(`${uiIco('crate')} gear`);
+  if (r.skin) p.push(`${uiIco('paint')} ${r.skin} finish`);
   return p.join(' · ');
 }
 

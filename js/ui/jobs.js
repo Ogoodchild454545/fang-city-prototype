@@ -1,19 +1,19 @@
 // Jobs screen: daily login streak, daily jobs, season pass track.
 import { DAILY_REWARDS, GEAR } from '../core/data.js';
 import * as M from '../core/meta.js';
-import { fmt, money, rewardText, rewardTextPlain, ico, dur, esc } from './fmt.js';
+import { fmt, money, rewardText, rewardTextPlain, ico, uiIco, dur, esc } from './fmt.js';
 import * as P from '../core/progression.js';
 import { HEROES } from '../core/heroes.js';
 
 // v0.10 Safehouse: Hideout stockpile (Lv 3) and operator jobs (Lv 7); the clinic is a base building since v0.11, then the
 // daily pay-out. Locked panels show a one-line "Unlocks at Lv X" teaser only.
-const lockedPanel = (id, title, ico2) => `<div class="shpanel locked"><div class="shhead"><span class="shico">${ico2}</span><b class="h">${title}</b></div><div class="tiny dim">🔒 Unlocks at player level ${P.unlockLv(id)}</div></div>`;
+const lockedPanel = (id, title, ico2) => `<div class="shpanel locked"><div class="shhead"><span class="shico">${ico2}</span><b class="h">${title}</b></div><div class="tiny dim">${uiIco('lock')} Unlocks at player level ${P.unlockLv(id)}</div></div>`;
 const left = (end, now) => `<span data-until="${end}">${dur(Math.max(0, (end - now) / 1000))}</span>`;
 
 function stockPanel(s, now) {
-  if (!P.isUnlocked(s, 'stockpile')) return lockedPanel('stockpile', 'Stockpile', '📦');
+  if (!P.isUnlocked(s, 'stockpile')) return lockedPanel('stockpile', 'Stockpile', uiIco('crate'));
   const p = P.stockpile(s, now);
-  return `<div class="shpanel"><div class="shhead"><span class="shico">📦</span><b class="h">Stockpile</b><span class="tiny dim">${money(p.rate.cash)}/h · ${p.rate.ammo} ammo/h</span></div>
+  return `<div class="shpanel"><div class="shhead"><span class="shico">${uiIco('crate')}</span><b class="h">Stockpile</b><span class="tiny dim">${money(p.rate.cash)}/h · ${p.rate.ammo} ammo/h</span></div>
     <div class="shbig"><b data-live="stockcash">${money(p.cash)}</b> <span class="tiny">+ ${ico('ammo')} <span data-live="stockammo">${p.ammo}</span></span></div>
     <div class="bar"><i data-live-bar="stock" style="width:${(p.hours / P.STOCK_CAP_H) * 100}%"></i></div>
     <div class="tiny dim">Piles up while you are away · full after ${P.STOCK_CAP_H}h${p.full ? ' · <span class="red">FULL</span>' : ''}</div>
@@ -21,7 +21,7 @@ function stockPanel(s, now) {
 }
 
 function jobsPanel(s, now) {
-  if (!P.isUnlocked(s, 'jobs')) return lockedPanel('jobs', 'Operator jobs', '💼');
+  if (!P.isUnlocked(s, 'jobs')) return lockedPanel('jobs', 'Operator jobs', uiIco('briefcase'));
   const act = s.opJobs.map((j) => {
     const job = P.OP_JOBS.find((x) => x.id === j.job) || P.OP_JOBS[0];
     const done = now >= j.end;
@@ -30,7 +30,7 @@ function jobsPanel(s, now) {
       ${done ? `<button class="btn sm red" data-act="collectOpJob" data-id="${j.hero}">Collect</button>` : ''}</div>`;
   }).join('');
   const free = s.opJobs.length < P.jobSlots(s);
-  return `<div class="shpanel"><div class="shhead"><span class="shico">💼</span><b class="h">Operator jobs</b><span class="tiny dim">${s.opJobs.length}/${P.jobSlots(s)} slots</span></div>
+  return `<div class="shpanel"><div class="shhead"><span class="shico">${uiIco('briefcase')}</span><b class="h">Operator jobs</b><span class="tiny dim">${s.opJobs.length}/${P.jobSlots(s)} slots</span></div>
     ${act}
     ${free ? `<div class="shjobs">${P.OP_JOBS.map((j) => `<button class="shjob" data-act="pickJob" data-id="${j.id}"><b class="tiny">${esc(j.name)}</b><span class="tiny dim">${j.hours}h · ${esc(rewardLine(s, j.reward))}</span></button>`).join('')}</div>` : '<div class="tiny dim">All slots busy.</div>'}
     <div class="tiny faint">Operators on a job sit out ops until they are back.</div></div>`;
@@ -77,7 +77,7 @@ export function render(ctx) {
   <div class="days">${DAILY_REWARDS.map((r, i) => {
     const done = ds.claimedToday ? i <= ds.index : i < ds.index;
     const today = !ds.claimedToday && i === ds.index;
-    return `<div class="day ${done ? 'done' : ''} ${today ? 'today' : ''}"><div class="d">Day ${i + 1}</div><div>${r.cash ? ico('cash') : r.teeth && r.ticket ? '🎟️' : r.teeth ? ico('teeth') : r.influence ? ico('influence') : '🎒'}</div><div class="tiny">${r.gear ? GEAR[r.gear].name.split(' ')[0] : rewardText(r).replace('recruit ticket', '')}</div></div>`; }).join('')}</div>
+    return `<div class="day ${done ? 'done' : ''} ${today ? 'today' : ''}"><div class="d">Day ${i + 1}</div><div>${r.cash ? ico('cash') : r.teeth && r.ticket ? uiIco('ticket') : r.teeth ? ico('teeth') : r.influence ? ico('influence') : uiIco('crate')}</div><div class="tiny">${r.gear ? GEAR[r.gear].name.split(' ')[0] : rewardText(r).replace('recruit ticket', '')}</div></div>`; }).join('')}</div>
   <button class="btn ${ds.claimedToday ? '' : 'red'} block" style="margin-top:8px" data-act="claimDaily" ${ds.claimedToday ? 'disabled' : ''}>${ds.claimedToday ? 'Come back tomorrow' : 'Claim today\'s pay-out'}</button>
 
   <div class="sect">Today's jobs</div>
@@ -91,7 +91,7 @@ export function render(ctx) {
     <div class="row"><div class="grow"><div class="h">Tier ${passTier}/30</div><div class="tiny dim">Earn pass XP from fights and jobs. Free track for everyone; premium track with the Street Pass (£7.99).</div></div>
     ${s.pass ? '<span class="pill gold">Premium</span>' : '<button class="btn gold sm" data-act="nav" data-tab="shop">Get pass</button>'}</div>
     <div class="bar gold" style="margin:8px 0"><i style="width:${(s.passXp % 100)}%"></i></div>
-    <div class="pass">${M.PASS_TIERS.map((t) => `<div class="ptier ${passTier >= t.tier ? 'got' : ''}"><div class="n">${t.tier}</div><div class="f">${rewardText(t.free)}</div><div class="p ${s.pass ? '' : 'lock'}">${s.pass ? '' : '🔒 '}${rewardText(t.premium)}</div></div>`).join('')}</div>
+    <div class="pass">${M.PASS_TIERS.map((t) => `<div class="ptier ${passTier >= t.tier ? 'got' : ''}"><div class="n">${t.tier}</div><div class="f">${rewardText(t.free)}</div><div class="p ${s.pass ? '' : 'lock'}">${s.pass ? '' : uiIco('lock') + ' '}${rewardText(t.premium)}</div></div>`).join('')}</div>
   </div>`;
 }
 

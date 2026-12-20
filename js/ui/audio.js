@@ -1,3 +1,4 @@
+import { uiIco } from './fmt.js';
 // Original procedural audio. Music and SFX are synthesized with the Web Audio API;
 // nothing is sampled from copyrighted tracks. Starts on the first user gesture.
 const MUTE_KEY = 'fangcity.mute';
@@ -308,5 +309,5 @@ export function stopMusic() {
 }
 
 export function muteButton() {
-  return `<button class="muter ${muted ? 'off' : ''}" data-act="toggleMute" title="${muted ? 'Unmute' : 'Mute'}">${muted ? '🔇' : '🔊'}</button>`;
+  return `<button class="muter ${muted ? 'off' : ''}" data-act="toggleMute" title="${muted ? 'Unmute' : 'Mute'}">${uiIco(muted ? 'mute' : 'sound')}</button>`;
 }

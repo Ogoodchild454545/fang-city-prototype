@@ -1389,3 +1389,27 @@ img{-webkit-touch-callout:none}
 /* v0.24.27 narrow landscape (iPhone SE, 667 wide): the turn-order portraits ran under Retreat */
 @media (max-width:740px){.tqueue{left:auto;right:calc(var(--sar) + 266px);transform:none;max-width:none;gap:3px;padding:2px 5px}.tqueue .tq{width:22px;height:22px}}
 @media (max-height:430px){.tinsp{gap:3px;padding:5px 7px;font-size:11px}.tinsp .tihead img{width:32px;height:32px}.tinsp .tist{padding:3px 5px}}
+
+/* v0.24.28: crisp SVG UI icons & iPhone tightness polish */
+.ui-ico{width:1.05em;height:1.05em;display:inline-block;vertical-align:-0.16em;flex-shrink:0}
+.nav button .i{display:flex;align-items:center;justify-content:center;width:22px;height:22px;filter:none;color:var(--dim);transition:color .15s}
+.nav button .i .ui-ico{width:18px;height:18px}
+.nav button.on .i{color:#fff}
+.nav button.locked .i .ui-ico{width:15px;height:15px}
+.res .ico.bolt{color:var(--gold,#e0a526);display:inline-flex;align-items:center}
+.muter .ui-ico{width:17px;height:17px}
+.pillbtn .pill-i{display:inline-flex;align-items:center;color:var(--gold,#e0a526);margin-right:3px}
+.bigbtn .i{display:flex;align-items:center;justify-content:center;height:24px;margin-bottom:1px}
+.bigbtn .i .ui-ico{width:22px;height:22px}
+.bigbtn.nextop{width:76px;padding:0 4px}
+.bigbtn.nextop small{max-width:68px;font-size:9px;letter-spacing:0}
+.shico{display:inline-flex;align-items:center;color:var(--gold,#e0a526)}
+.otlock{display:flex;align-items:center;justify-content:center}
+.otlock .ui-ico{width:20px;height:20px;color:var(--gold,#e0a526);filter:drop-shadow(0 2px 4px rgba(0,0,0,.9))}
+.toast{top:auto;bottom:max(14px,env(safe-area-inset-bottom));
+}.mode-base .toast{top:50px;bottom:auto}.toast{background:rgba(16,13,12,.94);border:1px solid var(--red2);padding:7px 14px;font-size:12px;max-width:min(82%,460px)}
+@media (max-height:430px){
+  .cstats{padding:4px 7px}
+  .cstats .cst{padding:1.5px 0;font-size:11.5px}
+  .cstats .sect{margin:1px 0 3px;font-size:11px}
+}

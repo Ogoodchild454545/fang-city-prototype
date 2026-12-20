@@ -5,7 +5,7 @@ import { newGame, makeLocalStorage } from '../core/state.js';
 import * as E from '../core/economy.js';
 import * as C from '../core/crew.js';
 import * as M from '../core/meta.js';
-import { fmt, money, dur, esc, ico } from './fmt.js';
+import { fmt, money, dur, esc, ico , uiIco } from './fmt.js';
 import * as Hideout from './hideout.js';
 import * as BS from '../core/base.js';
 import { BUILDINGS, OBSTACLES } from '../core/buildings.js';
@@ -56,7 +56,7 @@ let editorMod = null;
 const loadEditor = () => editorMod ? Promise.resolve(editorMod) : import('./editor.js').then((m) => { editorMod = m; SCREENS.editor = m; return m; });
 // [tab, icon, label, feature that unlocks it (player level)]
 const NAV = [
-  ['base', '🏚️', 'Hideout'], ['crew', '🐾', 'Crew'], ['missions', '🎯', 'Ops'], ['jobs', '🛏️', 'Safehouse', 'stockpile'], ['city', '📍', 'City', 'pvpcopy'], ['shop', '⚖️', 'Market', 'market'],
+  ['base', 'hideout', 'Hideout'], ['crew', 'crew', 'Crew'], ['missions', 'ops', 'Ops'], ['jobs', 'safehouse', 'Safehouse', 'stockpile'], ['city', 'city', 'City', 'pvpcopy'], ['shop', 'market', 'Market', 'market'],
 ];
 
 export const ctx = {
@@ -86,8 +86,8 @@ function topbar() {
     <div class="res cash"><span class="ico">${ico('cash')}</span><div class="col grow"><b data-live="cash">${money(s.cash)}</b><div class="capbar"><i data-live-bar="cash" style="width:${Math.min(100, (s.cash / cap.cash) * 100)}%"></i></div></div><span class="cap tiny" data-live="capcash">/${fmt(cap.cash)}</span>${vip}</div>
     ${P.isUnlocked(s, 'rep') ? `<div class="res inf"><span class="ico">${ico('influence')}</span><div class="col grow"><b data-live="influence">${fmt(Math.floor(s.influence))}</b><div class="capbar"><i data-live-bar="influence" style="width:${Math.min(100, (s.influence / cap.influence) * 100)}%"></i></div></div><span class="cap tiny" data-live="capinf">/${fmt(cap.influence)}</span></div>` : ''}
     ${P.isUnlocked(s, 'market') ? `<div class="res teeth" data-act="nav" data-tab="shop"><span class="ico">${ico('teeth')}</span><b data-live="teeth">${fmt(s.teeth)}</b><span class="plus">+</span></div>` : ''}
-    <button class="res energy ${e.n ? '' : 'empty'}" data-act="energyInfo" title="Energy: 1 per op, +1 every 10 minutes"><span class="ico">⚡</span><b data-live="energy">${e.n}/${e.max}</b><span class="tiny dim" data-live="enext">${e.nextMs ? dur(e.nextMs / 1000) : 'full'}</span></button>
-    <button class="muter gear" data-act="openSettings" title="Settings">⚙️</button>
+    <button class="res energy ${e.n ? '' : 'empty'}" data-act="energyInfo" title="Energy: 1 per op, +1 every 10 minutes"><span class="ico bolt">${uiIco('bolt')}</span><b data-live="energy">${e.n}/${e.max}</b><span class="tiny dim" data-live="enext">${e.nextMs ? dur(e.nextMs / 1000) : 'full'}</span></button>
+    <button class="muter gear" data-act="openSettings" title="Settings">${uiIco('gear')}</button>
     ${Audio.muteButton()}`;
 }
 
@@ -101,8 +101,8 @@ function nav() {
   dot.jobs = P.isUnlocked(s, 'stockpile') && (P.stockpile(s, now).full || (s.opJobs || []).some((j) => now >= j.end));
   dot.base = dot.base || (P.isUnlocked(s, 'track') && !!P.trackCurrent(s)?.done);
   return NAV.map(([id, ico, label, feat]) => {
-    if (feat && !P.isUnlocked(s, feat)) return `<button data-act="lockedFeature" data-id="${feat}" class="locked"><span class="i">🔒</span>${label}<span class="lvt">Lv ${P.unlockLv(feat)}</span></button>`;
-    return `<button data-act="nav" data-tab="${id}" class="${ctx.tab === id ? 'on' : ''}"><span class="i">${ico}</span>${label}${dot[id] ? '<span class="dotn"></span>' : ''}</button>`;
+    if (feat && !P.isUnlocked(s, feat)) return `<button data-act="lockedFeature" data-id="${feat}" class="locked"><span class="i">${uiIco('lock')}</span>${label}<span class="lvt">Lv ${P.unlockLv(feat)}</span></button>`;
+    return `<button data-act="nav" data-tab="${id}" class="${ctx.tab === id ? 'on' : ''}"><span class="i">${uiIco(ico)}</span>${label}${dot[id] ? '<span class="dotn"></span>' : ''}</button>`;
   }).join('');
 }
 
