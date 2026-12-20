@@ -80,16 +80,16 @@ export function render(ctx) {
     return `<div class="day ${done ? 'done' : ''} ${today ? 'today' : ''}"><div class="d">Day ${i + 1}</div><div>${r.cash ? ico('cash') : r.teeth && r.ticket ? uiIco('ticket') : r.teeth ? ico('teeth') : r.influence ? ico('influence') : uiIco('crate')}</div><div class="tiny">${r.gear ? GEAR[r.gear].name.split(' ')[0] : rewardText(r).replace('recruit ticket', '')}</div></div>`; }).join('')}</div>
   <button class="btn ${ds.claimedToday ? '' : 'red'} block" style="margin-top:8px" data-act="claimDaily" ${ds.claimedToday ? 'disabled' : ''}>${ds.claimedToday ? 'Come back tomorrow' : 'Claim today\'s pay-out'}</button>
 
-  <div class="sect">Today's jobs</div>
+  <div class="sect">Daily Orders · 3 goals · Ice rewards</div>
   <div class="grid2">${s.jobs.list.map((j) => { const p = M.jobProgress(s, j); return `<div class="card">
     <div class="row"><div class="grow"><div>${p.t.text}</div><div class="tiny dim">Reward: ${rewardText(p.t.reward)} · +40 pass XP</div>
       <div class="bar" style="margin-top:6px"><i style="width:${(p.progress / p.t.goal) * 100}%"></i></div><div class="tiny faint">${p.progress}/${p.t.goal}</div></div>
     ${j.claimed ? '<span class="pill green">Done</span>' : `<button class="btn sm ${p.done ? 'red' : ''}" data-act="claimJob" data-id="${j.id}" ${p.done ? '' : 'disabled'}>Claim</button>`}</div></div>`; }).join('')}</div>
 
-  <div class="sect">Street Pass · Season 1: Neon Rain</div>
+  <div class="sect">The Ledger · Season 1 (Free & Black Ledger)</div>
   <div class="card">
-    <div class="row"><div class="grow"><div class="h">Tier ${passTier}/30</div><div class="tiny dim">Earn pass XP from fights and jobs. Free track for everyone; premium track with the Street Pass (£7.99).</div></div>
-    ${s.pass ? '<span class="pill gold">Premium</span>' : '<button class="btn gold sm" data-act="nav" data-tab="shop">Get pass</button>'}</div>
+    <div class="row"><div class="grow"><div class="h">Tier ${passTier}/30</div><div class="tiny dim">Earn pass XP from fights and jobs. Free track (The Ledger) for everyone; Black Ledger paid track (£7.99) adds cosmetics, Ice & cases.</div></div>
+    ${s.pass ? '<span class="pill gold">Black Ledger</span>' : '<button class="btn gold sm" data-act="nav" data-tab="shop">Black Ledger</button>'}</div>
     <div class="bar gold" style="margin:8px 0"><i style="width:${(s.passXp % 100)}%"></i></div>
     <div class="pass">${M.PASS_TIERS.map((t) => `<div class="ptier ${passTier >= t.tier ? 'got' : ''}"><div class="n">${t.tier}</div><div class="f">${rewardText(t.free)}</div><div class="p ${s.pass ? '' : 'lock'}">${s.pass ? '' : uiIco('lock') + ' '}${rewardText(t.premium)}</div></div>`).join('')}</div>
   </div>`;

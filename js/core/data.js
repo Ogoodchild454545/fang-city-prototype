@@ -1,6 +1,6 @@
 // Static game definitions. Pure data: safe to share between client and a future server.
 
-export const GAME = { title: 'FANG CITY', subtitle: 'Animal Gangs', version: '0.24.29' };
+export const GAME = { title: 'FANG CITY', subtitle: 'Animal Gangs', version: '0.24.30' };
 
 export const SPECIES = {
   wolf:   { name: 'Wolf',      gang: 'grey',  img: 'assets/wolf.webp',   base: { muscle: 55, aim: 60, nerve: 62 }, trait: 'pack',  traitName: 'Pack Tactics', traitDesc: '+15% damage when next to an ally' },
@@ -136,11 +136,11 @@ export const DAILY_REWARDS = [
 ];
 
 export const JOB_TEMPLATES = [
-  { id: 'collect', text: 'Collect from your buildings 20 times', goal: 20, stat: 'collects', reward: { teeth: 10 } },
-  { id: 'clear',   text: 'Clear 5 pieces of junk from your land', goal: 5, stat: 'cleared', reward: { teeth: 10 } },
-  { id: 'win',     text: 'Win 2 street fights',               goal: 2,  stat: 'wins',     reward: { influence: 30 } },
-  { id: 'train',   text: 'Train 6 troops',                    goal: 6,  stat: 'trains',   reward: { teeth: 10 } },
-  { id: 'upgrade', text: 'Start 3 building upgrades',          goal: 3,  stat: 'upgrades', reward: { cash: 1500 } },
+  { id: 'collect', text: 'Collect from your buildings 10 times', goal: 10, stat: 'collects', reward: { teeth: 15, cash: 400 } },
+  { id: 'clear',   text: 'Clear 3 pieces of junk from your yard', goal: 3, stat: 'cleared', reward: { teeth: 15 } },
+  { id: 'win',     text: 'Win 2 ops or street fights',            goal: 2,  stat: 'wins',     reward: { teeth: 20, influence: 30 } },
+  { id: 'upgrade', text: 'Start 2 hideout upgrades',              goal: 2,  stat: 'upgrades', reward: { teeth: 15, cash: 800 } },
+  { id: 'train',   text: 'Run 1 street op with your crew',        goal: 1,  stat: 'wins',     reward: { teeth: 15 } },
 ];
 
 // Mock storefront. Prices in GBP; nothing is charged in the prototype.
@@ -157,7 +157,7 @@ export const SHOP = {
     { id: 'starter', name: 'Starter Crate', price: '£2.99', once: true, desc: '500 Ice, Ma Grey unlocked early, and your army topped up with Wolf Bruisers. One per player.', grant: { teeth: 500, boss: 'magrey', troops: { wolf: 3 }, housing: 10 } },
     { id: 'builder', name: 'Second Builder', price: '£3.99', once: true, desc: 'A second builder for your base: two upgrades or clear-ups at once. Permanent. (Also buyable for 250 Ice.)', grant: { builder: 1 } },
     { id: 'vip',     name: 'Made Member (monthly)', price: '£4.99 / month', desc: '50 Ice daily, offline earnings up to 12h, all buildings auto-collect, troops train 25% faster, gold name badge.', grant: { vip: 30 } },
-    { id: 'pass',    name: 'Street Pass (season)', price: '£7.99', desc: 'Premium reward track for this 30-day season: exclusive Neon Rain skin, 1,000+ Ice, training boosts.', grant: { pass: true } },
+    { id: 'pass',    name: 'Black Ledger (season)', price: '£7.99', desc: 'Premium reward track for this 30-day season: exclusive Neon Rain skin, 1,000+ Ice, training boosts.', grant: { pass: true } },
     { id: 'bench',   name: 'Drill Sergeant', price: '£2.99', once: true, desc: 'Troops train 25% faster, for good.', grant: { bench: 1 } },
     { id: 'noads',   name: 'No Ads', price: '£3.99', once: true, desc: 'Removes interstitial ads. Reward ads stay optional and still pay out.', grant: { noads: true } },
   ],

@@ -29,6 +29,7 @@ export function newGame(now, seed = newSeed()) {
     missions: {},
     districts: {},
     daily: { lastClaim: '', streak: 0 },
+    cosmetics: { owned: {}, equipped: {} },
     jobs: { day: '', list: [] },
     stats: { collects: 0, wins: 0, trains: 0, builds: 0, upgrades: 0, cleared: 0, battles: 0, raidWins: 0, missionWins: 0 },
     rivals: [], rivalsAt: 0,
@@ -202,7 +203,7 @@ export function migrate(s, now = Date.now()) {
   // v0.24.22 a save missing one of the always-there groups (hand-edited, half-written, or from a very old build) is
   // topped up from a fresh game instead of crashing the boot
   const fresh = newGame(now, 1);
-  for (const k of ['daily', 'boosts', 'jobs', 'stats', 'purchases']) {
+  for (const k of ['daily', 'boosts', 'jobs', 'stats', 'purchases', 'cosmetics']) {
     if (!s[k] || typeof s[k] !== 'object') s[k] = fresh[k];
     else for (const [kk, vv] of Object.entries(fresh[k])) if (s[k][kk] == null) s[k][kk] = vv;
   }

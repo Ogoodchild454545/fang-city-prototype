@@ -11,7 +11,7 @@ export const STAR_COST = [0, 10, 20, 35, 50];
 
 export const CRATES = {
   street: {
-    id: 'street', name: 'Street Crate', cost: 40,
+    id: 'street', name: 'Fixer Case', cost: 40,
     blurb: 'A bag of operator leads from the street.',
     odds: [
       { label: '3–5 shards', p: 0.62 },
@@ -23,7 +23,7 @@ export const CRATES = {
     pity: 'Every 10 crates: 10 shards of your pinned operator, or the weekly feature if you have not pinned one.',
   },
   vault: {
-    id: 'vault', name: 'Vault Crate', cost: 200,
+    id: 'vault', name: 'Evidence Locker', cost: 200,
     blurb: 'A heavier lockbox. Better odds, and a slim chance at a full unlock.',
     odds: [
       { label: '10–14 shards', p: 0.60 },

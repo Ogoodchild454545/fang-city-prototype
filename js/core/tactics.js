@@ -352,7 +352,7 @@ function freshUnit(hero, side, x, y, uid, opts = {}) {
     ap: st.ap, maxAp: st.ap, move, baseMove: move,
     speed: st.speed, init: 0, classId: d.classId || '',
     ammo: opts.ammo == null ? (side === 'enemy' ? 8 : 0) : opts.ammo,
-    medkits: opts.medkits || 0, bandages: side === 'player' ? opts.bandages || 0 : 0, kills: 0,
+    medkits: opts.medkits || 0, bandages: side === 'player' ? opts.bandages || 0 : 0, kills: 0, paint: opts.paint || 'standard',
     overwatch: false, moved: 0, acted: 0, fired: 0, lastFired: 0,
     suppressed: 0, fortify: 0, venom: 0, dashUsed: 0, rollUsed: 0, sprint: 0,
     ko: 0, facing: side === 'player' ? 0 : 2,

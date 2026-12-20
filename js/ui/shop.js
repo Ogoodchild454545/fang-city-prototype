@@ -25,7 +25,7 @@ function crateBlock(s, now) {
       <button class="btn gold block" style="margin-top:6px" data-act="openCrate" data-kind="${kind}">Open · ${ico('teeth')} ${c.cost}</button>
     </div>`;
   };
-  return `<div class="sect">Operator crates ${ico('teeth')}</div>
+  return `<div class="sect">Fixer Cases &amp; Evidence Lockers ${ico('teeth')}</div>
     <div class="card" style="margin-bottom:8px"><div class="tiny gold h">Weekly feature</div>
       <div class="small"><b>${esc(HEROES[feat].name)}</b> (${esc(HEROES[feat].species)}) drops more often for ${days} more day${days > 1 ? 's' : ''}. ${pin ? `Pinned: ${esc(pin.name)} gets an even bigger boost.` : 'Pin a target on the Operators screen to focus your drops.'}</div></div>
     <div class="grid2">${card('street')}${card('vault')}</div>
@@ -69,6 +69,7 @@ export function render(ctx) {
     <button class="btn sm" data-act="adBoostShop">▶ Watch</button></div></div>
 
   <div class="sect">Cosmetics (no stats)</div>
+  <div class="card"><div class="row"><div class="grow"><div class="h">Figurine Paint Finishes</div><div class="tiny dim">Streetworn, Dockside Rust, Scratched Helix White, Velvet Noir, War Surplus &amp; Pewter/Brass Collector. Zero gameplay stats.</div></div><button class="btn sm gold" data-act="nav" data-tab="crew">Browse on Crew</button></div></div>
   ${SHOP.cosmetics.map((c) => `<div class="card"><div class="row"><div class="grow"><div class="h">${c.name}</div><div class="tiny dim">${c.desc}</div></div>
     <button class="btn sm ${s.purchases[c.id] ? '' : 'gold'}" data-act="buy" data-kind="cosmetic" data-id="${c.id}" ${s.purchases[c.id] ? 'disabled' : ''}>${s.purchases[c.id] ? 'Owned' : c.price}</button></div></div>`).join('')}
 

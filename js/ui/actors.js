@@ -726,6 +726,15 @@ function drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl) {
   g.save();
   g.setTransform(T0.multiply(M));
   drawBase(g, z, unit.side, ko ? 0 : hl, now, pose.flash, BASE_THEME[unit.hero] || 'tarmac');
+  if (unit.paint && unit.paint !== 'standard' && PAINTS[unit.paint] && !ko) {
+    g.save();
+    g.strokeStyle = PAINTS[unit.paint].rim;
+    g.lineWidth = Math.max(1.2, 1.5 * z);
+    g.beginPath();
+    g.ellipse(0, -BASE.th * z * 0.45, (BASE.rx - 0.6) * z, (BASE.ry - 0.4) * z, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.restore();
+  }
   // the miniature, glued to the top of the base; idle sway pivots on its feet
   g.translate(0, -th);
   if (pose.sway) g.rotate(pose.sway);
@@ -742,6 +751,14 @@ function drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl) {
     if (ko) g.filter = 'saturate(0.55) brightness(0.8)';
     g.drawImage(im, -oxp, -oyp, w, h);
     g.filter = 'none';
+    const pt = unit.paint && unit.paint !== 'standard' ? PAINTS[unit.paint] : null;
+    if (pt && pt.tint && pt.tintAlpha > 0 && !ko) {
+      const ptint = tinted(im, src, pt.tint);
+      g.save();
+      g.globalAlpha = pt.tintAlpha;
+      g.drawImage(ptint, -oxp, -oyp, w, h);
+      g.restore();
+    }
     if (pose.flash > 0) {
       // hit flash: a tinted copy of the miniature (white for shots, blood red for blows)
       const tint = tinted(im, src, pose.flashCol || '#ffffff');

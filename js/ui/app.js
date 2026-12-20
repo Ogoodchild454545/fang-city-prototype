@@ -98,7 +98,7 @@ function nav() {
     crew: Object.values(s.heroes?.owned || {}).some((h) => h.pendingPerk),
     base: !!(M.currentObjective(s)?.done),
   };
-  dot.jobs = P.isUnlocked(s, 'stockpile') && (P.stockpile(s, now).full || (s.opJobs || []).some((j) => now >= j.end));
+  dot.jobs = P.isUnlocked(s, 'stockpile') && (dot.jobs || P.stockpile(s, now).full || (s.opJobs || []).some((j) => now >= j.end));
   dot.base = dot.base || (P.isUnlocked(s, 'track') && !!P.trackCurrent(s)?.done);
   return NAV.map(([id, ico, label, feat]) => {
     if (feat && !P.isUnlocked(s, feat)) return `<button data-act="lockedFeature" data-id="${feat}" class="locked"><span class="i">${uiIco('lock')}</span>${label}<span class="lvt">Lv ${P.unlockLv(feat)}</span></button>`;

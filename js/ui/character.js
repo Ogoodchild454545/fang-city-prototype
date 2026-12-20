@@ -10,7 +10,8 @@ import {
 import { isUnlocked, unlockLv, playerLv } from '../core/progression.js';
 import { baseCarry, KIT, medCarry } from '../core/loadout.js';
 import { perkMods, rankName, xpToNext, PERKS, MAX_LV } from '../core/progress.js';
-import { esc , uiIco } from './fmt.js';
+import { esc, ico, uiIco } from './fmt.js';
+import { paintsFor, ownsPaint, equippedPaintId, equippedPaint, buyPaint, equipPaint } from '../core/paints.js';
 import * as Audio from './audio.js';
 import { abilityIcon } from './abicons.js';
 
@@ -198,6 +199,31 @@ function abilityPanel(s, c) {
   </div>`;
 }
 
+
+function finishesPanel(s, c) {
+  const list = paintsFor(c.hero);
+  const eq = equippedPaintId(s, c.hero);
+  return `<div class="abpanel">
+    <div class="sect">${uiIco('paint')} Figurine Finishes <span class="tiny dim" style="text-transform:none;letter-spacing:0">· cosmetic only · zero stats</span></div>
+    <div class="tiny dim" style="margin-bottom:6px">Physical tabletop paints applied to ${esc(HEROES[c.hero].name)}'s portrait &amp; battle figurine.</div>
+    <div class="paintgrid">${list.map((pt) => {
+      const own = ownsPaint(s, c.hero, pt.id);
+      const on = eq === pt.id;
+      const can = (s.teeth || 0) >= pt.cost;
+      return `<div class="paintcard ${on ? 'on' : ''}">
+        <div class="pswatch" style="background:${pt.plinth};border-color:${pt.rim}"><span class="pchip" style="background:${pt.rim}"></span></div>
+        <div class="grow">
+          <div class="h small">${esc(pt.name)} ${on ? '<span class="tiny green">· Equipped</span>' : ''}</div>
+          <div class="tiny dim">${esc(pt.blurb)}</div>
+        </div>
+        ${on ? '<span class="pill green">Active</span>'
+          : own ? `<button class="btn sm" data-act="equipPaint" data-paint="${pt.id}">Equip</button>`
+          : `<button class="btn sm ${can ? 'gold' : 'off'}" data-act="buyPaint" data-paint="${pt.id}">${ico('teeth')} ${pt.cost}</button>`}
+      </div>`;
+    }).join('')}</div>
+  </div>`;
+}
+
 export function render(ctx) {
   const s = ctx.state, c = cs(ctx);
   ensureItems(s);
@@ -214,16 +240,16 @@ export function render(ctx) {
       <div class="cname"><b class="h">${esc(d.name)}</b> <span class="tiny dim">${esc(d.species)} · ${esc(d.roleTag || (classOf(d) || {}).name || d.role)} · Lv ${lv} ${esc(rankName(lv))}</span>
         <div class="xpbar" title="XP"><i style="width:${pct}%"></i></div><span class="tiny dim">${need ? `${rec.xp || 0}/${need} XP` : 'Max level'} · ${openSlotCount(s, c.hero)}/${SLOTS.length} slots open</span></div>
       ${owned.length > 1 ? `<select class="csel" data-act="charHero">${owned.map((id) => `<option value="${id}" ${id === c.hero ? 'selected' : ''}>${esc(HEROES[id].name)}</option>`).join('')}</select>` : ''}
-      <div class="ctabs"><button class="chip ${c.tab === 'gear' ? 'on' : ''}" data-act="charTab" data-t="gear">Inventory</button><button class="chip ${c.tab === 'skills' ? 'on' : ''}" data-act="charTab" data-t="skills">Abilities</button></div>
+      <div class="ctabs"><button class="chip ${c.tab === 'gear' ? 'on' : ''}" data-act="charTab" data-t="gear">Inventory</button><button class="chip ${c.tab === 'skills' ? 'on' : ''}" data-act="charTab" data-t="skills">Abilities</button><button class="chip ${c.tab === 'paints' ? 'on' : ''}" data-act="charTab" data-t="paints">Finishes</button></div>
     </div>
     <div class="charbody">
       <div class="doll">
         <div class="dcol">${L.map((x) => slotBtn(s, rec, c, x)).join('')}</div>
-        <div class="dpor"><img loading="lazy" decoding="async" src="${d.portrait}" alt="${esc(d.name)}"><div class="dcls tiny">${esc((classOf(d) || {}).blurb || '')}</div></div>
+        <div class="dpor"><img loading="lazy" decoding="async" src="${d.portrait}" alt="${esc(d.name)}" style="filter:${equippedPaint(s, c.hero).css}"><div class="dcls tiny">${esc((classOf(d) || {}).blurb || '')}</div></div>
         <div class="dcol">${R.map((x) => slotBtn(s, rec, c, x)).join('')}</div>
       </div>
       ${statPanel(s, c)}
-      <div class="cright">${c.tab === 'skills' ? abilityPanel(s, c) : detail(s, c) + stashGrid(s, c)}</div>
+      <div class="cright">${c.tab === 'skills' ? abilityPanel(s, c) : c.tab === 'paints' ? finishesPanel(s, c) : detail(s, c) + stashGrid(s, c)}</div>
     </div>
     <div class="ctip" id="ctip" hidden></div>
   </div>`;
@@ -330,4 +356,18 @@ export const actions = {
     ctx.save(); ctx.render();
   },
   charUnequip(ctx, el) { doUnequip(ctx, el.dataset.slot); },
+  buyPaint(ctx, el) {
+    const c = cs(ctx), r = buyPaint(ctx.state, c.hero, el.dataset.paint);
+    if (!r.ok) return ctx.toast(r.reason);
+    Audio.play('build');
+    ctx.toast(r.bought ? `Unlocked & equipped ${r.paint.name}` : `Equipped ${r.paint.name}`);
+    ctx.save(); ctx.render();
+  },
+  equipPaint(ctx, el) {
+    const c = cs(ctx), r = equipPaint(ctx.state, c.hero, el.dataset.paint);
+    if (!r.ok) return ctx.toast(r.reason);
+    Audio.play('click');
+    ctx.toast(`Equipped ${r.paint.name}`);
+    ctx.save(); ctx.render();
+  },
 };
