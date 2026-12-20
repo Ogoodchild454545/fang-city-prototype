@@ -150,3 +150,21 @@ export function opponentLabel(opp) {
   const lg = opp.leagueName || leagueOf(opp.trophies).name;
   return `${opp.name} · ${lg} · ${opp.trophies} trophies`;
 }
+
+export function defenseSquad(state) {
+  const pv = ensurePvp(state);
+  const owned = state.heroes?.owned || {};
+  const list = Array.isArray(pv.defense) ? pv.defense.filter((id) => owned[id]) : [];
+  if (list.length) return list;
+  const sq = (state.heroes?.squad || []).filter((id) => owned[id]);
+  return sq.length ? sq : Object.keys(owned).slice(0, 1);
+}
+
+export function setDefenseSquad(state, ids, cap = 4) {
+  const pv = ensurePvp(state);
+  const owned = state.heroes?.owned || {};
+  const clean = [...new Set((ids || []).filter((id) => owned[id]))].slice(0, Math.max(1, cap));
+  if (!clean.length) return { ok: false, reason: 'Keep at least one operator on yard defence' };
+  pv.defense = clean;
+  return { ok: true, defense: clean };
+}

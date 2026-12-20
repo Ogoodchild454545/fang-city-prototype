@@ -113,7 +113,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
  radial-gradient(50% 40% at 40% 55%,rgba(201,48,44,.16),transparent 70%),
  repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 28px),
  repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 28px),#0d0c0c}
-.map svg{position:absolute;inset:0;width:100%;height:100%}
+.map>svg{position:absolute;inset:0;width:100%;height:100%}
 .dnode{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;width:96px;text-align:center}
 .dnode .dot{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:18px;border:2px solid var(--line2);background:#121010 center/cover;box-shadow:0 0 0 3px rgba(0,0,0,.6)}
 .dnode.own .dot{border-color:var(--red);box-shadow:0 0 16px var(--redglow)}
@@ -1427,3 +1427,11 @@ img{-webkit-touch-callout:none}
 .paintcard.on{border-color:var(--gold,#e0a526);background:rgba(224,165,38,.08)}
 .pswatch{width:30px;height:30px;border-radius:50%;border:2px solid #888;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:inset 0 2px 5px rgba(0,0,0,.6)}
 .pchip{width:10px;height:10px;border-radius:50%;display:block}
+
+/* v0.24.31: Async Crew Hits Defence Squad bar */
+.defbar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:7px;padding-top:6px;border-top:1px solid var(--line)}
+.defchip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px 2px 3px;background:rgba(255,255,255,.06);border:1px solid var(--line2);border-radius:999px;font-size:11px}
+.defchip img{width:18px;height:18px;border-radius:50%;object-fit:cover}
+.defpick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+
+.dnode .dot .ui-ico{width:18px;height:18px;position:static;color:var(--gold,#e0a526);filter:drop-shadow(0 1px 3px #000)}

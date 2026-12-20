@@ -1,12 +1,13 @@
 // City screen: turf map (PvE districts) + rival bases to raid (async PvP, simulated in the prototype).
-import { unlockLv } from '../core/progression.js';
+import { unlockLv, squadCap } from '../core/progression.js';
+import { HEROES } from '../core/heroes.js';
 import { DISTRICTS, GANGS, SPECIES, REP_TIERS } from '../core/data.js';
 import { BUILDINGS, turretOf } from '../core/buildings.js';
 import * as C from '../core/crew.js';
 import * as M from '../core/meta.js';
 import { layoutPreview } from './battle.js';
 import { fmt, money, dur, esc, ico , uiIco } from './fmt.js';
-import { ensurePvp, leagueOf } from '../core/pvp.js';
+import { ensurePvp, leagueOf, defenseSquad, setDefenseSquad } from '../core/pvp.js';
 
 const gangImg = (g) => SPECIES[GANGS[g].species[0]].img;
 const unlocksOf = (id) => Object.values(BUILDINGS).filter((b) => b.req === id).map((b) => b.name);
@@ -38,21 +39,24 @@ export function render(ctx) {
     </div>
   </div>
   <div>
-    ${(() => { const pv = ensurePvp(s); const lg = leagueOf(pv.trophies); return `
+    ${(() => { const pv = ensurePvp(s); const lg = leagueOf(pv.trophies); const def = defenseSquad(s); return `
     <div class="card" style="margin-top:4px">
-      <div class="row"><div class="grow"><div class="tiny red h">PvP vs copies · Live PvP at Lv ${unlockLv('livepvp')} (coming soon)</div>
-        <div class="small">${esc(lg.name)} · ${pv.trophies} trophies${lg.next ? ` · ${lg.next.min - pv.trophies} to ${esc(lg.next.name)}` : ''}. Any mix of classes is allowed. Matched against a crew near your trophies${s.heroes.tutorialDone ? '' : ' · lesson still open'}.</div>
+      <div class="row"><div class="grow"><div class="tiny red h">${uiIco('swords')} Crew Hits · Yard Raids (Async PvP)</div>
+        <div class="small"><b>${esc(lg.name)}</b> · ${pv.trophies} trophies${lg.next ? ` · ${lg.next.min - pv.trophies} to ${esc(lg.next.name)}` : ''}${pv.wins || pv.losses ? ` · ${pv.wins}W–${pv.losses}L` : ''}</div>
+        <div class="tiny dim" style="margin-top:2px">Deniable street hits against rival crews for Cash, Rep, Trophies &amp; shards.</div>
       </div>
-      <div class="col"><button class="btn sm" data-act="nav" data-tab="heroes">Operators</button>
-      ${s.heroes.tutorialDone ? '<button class="btn red" data-act="startStreet">Find match</button>' : '<button class="btn gold" data-act="startTutorial">Lesson</button>'}</div></div>
+      <div class="col"><button class="btn sm" data-act="setDefense">${uiIco('shield')} Defence (${def.length})</button>
+      ${s.heroes.tutorialDone ? '<button class="btn red" data-act="startStreet">Hit Rival Yard</button>' : '<button class="btn gold" data-act="startTutorial">Lesson</button>'}</div></div>
+      <div class="defbar"><span class="tiny dim">${uiIco('shield')} Yard Defence:</span>${def.map((id) => `<span class="defchip"><img src="${HEROES[id]?.thumb || HEROES[id]?.portrait}" alt="">${esc(HEROES[id]?.name || id)}</span>`).join('')}</div>
     </div>`; })()}
     <div class="card" style="margin-top:4px">
       <div class="row"><div class="grow"><div class="tiny red h">Reputation</div><div class="h" style="font-size:17px">${tier.name} · ${s.rep}</div></div>
       <div class="tiny dim" style="text-align:right">${next ? `${next.min - s.rep} to ${next.name}` : 'Top of the ladder'}</div></div>
       <div class="bar gold" style="margin-top:6px"><i style="width:${next ? ((s.rep - tier.min) / (next.min - tier.min)) * 100 : 100}%"></i></div>
     </div>
-    <div class="sect">Rival bases to raid <span class="pill" style="margin-left:4px">simulated</span></div>
-    ${C.lineup(s, ctx.now()).length ? '' : `<div class="card tiny dim troopnote">${uiIco('lock')} Raids and turf wars need troops. Troop hiring at the base is coming soon.</div>`}
+    <div class="sect">Turf Wars &amp; Syndicates <span class="pill" style="margin-left:4px">Season roadmap</span></div>
+    <div class="card tiny dim" style="margin-bottom:6px"><b class="h" style="color:var(--text)">Weekly Turf Wars</b> — Five districts (Docklands, Velvet Den, Swamp Syndicate bayou, Iron Claw industrial, Grey Pack estate). Crews fight over Ice supply routes &amp; fixer drops.<br><b class="h" style="color:var(--text)">Syndicates</b> — Loose pacts of independent bosses pooling muscle to hold turf. No loyalty, just mutual survival.</div>
+    <div class="sect">Rival yards to scout <span class="pill" style="margin-left:4px">simulated</span></div>
     ${s.rivals.map((r) => `<div class="card rival" style="grid-template-columns:44px 1fr auto">
       <div class="portrait" style="width:44px;height:44px;background-image:url(${gangImg(r.gang)})"></div>
       <div class="grow"><div class="h">${esc(r.name)} <span class="lvtag">Den ${r.denLv}</span></div>
@@ -106,6 +110,31 @@ export const actions = {
       <button class="btn red" data-act="raid" data-id="${r.id}">⚔ Raid</button></div>
       <div style="margin-top:6px">${layoutPreview(lay, cw)}</div>
       <div class="tiny faint">You deploy on the left. Wreck The Den to win and take everything left; Strongboxes and Ledgers pay out as they fall. Sniper Nests and Scrap Cannons shoot back.</div>`, { cls: 'wide' });
+  },
+  setDefense(ctx) {
+    const s = ctx.state, cap = squadCap(s), def = new Set(defenseSquad(s));
+    const owned = Object.keys(s.heroes?.owned || {});
+    ctx.modal(`<div class="h" style="font-size:20px">${uiIco('shield')} Yard Defence Squad</div>
+      <p class="tiny dim">Choose up to ${cap} operator${cap > 1 ? 's' : ''} to guard your yard when rival crews hit you while you're offline.</p>
+      <div class="defpick">${owned.map((id) => {
+        const h = HEROES[id], on = def.has(id);
+        return `<button class="btn ${on ? 'gold' : ''}" data-act="toggleDef" data-id="${id}">${esc(h?.name || id)} ${on ? '✓' : ''}</button>`;
+      }).join('')}</div>
+      <button class="btn red block" style="margin-top:10px" data-act="closeModal">Done</button>`, { center: true });
+  },
+  toggleDef(ctx, el) {
+    const s = ctx.state, id = el.dataset.id, cap = squadCap(s);
+    const cur = new Set(defenseSquad(s));
+    if (cur.has(id)) {
+      if (cur.size <= 1) return ctx.toast('Keep at least one operator on yard defence');
+      cur.delete(id);
+    } else {
+      if (cur.size >= cap) return ctx.toast(`Defence squad full (${cap}/${cap})`);
+      cur.add(id);
+    }
+    setDefenseSquad(s, [...cur], cap);
+    ctx.save(); ctx.render();
+    actions.setDefense(ctx);
   },
   raid(ctx, el) {
     ctx.closeModal(true);
