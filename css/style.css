@@ -1363,8 +1363,10 @@ img{-webkit-touch-callout:none}
 :root{--sar:max(8px,env(safe-area-inset-right));--sal:max(8px,env(safe-area-inset-left));--sat:max(6px,env(safe-area-inset-top));--sab:env(safe-area-inset-bottom)}
 .twrap{--dk:76px}
 /* the floating mute button lives in the top-right corner: keep the top bar, zoom stack and right hints clear of it */
-.mode-tactics .muter.float,.mode-battle .muter.float{right:var(--sar,max(8px,env(safe-area-inset-right)))}
-.tbar{right:calc(var(--sar) + 38px)}
+/* v0.24.33: the mute button is pinned to the real right safe-area inset, exactly like .tbar's right edge
+   (inset + 38px), so an override of --sar on :root can never pull mute left onto END TURN again. */
+.mode-tactics .muter.float,.mode-battle .muter.float{right:max(8px,env(safe-area-inset-right))}
+.tbar{right:calc(max(8px,env(safe-area-inset-right)) + 38px)}
 .tzoom{right:var(--sar);top:calc(var(--sat) + 50px)}
 .tinsp{right:var(--sar);top:calc(var(--sat) + 50px);bottom:calc(var(--dk) + var(--sab) + 6px);width:min(240px,34%)}
 .tfeed{top:calc(var(--sat) + 38px)}

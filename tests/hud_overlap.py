@@ -12,7 +12,7 @@ OUT = os.environ.get('SHOTS', ''); OUT and os.makedirs(OUT, exist_ok=True)
 SIZES = [(844, 390), (844, 340), (932, 430), (667, 375)]
 INSETS = ['', '0,59,21,59']
 
-BOXJS = r"""()=>{const sels={mute:'.muter.float',turn:'.tturn',queue:'.tqueue',retreat:'[data-act=retreatFight]',speed:'.tspeed',end:'.tbar .btn.red',
+BOXJS = r"""()=>{const sels={mute:'.muter.float',turn:'.tturn',queue:'.tqueue',retreat:'[data-act=retreatFight]',speed:'.tspeed',end:'[data-act=endTacticsTurn]',
  zin:'.tzoom [data-z=in]',zout:'.tzoom [data-z=out]',zfit:'.tzoom [data-z=fit]',insp:'.tinsp',abar:'.tabar',hero:'.thero',tray:'.ttray',
  hint:'.thint',feed:'.tfeed',banner:'.tbanner',tip:'.ttip',coach:'.tcoach',tour:'.ttour,.ttourcap',select:'.tselect',timer:'.ttimer'};
 const out={};for(const[k,s] of Object.entries(sels)){const e=document.querySelector(s);if(!e)continue;const cs=getComputedStyle(e);if(cs.display==='none'||cs.visibility==='hidden'||+cs.opacity===0)continue;
@@ -51,21 +51,67 @@ def enter(pg, sa):
     for _ in range(30):
         if pg.locator('.introsb').count(): pg.locator('.introsb').click(); pg.wait_for_timeout(250)
     pg.wait_for_function("window.__game.tab==='tactics'"); pg.wait_for_timeout(1500)
+    safe(pg, sa)
+
+def tour_checks(pg, sa):
+    global checks
+    tag0 = f'{VW}x{VH}{"-notch" if sa else ""}'
+    pg.wait_for_timeout(600); safe(pg, sa); pg.wait_for_timeout(200)
+    if not pg.locator('.ttour').count():
+        fails.append((tag0 + ' tour', 'Quick Tour not showing on a fresh battle')); return
+    for state in ('retreat', 'giveup'):
+        if state == 'giveup': arm_giveup_under_tour(pg); safe(pg, sa); pg.wait_for_timeout(200)
+        bx = pg.evaluate(BOXJS); bx.pop('tour', None)  # .ttour is the full-screen dim layer; measure the card itself
+        tb = pg.evaluate(TOURJS); checks += 1
+        ov = overlaps(bx) + mute_clear(bx)
+        rt = pg.evaluate("(()=>{const r=document.querySelector('[data-act=retreatFight]');return r?r.textContent.trim():null})()")
+        if state == 'giveup' and rt != 'Give up?': ov.append(('tour', 'Give up? not armed', rt))
+        if sa and tb:
+            if tb[0] < 59: ov.append(('tour', 'under-left-island', tb))
+            if tb[2] > VW - 59: ov.append(('tour', 'under-right-island', tb))
+        if 'end' not in bx or 'mute' not in bx: ov.append(('tour', 'mute or END TURN missing'))
+        print(('FAIL ' if ov else 'ok   ') + f'{tag0} tour {state}', '| tour box:', tb, '|', ov if ov else '')
+        if ov: fails.append((f'{tag0} tour {state}', ov))
+        if OUT: pg.screenshot(path=f'{OUT}/hud-{tag0.replace(" ", "-")}-tour-{state}.png')
     for _ in range(12):
         if pg.locator('.ttour').count(): pg.locator('.ttour .tnext, .ttour [data-tour="next"], .ttour button').last.click(); pg.wait_for_timeout(300)
         else: break
+    # disarm Give up? if still armed
+    pg.evaluate("(()=>{const c=window.__game; if(c.sub&&c.sub.tactics) c.sub.tactics.retreatArm=0; c.render();})()")
     safe(pg, sa)
+
+TOURJS = "()=>{const e=document.querySelector('.ttourcap');if(!e)return null;const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(v=>Math.round(v*10)/10);}"
 
 fails, checks = [], 0
 def snap(pg, sa, name):
     global checks
     pg.wait_for_timeout(450); safe(pg, sa); pg.wait_for_timeout(200)
-    bx = pg.evaluate(BOXJS); ov = overlaps(bx); checks += 1
+    bx = pg.evaluate(BOXJS); ov = overlaps(bx) + mute_clear(bx); checks += 1
     tag = f'{VW}x{VH}{"-notch" if sa else ""} {name}'
     print(('FAIL ' if ov else 'ok   ') + tag, '| seen:', ','.join(k for k in bx if not k.startswith('_')), '|', ov if ov else '', bx.get('_insScroll', ''))
     if ov: fails.append((tag, ov))
     if OUT: pg.screenshot(path=f'{OUT}/hud-{VW}x{VH}{"-notch" if sa else ""}-{name}.png')
     return bx
+
+# v0.24.33: the floating mute button must be on screen and fully clear of END TURN, Retreat / Give up? and the speed button
+def mute_clear(bx, gap=4):
+    res = []
+    if 'mute' not in bx: return [('mute', 'missing')]
+    m = bx['mute']
+    for k in ('end', 'retreat', 'speed'):
+        if k not in bx: continue
+        a = bx[k]
+        ox = min(m[2], a[2]) - max(m[0], a[0]); oy = min(m[3], a[3]) - max(m[1], a[1])
+        if oy > 0.5 and ox > -gap: res.append(('mute', k, 'overlap' if ox > 0.5 else 'too close', round(ox, 1)))
+    return res
+
+def arm_giveup(pg):
+    if pg.locator('[data-act=retreatFight]').count():
+        pg.locator('[data-act=retreatFight]').first.click(force=True); pg.wait_for_timeout(350)
+
+def arm_giveup_under_tour(pg):
+    # the tour's click-catching layer sits over Retreat, so arm the Give up? label through the game state
+    pg.evaluate("(()=>{const c=window.__game;c.sub.tactics.retreatArm=performance.now();c.render();})()"); pg.wait_for_timeout(350)
 
 def tile(pg, uid, dx=0, dy=0):
     return pg.evaluate(f"window.__tfx.tileXY(...(()=>{{const u=window.__game.state.tactics.units.find(u=>u.uid==='{uid}');return [u.x+{dx},u.y+{dy}]}})())")
@@ -97,12 +143,29 @@ with sync_playwright() as p:
     br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     for VW, VH in SIZES:
         for sa in INSETS:
+            # v0.24.33: fresh device (no save) so the first-battle Quick Tour shows, then check it
+            ctx = br.new_context(viewport={'width': VW, 'height': VH}, device_scale_factor=2, is_mobile=True, has_touch=True)
+            pg = ctx.new_page(); errs = []
+            pg.on('pageerror', lambda e: errs.append(str(e)))
+            pg.goto(URL + '?reset=1&intro=1&fast=1'); pg.wait_for_selector('.introsb', timeout=10000); pg.wait_for_timeout(400); safe(pg, sa)
+            for _ in range(30):
+                if pg.locator('.introsb').count(): pg.locator('.introsb').click(); pg.wait_for_timeout(250)
+            if pg.locator('.overlay [data-act="closeModal"]').count(): pg.evaluate("document.querySelector('.overlay [data-act=\"closeModal\"]').click()")
+            pg.wait_for_function("window.__game && window.__game.tab==='tactics'", timeout=15000)
+            tour_checks(pg, sa)
+            if errs: fails.append((f'{VW}x{VH} tour page errors', errs))
+            ctx.close()
             ctx = br.new_context(viewport={'width': VW, 'height': VH}, device_scale_factor=2, is_mobile=True, has_touch=True)
             ctx.add_init_script("if(!sessionStorage.seeded){sessionStorage.seeded=1;localStorage.clear();const s=%s;for(const k in s)localStorage.setItem(k,s[k]);}" % json.dumps(ST))
             pg = ctx.new_page(); errs = []
             pg.on('pageerror', lambda e: errs.append(str(e)))
             enter(pg, sa)
             snap(pg, sa, 'plain')
+            arm_giveup(pg)
+            bx = snap(pg, sa, 'giveup'); need(bx, 'mute', 'giveup'); need(bx, 'end', 'giveup')
+            if bx.get('retreat') is None: fails.append((f'{VW}x{VH} giveup', 'Retreat button missing'))
+            pg.wait_for_timeout(3200)  # the Give up? arming lapses after 3 s
+            pg.evaluate("(()=>{const c=window.__game;c.render();})()")
             foes = enemies(pg)
             # unit inspector on a rival
             for uid in foes:
@@ -141,11 +204,13 @@ with sync_playwright() as p:
             for hidden_k in ('insp', 'abar', 'hero', 'tray', 'zin', 'zout', 'zfit', 'queue'):
                 if hidden_k in bx_act: fails.append((f'{VW}x{VH} acting-{hidden_k}-visible', bx_act[hidden_k]))
             pg.evaluate("(()=>{const c=window.__game;c.sub.tactics.busy=0;c.render();})()")
-            # v0.24.32: Quick Tour box strictly clears iPhone Dynamic Island notch insets
-            if sa:
-                r = pg.evaluate("(()=>{const d=document.createElement('div');d.style.cssText='position:fixed;left:var(--sal,12px);right:var(--sar,12px);top:0;height:0;visibility:hidden';document.body.appendChild(d);const cs=getComputedStyle(d);const sal=Math.max(12,parseFloat(cs.left)||12);const sar=Math.max(12,parseFloat(cs.right)||12);d.remove();const w=Math.min(300,innerWidth-sal-sar-16);const l=sal+8;return {l,r:l+w,w:innerWidth};})()")
-                if r['l'] < 59: fails.append((f'{VW}x{VH}-notch tour-under-island', r))
-                if r['r'] > r['w'] - 59: fails.append((f'{VW}x{VH}-notch tour-right-island', r))
+            pg.evaluate("document.documentElement.style.setProperty('--sal','59px');document.documentElement.style.setProperty('--sar','59px');window.__game.render();")
+            pg.wait_for_timeout(300)
+            bx = pg.evaluate(BOXJS); ov = mute_clear(bx); checks += 1
+            tag = f'{VW}x{VH}{"-notch" if sa else ""} root-sar-override'
+            print(('FAIL ' if ov else 'ok   ') + tag, '| mute', bx.get('mute'), '| end', bx.get('end'), '|', ov if ov else '')
+            if ov: fails.append((tag, ov))
+            pg.evaluate("document.documentElement.style.removeProperty('--sal');document.documentElement.style.removeProperty('--sar');")
             if errs: fails.append((f'{VW}x{VH} page errors', errs))
             ctx.close()
     br.close()
