@@ -65,6 +65,7 @@ with sync_playwright() as p:
     leave(pg); story(pg); pg.wait_for_selector('.introcard'); mark('hideout: build step'); os.environ.get('DUMP') and open('/tmp/s_base.json', 'w').write(pg.evaluate("JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")); shot(pg, 'p1-build-step')
     tap(pg, '.introcard [data-act="openBuild"]'); tap(pg, '[data-act="buildCat"][data-cat="money"]'); tap(pg, '[data-act="pickBuild"][data-type="stall"]'); tap(pg, '[data-act="placeOk"]'); pg.wait_for_timeout(500)
     assert pg.evaluate("window.__game.state.intro.step") == 'craft'
+    tap(pg, '[data-act="introBuildWorkshop"]'); tap(pg, '[data-act="placeOk"]'); pg.wait_for_timeout(400)
     tap(pg, '[data-act="introBench"]'); pg.wait_for_selector('.introbench.wsmodal'); tap(pg, '[data-act="wsBreakAll"]')
     tap(pg, '[data-act="introCraft"][data-id="leather"]'); tap(pg, '[data-act="introCraft"][data-id="workboots"]'); tap(pg, '[data-act="introBenchDone"]')
     pg.wait_for_selector('.introcard'); tap(pg, '.introcard [data-act="openHero"]'); pg.wait_for_selector('.charscr'); pg.wait_for_timeout(300)

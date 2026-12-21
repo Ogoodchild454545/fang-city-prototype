@@ -48,8 +48,8 @@ export const PANELS = [
 ];
 // One-panel story beats between the guided steps.
 const BEATS = {
-  paid: { img: 'assets/intro/6-hire.webp', tag: 'After the job', cap: 'tr', kb: [[1.2, 6, 2], [1.06, 0, 0]], btn: 'Back to the hideout',
-    lines: ['Hale paid in Ice. Two vials. A month of being me.', 'Helix will want it back. Time to dig in.'] },
+  paid: { img: 'assets/intro/6b-vials.webp', tag: 'After the job', cap: 'tl', kb: [[1.14, 4, 1], [1.04, 0, 0]], btn: 'Back to the hideout',
+    lines: ['Hale paid in Ice. Two vials. A month of being me.', 'Time to dig in.'] },
   raid: { img: 'assets/intro/5-helix.webp', tag: 'Helix tower', cap: 'br', kb: [[1.06, 0, 0], [1.24, -4, 2]], btn: 'Defend the hideout',
     lines: ['Vale doesn’t lose shipments. He sends people.', 'They found my door.'] },
   end: { img: 'assets/intro/7-rook.webp', tag: 'Fang City', cap: 'bl', kb: [[1.24, -8, 2], [1.04, 0, 0]], btn: 'Look round the hideout',
@@ -286,7 +286,20 @@ export function baseCard(ctx) {
   else if (it.step === 'base') {
     line = place ? 'Drag it to a clear spot, then tap <b>✔</b> to build.' : 'Ice doesn’t pay rent. Cash does. Build a <b>Knock-off Stall</b>.';
     cta = place ? '' : '<button class="btn sm red" data-act="openBuild">Build</button>';
-  } else if (it.step === 'craft') { line = 'The crate had salvage too. Set up a <b>Workshop</b>: break it down, then make Rook something useful.'; cta = '<button class="btn sm red" data-act="introBench">Open the Workshop</button>'; }
+  } else if (it.step === 'craft') {
+    const built = WSC.workshopBuilt(s);
+    const building = !built && (s.base?.buildings || []).some((b) => b.t === 'workshop');
+    if (built) {
+      line = 'Workshop’s up. Break the salvage down, then make Rook something useful.';
+      cta = '<button class="btn sm red" data-act="introBench">Open the Workshop</button>';
+    } else if (building) {
+      line = 'Building your <b>Workshop</b> now — ready in a moment.';
+      cta = '';
+    } else {
+      line = place ? 'Drag the <b>Workshop</b> to a clear spot, then tap <b>✔</b> to build it.' : 'The crate had salvage too. Build a <b>Workshop</b> first so you can break it down and craft gear.';
+      cta = place ? '' : '<button class="btn sm red" data-act="introBuildWorkshop">Build Workshop</button>';
+    }
+  }
   else if (it.step === 'equip') {
     const nm = esc((ITEMS[it.item] || {}).name || 'new gear');
     line = equipped(s) ? 'Rook’s geared up. Helix won’t wait.' : `Gear sitting in the stash does nothing. Put the <b>${nm}</b> on Rook.`;
@@ -297,7 +310,7 @@ export function baseCard(ctx) {
     <div class="col">${cta}<button class="linkbtn tiny" data-act="introSkip">Skip intro</button></div></div>`;
 }
 // Hideout re-renders the card when this changes (step, or placing a building).
-export const key = (ctx) => `i:${step(ctx.state)}:${ctx.sub.base && ctx.sub.base.place ? 1 : 0}:${equipped(ctx.state) ? 1 : 0}`;
+export const key = (ctx) => `i:${step(ctx.state)}:${ctx.sub.base && ctx.sub.base.place ? 1 : 0}:${WSC.workshopBuilt(ctx.state) ? 2 : (ctx.state.base?.buildings || []).some((b) => b.t === 'workshop') ? 1 : 0}:${equipped(ctx.state) ? 1 : 0}`;
 // Gentle glow on the hideout button the current step needs.
 export const glow = (s, what) => ((active(s) && what === 'build' && s.intro.step === 'base') || (what === 'nextop' && s && s.intro && s.intro.nudge)) ? ' introglow' : '';
 

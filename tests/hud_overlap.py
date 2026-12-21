@@ -134,6 +134,18 @@ with sync_playwright() as p:
             pg.evaluate("(()=>{const c=window.__game,b=c.state.tactics;b.drops=[];c.sub.tactics.inspect=null;c.sub.tactics.mode=null;c.sub.tactics.modePicked=false;c.render();})()")
             pg.wait_for_timeout(500)
             snap(pg, sa, 'lesson-hint')
+            # v0.24.32: minimal HUD during action execution (u.busy = 1 hides overlays)
+            pg.evaluate("(()=>{const c=window.__game;c.sub.tactics.busy=1;c.render();})()")
+            pg.wait_for_timeout(220)
+            bx_act = pg.evaluate(BOXJS)
+            for hidden_k in ('insp', 'abar', 'hero', 'tray', 'zin', 'zout', 'zfit', 'queue'):
+                if hidden_k in bx_act: fails.append((f'{VW}x{VH} acting-{hidden_k}-visible', bx_act[hidden_k]))
+            pg.evaluate("(()=>{const c=window.__game;c.sub.tactics.busy=0;c.render();})()")
+            # v0.24.32: Quick Tour box strictly clears iPhone Dynamic Island notch insets
+            if sa:
+                r = pg.evaluate("(()=>{const d=document.createElement('div');d.style.cssText='position:fixed;left:var(--sal,12px);right:var(--sar,12px);top:0;height:0;visibility:hidden';document.body.appendChild(d);const cs=getComputedStyle(d);const sal=Math.max(12,parseFloat(cs.left)||12);const sar=Math.max(12,parseFloat(cs.right)||12);d.remove();const w=Math.min(300,innerWidth-sal-sar-16);const l=sal+8;return {l,r:l+w,w:innerWidth};})()")
+                if r['l'] < 59: fails.append((f'{VW}x{VH}-notch tour-under-island', r))
+                if r['r'] > r['w'] - 59: fails.append((f'{VW}x{VH}-notch tour-right-island', r))
             if errs: fails.append((f'{VW}x{VH} page errors', errs))
             ctx.close()
     br.close()

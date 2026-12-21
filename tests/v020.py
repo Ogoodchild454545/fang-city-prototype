@@ -224,6 +224,7 @@ with sync_playwright() as p:
     card = pg.locator('.introcard').inner_text(); print('card', card); assert 'INTRO 3/5' in card.upper()
 
     # ---------------- 4. v0.23.0 Workshop: Rook sets one up, breaks the crate's salvage down, makes two things ----------------
+    tap(pg, '[data-act="introBuildWorkshop"]'); tap(pg, '[data-act="placeOk"]'); pg.wait_for_timeout(400)
     tap(pg, '[data-act="introBench"]'); pg.wait_for_selector('.introbench.wsmodal')
     st0 = pg.evaluate("(()=>{const s=window.__game.state; return {ws: s.base.buildings.filter(b=>b.t==='workshop'&&b.lv>=1).length, scrap: s.stash.scrap||0, rags: s.stash.rags||0}})()")
     print('workshop', st0); assert st0['ws'] == 1 and st0['scrap'] >= 2 and st0['rags'] >= 2, st0

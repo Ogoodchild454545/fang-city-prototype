@@ -1293,7 +1293,7 @@ function draw(ctx) {
       const prev = T.previewShot(b, sel, un, ['aimed', 'melee', 'knife', 'roll', 'venom', 'suppress', 'pounce', 'maul', 'smash', 'backstab', 'hamstring', 'mark', 'bribe'].includes(u.mode) ? u.mode : defaultMode(sel, un));
       if (prev && prev.ok) {
         // queued: laid out after all units so it never sits on a neighbour's HP bar
-        const showParts = !!(u.hover && u.hover.uid === un.uid && prev.parts && prev.parts.length);
+        const showParts = !!(u.hover && u.hover.uid === un.uid && u.inspect !== un.uid && prev.parts && prev.parts.length);
         g.font = `bold ${Math.round(7.5 * z)}px Oswald, sans-serif`;
         const tw = g.measureText(`${prev.chance}%`).width + 6 * z;
         const ly0 = barY - 3.5 * z;
@@ -1734,6 +1734,24 @@ function coverLine(b, un, short) {
   const part = (e) => `${e.level >= 2 ? '<b>Full</b>' : e.level === 1 ? '<b>Half</b>' : '<b class="red">None</b>'} vs ${esc(defOf(e.by.hero).name)} ${e.level >= 2 ? '(−40 to hit)' : e.level === 1 ? '(−20 to hit)' : `(flanked: +${T.FLANK_AIM} to hit, +${T.FLANK_CRIT}% crit)`}`;
   return `<div class="ticov ${cls}"><em>Cover</em> ${ci.each.slice(0, 3).map(part).join(' · ')}</div>`;
 }
+function tagExplain(kind, d, cls, foe) {
+  if (kind === 'faction') {
+    if (d.faction === 'helix') return { title: 'Helix Security', text: 'Corporate muscle guarding Vale’s Ice supply. Trained to hold cover and set Overwatch traps.' };
+    if (foe) return { title: 'Rival Crew', text: 'Hostile street fighter out for cash and turf. Pushes flanks and uses abilities against your crew.' };
+    return { title: 'Your Crew', text: 'Part of your gang. Earns XP from fights and brings equipped gear into battle.' };
+  }
+  if (kind === 'role') {
+    const nm = d.roleTag || (cls && cls.name) || d.role || 'Fighter';
+    const desc = (cls && cls.blurb) || (nm === 'Tank' ? 'Heavy frontline — soaks fire and protects allies.' : nm === 'Assault' ? 'Mid-range gunfighter who pushes flanks and pressures cover.' : nm === 'Bruiser' ? 'Tough close-quarters hitter with strong melee and sustain.' : nm === 'Sniper' ? 'Long-range specialist — deadly from cover, fragile up close.' : nm === 'Medic' ? 'Keeps your crew standing with heals and revives.' : 'Street specialist with tactical abilities.');
+    return { title: nm, text: desc };
+  }
+  if (kind === 'species') {
+    const sp = d.species || 'Fighter';
+    const pk = speciesPerk(sp);
+    return { title: pk ? `${sp} · ${pk.name}` : sp, text: pk ? pk.text : `No special species passive — relies on class role and equipped gear.` };
+  }
+  return null;
+}
 function inspectHtml(b, u) {
   const un = u.inspect && b.units.find((x) => x.uid === u.inspect);
   if (!un) return '';
@@ -1742,19 +1760,26 @@ function inspectHtml(b, u) {
   const gun = T.gunOf(un), mel = un.mel;
   const foe = un.side === 'enemy';
   const sel = T.actingUnit(b);
+  const confirmOpen = !!(foe && un.hp > 0 && sel && sel.side === 'player' && b.side === 'player' && !u.busy && u.deselFor !== sel.uid);
+  // v0.24.32: when the bottom confirm bar is already open for this target, don't repeat the hit%/flank math block here
   let atk = '';
-  if (foe && un.hp > 0 && sel && sel.side === 'player' && b.side === 'player' && !u.busy && u.deselFor !== sel.uid) {
+  if (confirmOpen) {
     const mode = EXPLICIT_ATTACK.includes(u.mode) ? u.mode : defaultMode(sel, un);
     const prev = T.previewShot(b, sel, un, mode);
-    const nm = (defOf(sel.hero).abilities.find((a) => a.id === mode) || {}).name || (mode === 'melee' ? 'Strike' : 'Shoot');
-    // v0.15: the attack button lives in the action bar (bottom left); the panel lists the odds
-    atk = prev && prev.ok
-      ? `<div class="tiodds">${esc(nm)}: <b>${prev.chance}%</b>${prev.dmg ? ` · ${prev.dmg[0]}–${prev.dmg[1]} dmg` : ''} · ${prev.crit}% crit${prev.flanked ? ' <b class="green">Flanked</b>' : ''}</div>${oddsBreakdownHtml(prev, false)}`
-      : `<div class="tinone">${esc((prev && prev.reason) || 'Out of reach')}</div>`;
+    if (!prev || !prev.ok) atk = `<div class="tinone">${esc((prev && prev.reason) || 'Out of reach')}</div>`;
   }
+  const facLbl = d.faction === 'helix' ? 'Helix' : foe ? 'Rival' : 'Your crew';
+  const roleLbl = d.roleTag || (cls && cls.name) || d.role || '';
+  const spLbl = d.species || '';
+  const tip = u.tagTip ? tagExplain(u.tagTip, d, cls, foe) : null;
   const pct = Math.max(0, Math.round(100 * un.hp / un.maxHp));
   return `<div class="tinsp ${foe ? 'foe' : ''}" id="tinsp">
-    <div class="tihead"><span class="hxwrap"><img loading="lazy" decoding="async" src="${d.thumb || d.portrait}" alt="">${hxBadge(d)}</span><div><b>${esc(d.name)}</b><span>${d.faction === 'helix' ? '<b class="hxtag">Helix</b>' : foe ? 'Rival' : 'Your crew'} · ${esc(d.roleTag || (cls && cls.name) || d.role || '')} · ${esc(d.species || '')}</span></div><button class="tix" data-act="closeInspect" aria-label="Close">×</button></div>
+    <div class="tihead"><span class="hxwrap"><img loading="lazy" decoding="async" src="${d.thumb || d.portrait}" alt="">${hxBadge(d)}</span><div><b>${esc(d.name)}</b><span class="titags">
+      <button class="titag ${d.faction === 'helix' ? 'hx' : ''} ${u.tagTip === 'faction' ? 'on' : ''}" data-act="tinfoTag" data-tag="faction" title="Tap to see what this means">${esc(facLbl)}</button>
+      ${roleLbl ? `<button class="titag ${u.tagTip === 'role' ? 'on' : ''}" data-act="tinfoTag" data-tag="role" title="Tap to see what this means">${esc(roleLbl)}</button>` : ''}
+      ${spLbl ? `<button class="titag ${u.tagTip === 'species' ? 'on' : ''}" data-act="tinfoTag" data-tag="species" title="Tap to see what this means">${esc(spLbl)}</button>` : ''}
+    </span></div><button class="tix" data-act="closeInspect" aria-label="Close">×</button></div>
+    ${tip ? `<div class="titagtip" data-act="tinfoTag" data-tag="${esc(u.tagTip)}"><b>${esc(tip.title)}:</b> ${esc(tip.text)}</div>` : ''}
     <div class="tihp"><i style="width:${pct}%"></i><span>${Math.max(0, un.hp)}/${un.maxHp} HP</span></div>
     <div class="tistats"><span><em>Armour</em>${un.armor || 0}</span><span><em>AP</em>${un.ap}/${un.maxAp}</span><span><em>Move</em>${un.move}</span><span><em>Aim</em>${d.aim + (un.aimMod || 0)}</span><span><em>Ammo</em>${gun ? (un.ammo || 0) : '–'}</span>${un.dodge ? `<span><em>Dodge</em>${un.dodge}%</span>` : ''}</div>
     ${un.hp > 0 ? coverLine(b, un) : ''}
@@ -2159,7 +2184,8 @@ async function doAct(ctx, action, opts = {}) {
   const b = ctx.state.tactics, u = ui(ctx);
   if (!b || u.busy) return null;
   u.busy = 1;
-  u.preview = null; u.undo = null;
+  u.preview = null;
+  if (!ctx.fast) ctx.render(); u.undo = null;
   const snap = opts.undoable ? JSON.stringify(b, (k, v) => (k === 'anim' ? undefined : v)) : null;
   const r = T.apply(b, action);
   if (!r.ok) { u.busy = 0; ctx.toast(r.reason); return r; }
@@ -2515,9 +2541,16 @@ export function startTour(ctx) {
     if (i >= TOUR.length) return done();
     const st = TOUR[i], r = rectOf(st), pad = 5;
     const hole = { l: Math.max(2, r.left - pad), t: Math.max(2, r.top - pad), w: r.width + pad * 2, h: r.height + pad * 2 };
-    const capW = Math.min(300, W() - 24);
+    const pr = document.createElement('div');
+    pr.style.cssText = 'position:fixed;left:var(--sal,12px);right:var(--sar,12px);top:0;height:0;pointer-events:none;visibility:hidden';
+    document.body.appendChild(pr);
+    const pcs = getComputedStyle(pr);
+    const sal = Math.max(12, parseFloat(pcs.left) || 12);
+    const sar = Math.max(12, parseFloat(pcs.right) || 12);
+    pr.remove();
+    const capW = Math.min(300, W() - sal - sar - 16);
     const below = hole.t + hole.h / 2 < H() / 2;
-    let x = Math.min(Math.max(12, hole.l + hole.w / 2 - capW / 2), W() - capW - 12);
+    let x = Math.min(Math.max(sal + 8, hole.l + hole.w / 2 - capW / 2), W() - capW - sar - 8);
     const pos = below ? `top:${Math.min(hole.t + hole.h + 10, H() - 120)}px` : `bottom:${Math.min(H() - hole.t + 10, H() - 60)}px`;
     const last = i === TOUR.length - 1;
     el.innerHTML = `<div class="ttourhole" style="left:${hole.l}px;top:${hole.t}px;width:${hole.w}px;height:${hole.h}px"></div>
@@ -2999,7 +3032,7 @@ export function render(ctx) {
     banner = `<div class="tbanner ${foe ? 'foe' : ''}" style="animation-delay:-${Math.round(nowMs - u.bannerAt)}ms"><img loading="lazy" decoding="async" src="${ad.thumb || ad.portrait}" alt=""><div><b>${esc(ad.name)}</b><span>${foe ? 'Rival turn' : 'Your move'} · ${esc(ad.roleTag || (ac && ac.name) || ad.role)}</span></div></div>`;
   }
   return `
-  <div class="twrap ${hside === 'l' ? 'hintl' : ''} ${desel ? 'desel' : ''}">
+  <div class="twrap ${u.busy ? 'acting' : ''} ${hside === 'l' ? 'hintl' : ''} ${desel ? 'desel' : ''}">
     <canvas id="tacv"></canvas><div class="tvig"></div>
     <div class="tbar">
       <div class="tturn">${esc(turnLbl)} · ${esc(b.label)} · T${b.turn}${b.highStakes ? ' · <b class="hsflag">HIGH STAKES</b>' : ''}</div>
@@ -3091,7 +3124,8 @@ export const actions = {
     doAct(ctx, { type: 'hunker', uid: u.sel });
   },
   endTacticsTurn(ctx) { ui(ctx).inspect = null; doAct(ctx, { type: 'endTurn' }); },
-  closeInspect(ctx) { ui(ctx).inspect = null; ctx.render(); },
+  closeInspect(ctx) { const u = ui(ctx); u.inspect = null; u.tagTip = null; ctx.render(); },
+  tinfoTag(ctx, el) { const u = ui(ctx), t = el.dataset.tag; u.tagTip = u.tagTip === t ? null : t; ctx.render(); },
   dismissHint(ctx, el) {
     const u = ui(ctx);
     // a tip that popped up under the finger (the tap that opened it) must not be dismissed by that same tap

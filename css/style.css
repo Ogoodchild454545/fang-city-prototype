@@ -1360,7 +1360,8 @@ img{-webkit-touch-callout:none}
 
 /* v0.24.27 battle HUD: nothing sits on top of anything else on iPhone landscape, notch insets included.
    --sar/--sal/--sat/--sab = distance from each screen edge to the safe area (plus the usual margin). */
-.twrap{--sar:max(8px,env(safe-area-inset-right));--sal:max(8px,env(safe-area-inset-left));--sat:max(6px,env(safe-area-inset-top));--sab:env(safe-area-inset-bottom);--dk:76px}
+:root{--sar:max(8px,env(safe-area-inset-right));--sal:max(8px,env(safe-area-inset-left));--sat:max(6px,env(safe-area-inset-top));--sab:env(safe-area-inset-bottom)}
+.twrap{--dk:76px}
 /* the floating mute button lives in the top-right corner: keep the top bar, zoom stack and right hints clear of it */
 .mode-tactics .muter.float,.mode-battle .muter.float{right:var(--sar,max(8px,env(safe-area-inset-right)))}
 .tbar{right:calc(var(--sar) + 38px)}
@@ -1435,3 +1436,22 @@ img{-webkit-touch-callout:none}
 .defpick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 
 .dnode .dot .ui-ico{width:18px;height:18px;position:static;color:var(--gold,#e0a526);filter:drop-shadow(0 1px 3px #000)}
+
+/* v0.24.32: Playtest fixes — Cash SVG, unit tag chips, minimal action HUD, selpanel overlap, Dynamic Island safe-area */
+.ico-svg{width:1.18em;height:1.18em;display:inline-block;vertical-align:-0.2em;flex-shrink:0}
+.res .ico .ico-svg{width:19px;height:19px;vertical-align:middle}
+.titags{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.titag{display:inline-flex;align-items:center;gap:2px;padding:1px 6px;border-radius:999px;font-size:10.5px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:var(--dim);cursor:pointer;line-height:1.35}
+.titag::after{content:'?';font-size:9px;opacity:.6;margin-left:2px}
+.titag.hx{border-color:rgba(123,200,255,.45);color:#9cd4ff}
+.titag.on{background:rgba(224,165,38,.22);border-color:var(--gold,#e0a526);color:#ffe4a3}
+.titagtip{background:rgba(224,165,38,.12);border:1px solid rgba(224,165,38,.45);border-radius:6px;padding:5px 7px;font-size:11px;line-height:1.35;color:var(--text);cursor:pointer}
+.titagtip b{color:var(--gold,#e0a526)}
+.twrap .tinsp,.twrap .tabar,.twrap .tdock,.twrap .thint,.twrap .tzoom,.twrap .tqueue{transition:opacity .16s ease}
+.twrap.acting .tinsp,.twrap.acting .tabar,.twrap.acting .tdock,.twrap.acting .thint,.twrap.acting .tzoom,.twrap.acting .tqueue,.twrap.acting .tbar button{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+#basewrap .hud-br{transition:opacity .15s ease,transform .15s ease}
+#basewrap.has-sel .hud-br{opacity:0;pointer-events:none;transform:translateY(10px)}
+.selbar .selx{width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid var(--line2);color:var(--text);font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-left:2px}
+.introcard{margin-left:0}
+.hud-tl{left:max(8px,env(safe-area-inset-left))}
+.introcoach{left:max(12px,var(--sal,12px));right:max(12px,var(--sar,12px))}

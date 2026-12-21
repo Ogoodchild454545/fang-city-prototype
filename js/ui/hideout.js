@@ -35,7 +35,7 @@ export function render(ctx) {
   const nx = O.nextOp(s);
   const pm = !Intro.active(s) && SN.nextMission(s);
   return `
-  <div class="basewrap" id="basewrap">
+  <div class="basewrap ${(ctx.sub.base && (ctx.sub.base.sel || ctx.sub.base.place)) ? 'has-sel' : ''}" id="basewrap">
     <canvas id="basecv"></canvas>
     <div class="hud hud-tl">
       <button class="pillbtn" data-act="builders"><span class="pill-i">${uiIco('hammer')}</span><b data-live="builders">${BS.buildersFree(s)}/${s.base.builders}</b><span class="tiny dim">builders</span></button>
@@ -151,7 +151,9 @@ const cvTop = () => document.getElementById('basecv')?.getBoundingClientRect().t
 function panel(ctx) {
   const el = document.getElementById('selpanel');
   if (!el) return;
-  el.innerHTML = panelHtml(ctx);
+  const html = panelHtml(ctx);
+  el.innerHTML = html;
+  document.getElementById('basewrap')?.classList.toggle('has-sel', !!html);
 }
 function panelHtml(ctx) {
   const u = ui(ctx), s = ctx.state, now = ctx.now();
@@ -221,18 +223,18 @@ function buildingPanel(ctx, b, now) {
     else if (!up.max) btns.push(`<button class="act2 off" data-act="upgradeWhy" data-id="${b.id}"><span class="i">${uiIco('lock')}</span>Upgrade<span class="c">Den ${Math.ceil((b.lv + 1) / 2)}</span></button>`);
   }
   if (d.produce && b.lv > 0 && b.till >= 1) btns.push(`<button class="act2" data-act="collectB" data-id="${b.id}"><span class="i">${ico(d.produce.res)}</span>Collect<span class="c" data-live="till">${d.produce.res === 'cash' ? money(b.till) : fmt(b.till)}</span></button>`);
-  if (d.produce && b.lv > 0 && !b.lt) btns.push(`<button class="act2" data-act="hireLt" data-id="${b.id}"><span class="i">🕴</span>Lieutenant<span class="c">${money(BS.lieutenantCost(b))}</span></button>`);
-  if ((b.t === 'gym' || b.t === 'bunk') && TROOPS_UI) btns.push(`<button class="act2" data-act="gotoCrew" data-sub="army"><span class="i">🐾</span>Crew<span class="c">train</span></button>`);
-  if (b.t === 'armoury') btns.push(`<button class="act2" data-act="gotoCrew" data-sub="upgrades"><span class="i">🔫</span>Troops<span class="c">upgrade</span></button>`);
-  if (b.t === 'clinic' && b.lv >= 1 && P.clinicBuilt(s)) btns.push(`<button class="act2 red" data-act="openClinic"><span class="i">🛏</span>Beds<span class="c">${s.clinic.length}/${P.clinicSlots(s)}</span></button>`);
+  if (d.produce && b.lv > 0 && !b.lt) btns.push(`<button class="act2" data-act="hireLt" data-id="${b.id}"><span class="i">${uiIco('crew')}</span>Lieutenant<span class="c">${money(BS.lieutenantCost(b))}</span></button>`);
+  if ((b.t === 'gym' || b.t === 'bunk') && TROOPS_UI) btns.push(`<button class="act2" data-act="gotoCrew" data-sub="army"><span class="i">${uiIco('crew')}</span>Crew<span class="c">train</span></button>`);
+  if (b.t === 'armoury') btns.push(`<button class="act2" data-act="gotoCrew" data-sub="upgrades"><span class="i">${uiIco('ops')}</span>Troops<span class="c">upgrade</span></button>`);
+  if (b.t === 'clinic' && b.lv >= 1 && P.clinicBuilt(s)) btns.push(`<button class="act2 red" data-act="openClinic"><span class="i">${uiIco('safehouse')}</span>Beds<span class="c">${s.clinic.length}/${P.clinicSlots(s)}</span></button>`);
   if (b.t === 'workshop' && b.lv >= 1) btns.push(`<button class="act2 red" data-act="openWorkshop"><span class="i">${ico('metal')}</span>Workshop<span class="c">craft</span></button>`);
-  if (b.t === 'factory' && b.lv >= 1) btns.push(`<button class="act2 red" data-act="openFactory"><span class="i">⚙</span>Bench<span class="c">craft</span></button>`);
-  if (b.t === 'family') btns.push(`<button class="act2" data-act="family"><span class="i">🤝</span>Family<span class="c">soon</span></button>`);
-  if (d.turret || b.t === 'den') btns.push(`<button class="act2" data-act="gotoCity"><span class="i">⚔</span>Raid<span class="c">rivals</span></button>`);
+  if (b.t === 'factory' && b.lv >= 1) btns.push(`<button class="act2 red" data-act="openFactory"><span class="i">${uiIco('gear')}</span>Bench<span class="c">craft</span></button>`);
+  if (b.t === 'family') btns.push(`<button class="act2" data-act="family"><span class="i">${uiIco('crew')}</span>Family<span class="c">soon</span></button>`);
+  if (d.turret || b.t === 'den') btns.push(`<button class="act2" data-act="gotoCity"><span class="i">${uiIco('swords')}</span>Raid<span class="c">rivals</span></button>`);
   btns.push(`<button class="act2" data-act="moveB" data-id="${b.id}"><span class="i">✥</span>Move<span class="c">&nbsp;</span></button>`);
   btns.push(`<button class="act2" data-act="infoB" data-id="${b.id}"><span class="i">ℹ</span>Info<span class="c">&nbsp;</span></button>`);
   const status = b.job ? `${b.job.kind === 'build' ? 'Building' : `Upgrading to Lv ${b.job.toLv}`} · <span data-live="jobleft">${dur((b.job.endsAt - now) / 1000)}</span>` : statLine(ctx, b);
-  return `<div class="selbar"><div class="col grow" style="min-width:150px"><b class="h">${d.name}${b.lv ? ` <span class="lvtag">Lv ${b.lv}</span>` : ''}</b><span class="tiny dim">${status}</span></div>${btns.join('')}</div>`;
+  return `<div class="selbar"><div class="col grow" style="min-width:140px"><b class="h">${d.name}${b.lv ? ` <span class="lvtag">Lv ${b.lv}</span>` : ''}</b><span class="tiny dim">${status}</span></div>${btns.join('')}<button class="selx" data-act="deselBase" aria-label="Close">×</button></div>`;
 }
 
 export function live(ctx, now) {
@@ -336,14 +338,17 @@ export const actions = {
   claimObj(ctx) { const r = M.claimObjective(ctx.state); if (r.ok) { Audio.play('collect'); ctx.toast('Reward: ' + rewardTextPlain(r.reward)); } ctx.render(); },
   objHint(ctx) { const o = M.currentObjective(ctx.state); if (o) ctx.toast(o.text); },
   openBuild(ctx) { const u = ui(ctx); u.place = null; syncGhost(ctx); ctx.modal(buildMenu(ctx), { cls: 'wide' }); },
+  deselBase(ctx) { const u = ui(ctx); u.sel = null; u.place = null; syncGhost(ctx); panel(ctx); },
+  introBuildWorkshop(ctx) { ctx.closeModal?.(true); enterPlace(ctx, 'workshop'); },
   buildCat(ctx, el) { ui(ctx).cat = el.dataset.cat; const sh = document.querySelector('.overlay .sheet'); if (sh) sh.innerHTML = '<button class="x" data-act="closeModal">✕</button>' + buildMenu(ctx); },
   pickBuild(ctx, el) {
     const t = el.dataset.type, s = ctx.state;
     const info = BS.unlockInfo(s, t);
     if (!info.ok) return ctx.toast(info.reason);
     const d = BUILDINGS[t];
-    if (!afford(s, d.res, costOf(t, 1))) return ctx.toast(`Not enough ${resName(d.res)}`);
-    if (timeOf(t, 1) > 0 && BS.buildersFree(s) < 1) return ctx.toast('All builders are busy. Finish a job or hire another builder.');
+    const introWs = t === 'workshop' && s.intro && s.intro.step === 'craft' && !s.base.buildings.some((x) => x.t === 'workshop');
+    if (!introWs && !afford(s, d.res, costOf(t, 1))) return ctx.toast(`Not enough ${resName(d.res)}`);
+    if (!introWs && timeOf(t, 1) > 0 && BS.buildersFree(s) < 1) return ctx.toast('All builders are busy. Finish a job or hire another builder.');
     ctx.closeModal(true);
     enterPlace(ctx, t);
   },

@@ -199,10 +199,11 @@ export function startBuild(state, type, x, y, now) {
   const u = unlockInfo(state, type);
   if (!u.ok) return { ok: false, reason: u.reason };
   if (!canPlace(state.base, type, x, y)) return { ok: false, reason: 'Something is in the way' };
-  const t = timeOf(type, 1);
+  const introWs = type === 'workshop' && state.intro && state.intro.step === 'craft' && !state.base.buildings.some((x) => x.t === 'workshop');
+  const t = introWs ? 0 : timeOf(type, 1);
   if (t > 0 && buildersFree(state) < 1) return { ok: false, reason: 'All builders are busy' };
-  const cost = costOf(type, 1);
-  if (!spend(state, d.res, cost)) return { ok: false, reason: `Not enough ${RES_LABEL[d.res] || d.res}` };
+  const cost = introWs ? 0 : costOf(type, 1);
+  if (cost > 0 && !spend(state, d.res, cost)) return { ok: false, reason: `Not enough ${RES_LABEL[d.res] || d.res}` };
   const b = { id: 'b' + state.base.nextId++, t: type, x, y, lv: 0, till: 0, job: null, lt: false };
   if (t > 0) b.job = { kind: 'build', toLv: 1, endsAt: now + t * 1000, total: t };
   else b.lv = 1;

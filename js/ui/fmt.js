@@ -60,7 +60,16 @@ export const uiIco = (name, cls = 'ui-ico') => {
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 };
 
-export const ico = (r, cls = 'ico-img') => `<img loading="lazy" decoding="async" class="${cls}" src="${ICO[r] || ICO.cash}" alt="${resName(r)}">`;
+const CASH_SVG = `<svg class="ico-svg ico-cash" viewBox="0 0 24 24" aria-hidden="true">
+  <rect x="2" y="7" width="18" height="11" rx="2" fill="#1d4d32" stroke="#5cc47f" stroke-width="1.4"/>
+  <rect x="4" y="5" width="18" height="11" rx="2" fill="#276942" stroke="#8de6a8" stroke-width="1.4"/>
+  <circle cx="13" cy="10.5" r="3.4" fill="#153b25" stroke="#e0b854" stroke-width="1.2"/>
+  <path d="M13 8.3v4.4M11.9 9.5c0-.6.5-1 1.1-1s1.1.3 1.1.9c0 .6-.5.8-1.1 1-.6.2-1.1.4-1.1 1s.5.9 1.1.9 1.1-.4 1.1-1" fill="none" stroke="#f5d57a" stroke-width="1.15" stroke-linecap="round"/>
+</svg>`;
+export const ico = (r, cls = 'ico-img') => {
+  if (r === 'cash') return CASH_SVG.replace('ico-svg ico-cash', `ico-svg ico-cash ${cls}`);
+  return `<img loading="lazy" decoding="async" class="${cls}" src="${ICO[r] || ICO.cash}" alt="${resName(r)}">`;
+};
 export function dur(sec) {
   sec = Math.max(0, Math.ceil(sec));
   if (sec < 60) return `${sec}s`;
