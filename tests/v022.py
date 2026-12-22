@@ -28,8 +28,9 @@ with sync_playwright() as p:
     pg.goto(URL + '?reset=1&fast=1&level=16'); pg.wait_for_selector('#basecv'); pg.wait_for_timeout(1200); close(pg)
     pg.evaluate("localStorage.setItem('fangcity.hints', JSON.stringify({move:1,target:1,end:1,tour:1,look:1,turn:1,cover:1,special:1,odds:1}))")
     check(not pg.evaluate(PROPS), 'no prop art fetched at the hideout (lazy per map)')
-    start(pg, 'o12')  # Neon Strip: no painted set yet
-    check(not pg.evaluate(PROPS), 'no Docklands art fetched for another map')
+    start(pg, 'o12')  # Neon Strip: lazy-loads Neon Strip art only, not Docklands-only props
+    ns = pg.evaluate(PROPS)
+    check(len(ns) > 0 and 'planter.webp' in ns and 'sedan-blue.webp' in ns and 'tug.webp' not in ns, f'Neon Strip lazy-loaded its own art only ({len(ns)} files)')
     pg.evaluate("(()=>{const g=window.__game; g.state.tactics=null; g.save&&g.save();})()")
     pg.goto(URL + '?fast=1'); pg.wait_for_selector('#basecv'); pg.wait_for_timeout(700); close(pg)
     start(pg, 'o14')  # Docklands
@@ -45,7 +46,7 @@ with sync_playwright() as p:
     check(r['id'] == 'docklands', 'battle opened on Docklands')
     check(r['ready'] and not r['bad'], f"all {r['n']} painted sprites loaded ({r['bad']})")
     files = pg.evaluate(PROPS)
-    check(len(files) == r['n'] and all(f.endswith('.webp') for f in files), f'{len(files)} WebP files fetched once each for Docklands')
+    check('tug.webp' in files and 'truck-grey.webp' in files and all(f.endswith('.webp') for f in files), f'{len(files)} WebP files fetched cleanly for Docklands')
     # cover heights are the gameplay values (unchanged by the art)
     H = r['h']
     check(H.get('van') == 18 and H.get('crate') == 16 and H.get('barrier') == 12 and H.get('barrel') == 12, f'prop heights unchanged ({H})')

@@ -880,14 +880,26 @@ export function drawYardProp(g, t, sx, sy, z, now) {
     if (d === 'van' || d === 'wreck' || d === 'car' || (t.partner && !t.sub && propDef(d) && propDef(d).size === 2)) { ox = mir ? 96 : 34; w0 = 130; }
     if (d === 'tree') { ox += 10; w0 += 20; }
     if (d === 'container' && t.run) { const ex = 24 + (t.run.n - 1) * HX * 0.5; if (!mir) ox += ex; w0 += ex; }
-    const oy = HY + H + 14, h0 = oy + HY + 12;
+    let oy = HY + H + 14, h0 = oy + HY + 12;
     const ck = t.__cut || 0;
     if (ck > 0 && ck < 1) return paintProp(g, t, sx, sy, z, now);
     const am = artMap(t);
+    // Ensure sprite cache canvas never clips tall or wide painted sprites
+    if (am) {
+      const pn = artName(am, t, d), pd = pn && PA.def(am, pn), pi = pn && PA.img(am, pn);
+      if (pd && pi && pd.fp) {
+        const rr = PA.rect(pd, pi, 0, 0, 1);
+        const l0 = mir ? -rr.x - rr.w : rr.x, r0 = mir ? -rr.x : rr.x + rr.w;
+        ox = Math.max(ox, Math.ceil(-l0) + 10);
+        w0 = Math.max(w0, ox + Math.ceil(r0) + 10);
+        oy = Math.max(oy, Math.ceil(-rr.y) + 10);
+        h0 = Math.max(h0, oy + Math.ceil(rr.y + rr.h) + 14);
+      }
+    }
     const key = `${d}|${t.hue}|${t.cut}|${t.stack}|${ck >= 1 ? 'cut' : ''}|${t.dir || ''}${am ? '|A' + PA.ver() : ''}`;
     cached(g, t, key, sx, sy, z, ox, oy, w0, h0, (cg, x, y, k) => paintProp(cg, t, x, y, k, now));
-    // v0.22: lit headlights / glowing embers on the painted vehicles, live over the lit sprite
-    if (am && (d === 'van' || d === 'car')) PA.headlights(g, am, artName(am, t, d), sx, sy, z, t.dir === 'S', now);
+    // v0.22–v0.25: lit headlights / glowing embers on the painted vehicles, live over the lit sprite
+    if (am && (d === 'van' || d === 'car' || d === 'sedan')) PA.headlights(g, am, artName(am, t, d), sx, sy, z, t.dir === 'S', now);
     else if (am && d === 'wreck') PA.embers(g, am, 'truck-wreck', sx, sy, z, t.dir === 'S', now);
     return true;
   }
@@ -924,17 +936,33 @@ function paintProp(g, t, sx, sy, z, now) {
 }
 
 // v0.22: painted prop art (see propart.js). Returns false to fall back to the code-drawn prop.
+const DIRECT_ART = {
+  planter: 'planter', dumpster: 'dumpster', bin: 'bin', phone_box: 'phone-box',
+  bus_shelter: 'bus-shelter', bench: 'bench', postbox: 'postbox', skip: 'skip',
+  tree: 'tree', hedge: 'hedge', reeds: 'reeds', stump: 'stump',
+  traps: 'traps', still: 'still', lantern: 'lantern', stilt_shack: 'stilt-shack',
+  rusty_boat: 'rusty-boat', forklift: 'forklift', gas_tank: 'gas-tank',
+  crane_base: 'crane-base', fish_stall: 'fish-stall', ice_box: 'ice-box',
+  warehouse: 'warehouse', press: 'press', pipes: 'pipes', beams: 'beams',
+  scrap: 'scrap', workbench: 'workbench', conveyor: 'conveyor', wagon: 'wagon',
+  neon_shop: 'neon-shop', neon_sign: 'neon-sign', speakers: 'speakers',
+  booth: 'booth', rope: 'rope', garage: 'garage', tyres: 'tyres',
+};
+const CUT_FALLBACK = new Set(['warehouse', 'neon_shop', 'stilt_shack', 'garage', 'press', 'crane_base', 'wagon', 'phone_box', 'neon_sign', 'shelf']);
+const BIG_SHADOW = new Set(['van', 'car', 'wreck', 'sedan', 'warehouse', 'neon_shop', 'stilt_shack', 'garage', 'press', 'wagon', 'conveyor', 'rusty_boat']);
 function artName(m, t, d) {
+  if ((t.__cut > 0) && CUT_FALLBACK.has(d)) return null;
   const inf = tileInfo(t), h = hash(inf.x, inf.y, 7);
   if (d === 'van' || d === 'car') return PA.vehicleArt(t, h);
+  if (d === 'sedan') return PA.sedanArt(t, h);
   if (d === 'wreck') return 'truck-wreck';
   if (d === 'crate') return PA.crateArt(Math.floor(hash(inf.x, inf.y, 2) * 3), h);
   if (d === 'barrier') return h < 0.5 ? 'barrier-yellow' : 'barrier-red';
   if (d === 'barrel') return 'barrel-red';
   if (d === 'barrelWreck') return 'barrel-wreck';
   if (d === 'desk' && !(t.hue === 'cafe' || t.hue === 'club' || t.hue === 'shop')) return 'desk';
-  if (d === 'shelf' && !(t.__cut > 0)) return 'shelf';
-  return null;
+  if (d === 'shelf') return 'shelf';
+  return DIRECT_ART[d] || null;
 }
 function paintArt(g, m, t, d, sx, sy, z, now) {
   if (d === 'burn') {
@@ -945,10 +973,15 @@ function paintArt(g, m, t, d, sx, sy, z, now) {
   }
   if (d === 'lamp') return !(t.__cut > 0) && drawLampArt(g, m, sx, sy, z, now);
   if (d === 'boat') return drawBoatArt(g, m, t, sx, sy, z, now);
+  if (d === 'bollard') {
+    const im = PA.img(m, 'bollard'); if (!im) return false;
+    const w = 10 * z, h = w * im.height / im.width;
+    g.fillStyle = 'rgba(0,0,0,0.42)'; g.beginPath(); g.ellipse(sx, sy + 1.2 * z, 5 * z, 2.5 * z, 0, 0, Math.PI * 2); g.fill();
+    g.drawImage(im, sx - w / 2, sy + 1.5 * z - h, w, h); return true;
+  }
   const n = artName(m, t, d);
   if (!n) return false;
-  const big = d === 'van' || d === 'car' || d === 'wreck';
-  return PA.blit(g, m, n, sx, sy, z, big ? 0.7 : 0.5);
+  return PA.blit(g, m, n, sx, sy, z, BIG_SHADOW.has(d) ? 0.7 : 0.5);
 }
 
 // ---------- scenery (not gameplay): border fences, bollards, backdrop ----------
