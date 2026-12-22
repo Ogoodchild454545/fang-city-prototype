@@ -204,6 +204,28 @@ with sync_playwright() as p:
             for hidden_k in ('insp', 'abar', 'hero', 'tray', 'zin', 'zout', 'zfit', 'queue'):
                 if hidden_k in bx_act: fails.append((f'{VW}x{VH} acting-{hidden_k}-visible', bx_act[hidden_k]))
             pg.evaluate("(()=>{const c=window.__game;c.sub.tactics.busy=0;c.render();})()")
+            # v0.24.34: 5 and 6 portraits in the turn order with END TURN · 0 AP (and Give up?) showing, plus no generic
+            # yellow tip on a later mission (Oliver's Prologue 3/5 screenshot)
+            for n_units in (5, 6):
+                info = pg.evaluate("""(n)=>{const c=window.__game,b=c.state.tactics;const a=b.units.find(u=>u.uid===b.acting)||b.units.find(u=>u.side==='player');
+                  b.acting=a.uid;b.side='player';a.ap=0;a.moved=1;
+                  const base=b.units.filter(u=>b.queue.includes(u.uid));let k=0;
+                  while(b.queue.length<n){const src=b.units[k%b.units.length];const cp={...src,uid:'xq'+b.queue.length,x:0,y:Math.min(b.map.h-1,b.queue.length)};b.units.push(cp);b.queue.push(cp.uid);k++;}
+                  if(b.queue.length>n) b.queue=b.queue.slice(0,n);
+                  c.sub.tactics.busy=0;c.sub.tactics.inspect=null;c.sub.tactics.retreatArm=0;c.render();
+                  return {q:document.querySelectorAll('.tqueue .tq').length,inbar:!!document.querySelector('.tbar .tqueue'),end:document.querySelector('[data-act=endTacticsTurn]').textContent.trim(),label:b.label,intro:b.intro||0,tutorial:b.tutorial||0,hint:(document.querySelector('.thint')||{}).innerText||null};}""", n_units)
+                pg.wait_for_timeout(300)
+                bx = snap(pg, sa, f'queue{n_units}-0ap')
+                tag = f'{VW}x{VH}{"-notch" if sa else ""} queue{n_units}-0ap'
+                if info['q'] < n_units or not info['inbar']: fails.append((tag, f'expected {n_units} portraits inside .tbar, got {info}'))
+                if '0 AP' not in info['end']: fails.append((tag, f'expected END TURN · 0 AP, got {info["end"]}'))
+                hid = pg.evaluate("(document.querySelector('.thint')||{dataset:{}}).dataset.id || ''")
+                if not info['intro'] and not info['tutorial'] and info['hint'] and not (hid.startswith('adv-') or hid.startswith('skill-') or hid in ('bleed', 'loot-drop')):
+                    fails.append((tag, f'generic yellow tip ({hid}) on a later mission: {info["hint"]}'))
+                arm_giveup(pg)
+                snap(pg, sa, f'queue{n_units}-0ap-giveup')
+                pg.wait_for_timeout(3100); pg.evaluate("window.__game.render()")
+            pg.evaluate("(()=>{const c=window.__game,b=c.state.tactics;b.units=b.units.filter(u=>!String(u.uid).startsWith('xq'));b.queue=b.queue.filter(id=>!String(id).startsWith('xq'));c.render();})()")
             pg.evaluate("document.documentElement.style.setProperty('--sal','59px');document.documentElement.style.setProperty('--sar','59px');window.__game.render();")
             pg.wait_for_timeout(300)
             bx = pg.evaluate(BOXJS); ov = mute_clear(bx); checks += 1

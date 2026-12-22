@@ -2722,7 +2722,7 @@ export const ADV_STEPS = [
   { id: 'adv-overwatch',
     when: ({ b, u, a }) => b.intro === 2 && (b.units.some((q) => q.side === 'enemy' && q.hp > 0 && q.overwatch) || !!((pvOf(b, u, a) || {}).overwatch || []).length),
     spot: ({ b }) => { const o = b.units.find((q) => q.side === 'enemy' && q.hp > 0 && q.overwatch); return o ? { x: o.x, y: o.y } : null; },
-    html: ({ b }) => { const o = b.units.find((q) => q.side === 'enemy' && q.hp > 0 && q.overwatch); return `<b>Overwatch</b> (the eye): ${o ? nm(o) : 'a rival'} skipped his attack to watch. He shoots the first piece that moves in his sight (−15% aim). Stay out of view, or make him waste it.`; } },
+    html: ({ b }) => { const o = b.units.find((q) => q.side === 'enemy' && q.hp > 0 && q.overwatch); return `<b>Overwatch</b>: ${o ? nm(o) : 'a rival'} is watching and shoots the first piece that moves in sight (−15% aim). Stay hidden or bait the shot.`; } },
   { id: 'adv-cover',
     when: ({ b, u, a }) => b.intro === 2 && ((pvOf(b, u, a) || {}).cover || 0) > 0,
     html: () => '<b>Cover</b> only blocks shots from its side. Low things (crates, barriers, barrels): <b>half</b>, −20 to hit. Tall things (containers, vans, walls): <b>full</b>, −40.' },
@@ -2772,21 +2772,44 @@ export const ADV_STEPS = [
 
 function battleHint(b, u, actor) {
   if (b.pvp || b.status !== 'active' || !actor || actor.side !== 'player' || b.side !== 'player' || u.busy) return null;
-  return runSteps(b.intro ? [...INTRO_BATTLE_STEPS, ...BATTLE_STEPS] : BATTLE_STEPS, { b, u, a: actor }, u.hintOff || {});
+  return runSteps(BATTLE_STEPS, { b, u, a: actor }, u.hintOff || {});
 }
 
-// which tip shows now: the docks lesson in Mission 1, the advanced notes in Mission 2, else the usual steps
+// v0.24.34 (Oliver): yellow tips only in the first tutorial fights, or once for a genuinely new mechanic / skill.
+const firstFight = (b) => b.intro === 1 || !!b.tutorial;
+// advanced notes that only make sense as Mission 2 story beats stay there; the rest fire once, the first time the
+// mechanic shows up in any later fight
+const LATER_ONCE = ADV_STEPS.filter((s) => s.id !== 'adv-order');
+const laterSteps = (b) => (b.intro === 2 ? ADV_STEPS : LATER_ONCE).map((s) => (s.id.startsWith('adv-') && b.intro !== 2
+  ? { ...s, when: (c) => s.when({ ...c, b: { ...c.b, intro: 2 } }) } : s));
+const STARTER_SKILLS = ['shot', 'melee', 'pounce'];
+// a skill / kit item the acting piece can use now that has never been explained: one short, dismissable callout, once per skill
+function newSkillHint(b, u, a) {
+  if (!a || a.side !== 'player') return null;
+  const seen = learned(), off = u.hintOff || {};
+  for (const ab of T.abilitiesOf(a)) {
+    if (STARTER_SKILLS.includes(ab.id) || BASIC.includes(ab.kind) && STARTER_SKILLS.includes(ab.kind)) continue;
+    const id = 'skill-' + ab.id;
+    if (seen[id] || off[id] || ab.gear || T.cooldownLeft(a, ab.id) > 0 || a.ap < (ab.ap || 0)) continue;
+    return { id, once: true, glow: `.tabl[data-mode="${ab.id}"]`, html: `New skill: <b>${esc(ab.name)}</b> (${ab.ap} AP). ${esc(shortText(plainOf(ab)))}. Tap it to see how it works.` };
+  }
+  if ((a.medkits || 0) > 0 && a.ap >= 2 && !seen['skill-medkit'] && !off['skill-medkit']) {
+    return { id: 'skill-medkit', once: true, glow: '.tabl[data-mode="medkit"]', html: `New kit: <b>Medkit</b> (2 AP). Heals ${nm(a)} or an ally next to him. Tap it to see how it works.` };
+  }
+  return null;
+}
+
+// which tip shows now: the docks lesson in Mission 1 and the Street lesson keep their teaching tips; every later
+// fight only shows the Mission 2 notes / once-only new-mechanic notes and a once-only callout for a new skill
 function pickHint(b, u, actor) {
   if (u.touring) return null;
   if (b.intro === 1) return lesson1(b, u, actor) || coach(b, u);
-  const h = battleHint(b, u, actor);
-  if (h) return h;
-  if (actor && actor.side === 'player' && b.side === 'player' && !u.busy && b.status === 'active') {
-    const loot = runSteps(ADV_STEPS.filter((s) => s.id === 'loot-drop'), { b, u, a: actor }, u.hintOff || {});
-    if (loot) return loot;
-    if (b.intro === 2) { const a = runSteps(ADV_STEPS, { b, u, a: actor }, u.hintOff || {}); if (a) return a; }
-  }
-  return coach(b, u);
+  if (b.tutorial) return battleHint(b, u, actor) || coach(b, u);
+  if (b.pvp || b.status !== 'active' || !actor || actor.side !== 'player' || b.side !== 'player' || u.busy) return null;
+  if (b.intro === 2) { const st = runSteps(INTRO_BATTLE_STEPS, { b, u, a: actor }, u.hintOff || {}); if (st) return st; }
+  const a = runSteps(laterSteps(b), { b, u, a: actor }, u.hintOff || {});
+  if (a) return a;
+  return newSkillHint(b, u, actor);
 }
 
 function coach(b, u) {
@@ -3036,12 +3059,12 @@ export function render(ctx) {
     <canvas id="tacv"></canvas><div class="tvig"></div>
     <div class="tbar">
       <div class="tturn">${esc(turnLbl)} · ${esc(b.label)} · T${b.turn}${b.highStakes ? ' · <b class="hsflag">HIGH STAKES</b>' : ''}</div>
+      ${queueHtml(b)}
       <div class="ttimer" id="ttimer"></div>
       ${(() => { const armed = (ui(ctx).retreatArm || 0) > performance.now() - 3000; return `<button class="btn tiny ${armed ? 'red' : 'dim'}" data-act="retreatFight">${armed ? 'Give up?' : 'Retreat'}</button>`; })()}
       <button class="btn tiny tspeed ${SPEED === 2 ? 'fast' : 'dim'}" data-act="tspeed" title="Battle speed (1× / 2×)">${SPEED}×</button>
       <button class="btn red ${canAct && actor.ap <= 0 ? 'pulse' : ''} ${glowEnd ? 'tglow' : ''}" data-act="endTacticsTurn" ${canAct ? '' : 'disabled'}>${canAct && actor.ap <= 0 ? 'End turn · 0 AP' : 'End turn'}</button>
     </div>
-    ${queueHtml(b)}
     ${banner}
     <div class="tzoom"><button data-act="tzoom" data-z="in" aria-label="Zoom in">+</button><button data-act="tzoom" data-z="out" aria-label="Zoom out">−</button><button data-act="tzoom" data-z="fit" aria-label="Fit board">⤢</button></div>
     ${inspectHtml(b, u)}
