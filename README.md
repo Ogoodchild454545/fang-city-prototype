@@ -1,4 +1,4 @@
-# Fang City: Animal Gangs (playable prototype v0.25.2)
+# Fang City: Animal Gangs (playable prototype v0.25.3)
 
 Dark, modern-day animal gangster game for phones, played in **landscape**. Build a free-form hideout on an
 isometric dusk wasteland (clear junk, place and upgrade buildings, collect cash and Rep), train a mixed

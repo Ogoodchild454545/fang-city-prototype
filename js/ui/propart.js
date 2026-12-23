@@ -145,11 +145,11 @@ export const SETS = {
     'barrier-yellow', 'barrier-red', 'barrel-red', 'barrel-burn', 'barrel-wreck',
     'lamp', 'tug', 'desk', 'shelf', 'bollard', 'container-tex',
   ]),
+  // v0.25.3 clean high street: only the sprites this layout (and its wrecks) can draw
   neon_strip: makeSet([
-    'neon-shop', 'dumpster', 'neon-sign', 'bin', 'phone-box', 'bus-shelter', 'lamp',
-    'sedan-blue', 'sedan-black', 'sedan-red', 'sedan-taxi', 'truck-wreck',
-    'bollard', 'barrel-red', 'barrel-wreck', 'planter', 'barrier-yellow', 'barrier-red',
-    'crate-wood', 'crate-wrap', 'crate-steel', 'tyres',
+    'neon-shop', 'bus-shelter', 'skip',
+    'sedan-blue', 'sedan-taxi', 'truck-wreck',
+    'barrel-red', 'barrel-wreck', 'barrier-yellow', 'barrier-red',
   ]),
   fish_wharf: makeSet([
     'warehouse', 'container-tex', 'bollard', 'crane-base', 'tug', 'fish-stall', 'lamp',

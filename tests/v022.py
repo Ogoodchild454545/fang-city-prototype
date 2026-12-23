@@ -30,7 +30,7 @@ with sync_playwright() as p:
     check(not pg.evaluate(PROPS), 'no prop art fetched at the hideout (lazy per map)')
     start(pg, 'o12')  # Neon Strip: lazy-loads Neon Strip art only, not Docklands-only props
     ns = pg.evaluate(PROPS)
-    check(len(ns) > 0 and 'planter.webp' in ns and 'sedan-blue.webp' in ns and 'tug.webp' not in ns, f'Neon Strip lazy-loaded its own art only ({len(ns)} files)')
+    check(len(ns) > 0 and 'skip.webp' in ns and 'sedan-blue.webp' in ns and 'planter.webp' not in ns and 'tug.webp' not in ns, f'Neon Strip lazy-loaded its own art only ({len(ns)} files)')
     pg.evaluate("(()=>{const g=window.__game; g.state.tactics=null; g.save&&g.save();})()")
     pg.goto(URL + '?fast=1'); pg.wait_for_selector('#basecv'); pg.wait_for_timeout(700); close(pg)
     start(pg, 'o14')  # Docklands
