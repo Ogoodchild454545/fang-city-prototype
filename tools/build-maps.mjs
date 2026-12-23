@@ -9,6 +9,8 @@ const add = (k) => { maps.push(k); return k; };
 const sideSpawns = (k, rows = [5, 10]) => { k.spawn('P', 1, rows[0], 2, rows[1]); k.spawn('E', k.w - 3, k.h - 1 - rows[1], k.w - 2, k.h - 1 - rows[0]); };
 
 // ---------------- Docklands: Fish Market Wharf ----------------
+// v0.25.2 layout: two market stall rows make tight alleys either side of the lorry lane (the open
+// forklift loading lane), gas tanks sit by the warehouse fronts and the ice-box stacks.
 {
   const k = add(new MapKit({ id: 'fish_wharf', name: 'Fish Market Wharf', theme: 'docklands', env: { time: 'night', weather: 'rain' }, notes: 'Night market on the quay: stalls, ice boxes, forklifts and a crane base. Watch the gas tanks.' }));
   k.ground('~', 0, 0, 2, 15).ground('=', 3, 0, 3, 15);
@@ -16,41 +18,58 @@ const sideSpawns = (k, rows = [5, 10]) => { k.spawn('P', 1, rows[0], 2, rows[1])
   k.obj('warehouse', 9, 0, { hue: 'blue' }).obj('warehouse', 13, 0, { hue: 'rust' });
   k.obj('boat', 1, 3, { hue: 'tug' }).obj('boat', 1, 11, { hue: 'work' });
   k.spawn('P', 4, 4, 5, 11); k.spawn('E', 19, 4, 20, 11);
-  // market stalls in two rows
-  for (const [x, y, h] of [[8, 3, 'red'], [10, 3, 'blue'], [13, 3, 'green'], [8, 12, 'green'], [11, 12, 'red'], [13, 12, 'blue']]) k.obj('fish_stall', x, y, { hue: h, dir: 'E' });
-  k.props('x', [[7, 5], [15, 10], [12, 6]]);
-  k.obj('ice_box', 9, 5).obj('ice_box', 13, 10).obj('ice_box', 16, 5).obj('ice_box', 6, 10);
-  k.obj('crane_base', 11, 9).obj('crane_base', 16, 2);
-  k.obj('forklift', 7, 9, { dir: 'E', hue: 'yellow' }).obj('forklift', 15, 6, { dir: 'S', hue: 'orange' });
-  k.obj('container', 17, 12, { len: 2, dir: 'E', hue: 'teal' }).obj('container', 18, 1, { len: 1, dir: 'S', hue: 'red', stack: 2 });
+  // north market: stall rows at y=4 and y=6 with a one-tile market alley between them
+  for (const [x, y, h] of [[7, 4, 'red'], [9, 4, 'blue'], [12, 4, 'green'], [6, 6, 'green'], [8, 6, 'red'], [11, 6, 'blue']]) k.obj('fish_stall', x, y, { hue: h, dir: 'E' });
+  // south market: stall rows at y=9 and y=11, offset from the north rows
+  for (const [x, y, h] of [[10, 9, 'green'], [13, 9, 'red'], [15, 9, 'blue'], [9, 11, 'blue'], [12, 11, 'green'], [14, 11, 'red']]) k.obj('fish_stall', x, y, { hue: h, dir: 'E' });
+  // ice boxes stacked at the ends of the stall rows
+  k.obj('ice_box', 6, 4).obj('ice_box', 14, 6).obj('ice_box', 7, 9).obj('ice_box', 16, 11);
+  // lorry lane: forklifts and crates left on the loading lane
+  k.obj('forklift', 6, 8, { dir: 'E', hue: 'yellow' }).obj('forklift', 16, 7, { dir: 'S', hue: 'orange' });
+  k.props('x', [[10, 7], [13, 8], [17, 8]]);
+  k.obj('crane_base', 15, 5).obj('crane_base', 18, 12);
+  k.obj('container', 19, 12, { len: 2, dir: 'E', hue: 'teal' }).obj('container', 18, 1, { len: 1, dir: 'S', hue: 'red', stack: 2 });
   k.obj('container', 6, 1, { len: 2, dir: 'E', hue: 'mustard' });
-  k.obj('gas_tank', 17, 9).obj('gas_tank', 6, 7);
-  k.props('b', [[10, 7], [14, 14]]);
-  k.obj('bollard', 4, 2).obj('bollard', 4, 13).obj('traps', 5, 14).obj('traps', 18, 14);
+  // hazards by the warehouse fronts and beside the ice-box stacks
+  k.obj('gas_tank', 12, 1).obj('gas_tank', 15, 2);
+  k.props('b', [[6, 5], [16, 10]]);
+  k.obj('bollard', 4, 2).obj('bollard', 4, 13).obj('traps', 5, 14).obj('traps', 12, 13);
   k.props('l', [[4, 6], [12, 8], [20, 3], [20, 13]]);
   k.prop('B', 18, 7);
 }
 
 // ---------------- Velvet Den: Neon Strip ----------------
+// v0.25.2 layout: cars parked along both kerbs, street furniture on the pavements as two side
+// flanking routes, the zebra crossing left open as the kill zone, a barrel by the dumpster alley.
 {
   const k = add(new MapKit({ id: 'neon_strip', name: 'Neon Strip', theme: 'velvet', notes: 'A wet night street: shopfronts both sides, parked cars that go up when shot.' }));
   k.ground('p', 0, 0, 21, 4).ground('p', 0, 11, 21, 15).ground('a', 0, 5, 21, 10);
   k.ground('p', 9, 5, 12, 10); // central crossing
   sideSpawns(k, [5, 10]);
-  k.sym('neon_shop', 4, 0, { hue: 'pink', hue2: 'cyan' });
-  k.sym('neon_shop', 9, 0, { hue: 'amber', hue2: 'pink' });
-  k.sym('neon_shop', 15, 0, { hue: 'cyan', hue2: 'amber' });
-  k.sym('sedan', 5, 4, { dir: 'E', hue: 'red', hue2: 'taxi' });
-  k.sym('sedan', 15, 5, { dir: 'E', hue: 'black', hue2: 'blue' });
-  k.sym('dumpster', 1, 1, { dir: 'E', hue: 'green' });
-  k.sym('bin', 8, 3).sym('bin', 14, 2);
-  k.sym('phone_box', 12, 3);
-  k.sym('planter', 7, 7).sym('planter', 10, 9);
-  k.sym('bollard', 9, 5);
-  k.sym('bus_shelter', 18, 3, { dir: 'E' });
-  k.sym('neon_sign', 3, 2, { hue: 'pink', hue2: 'cyan' });
-  k.symProp('x', [[4, 8]]); k.symProp('B', [[13, 7]]); k.symProp('l', [[2, 4], [11, 4]]);
-  k.prop('b', 18, 9); k.prop('b', 3, 6);
+  k.obj('neon_shop', 4, 0, { hue: 'pink' }).obj('neon_shop', 9, 0, { hue: 'amber' }).obj('neon_shop', 15, 0, { hue: 'cyan' });
+  k.obj('neon_shop', 5, 15, { hue: 'amber' }).obj('neon_shop', 11, 15, { hue: 'pink' }).obj('neon_shop', 16, 15, { hue: 'cyan' });
+  // cars parked along the kerbs (north kerb y=5, south kerb y=10), clear of the crossing
+  k.obj('sedan', 3, 5, { dir: 'E', hue: 'red' }).obj('sedan', 16, 5, { dir: 'E', hue: 'black' });
+  k.obj('sedan', 6, 10, { dir: 'E', hue: 'blue' }).obj('sedan', 16, 10, { dir: 'E', hue: 'taxi' });
+  // north pavement: dumpster alley, bins, planters, phone box, bus shelter
+  k.obj('dumpster', 1, 2, { dir: 'E', hue: 'green' });
+  k.obj('bin', 3, 3).obj('bin', 14, 3);
+  k.obj('planter', 6, 3).obj('planter', 17, 4);
+  k.obj('phone_box', 12, 3);
+  k.obj('bus_shelter', 19, 3, { dir: 'E' });
+  k.obj('neon_sign', 3, 1, { hue: 'pink' });
+  // south pavement
+  k.obj('dumpster', 20, 13, { dir: 'E', hue: 'green' });
+  k.obj('bus_shelter', 2, 12, { dir: 'E' });
+  k.obj('planter', 5, 12).obj('planter', 13, 12);
+  k.obj('phone_box', 9, 12);
+  k.obj('bin', 7, 13).obj('bin', 16, 12);
+  k.obj('neon_sign', 18, 14, { hue: 'cyan' });
+  // road: one crate spill and one roadwork barrier break the long sightlines without filling the road
+  k.prop('x', 8, 6); k.prop('B', 13, 9); k.prop('B', 6, 9);
+  // hazards: barrel by the north dumpster alley, barrel by the south phone box
+  k.prop('b', 2, 3); k.prop('b', 18, 11);
+  k.props('l', [[2, 4], [11, 4], [9, 11], [18, 11]]);
 }
 
 // ---------------- Velvet Den: Club Velvet ----------------
@@ -101,6 +120,8 @@ const sideSpawns = (k, rows = [5, 10]) => { k.spawn('P', 1, rows[0], 2, rows[1])
 }
 
 // ---------------- Iron Claw: Foundry Floor ----------------
+// v0.25.2 layout: presses set apart as sightline blockers that split the floor into pockets, long
+// conveyor belts with crossover gaps as side lanes, gas tanks and barrels beside the presses and skips.
 {
   const k = add(new MapKit({ id: 'foundry', name: 'Foundry Floor', theme: 'ironclaw', notes: 'Inside the works: presses, conveyors, pipe runs and gas tanks. Catwalk grates are flat walkways.' }));
   k.ground('f', 0, 0, 21, 15);
@@ -109,14 +130,27 @@ const sideSpawns = (k, rows = [5, 10]) => { k.spawn('P', 1, rows[0], 2, rows[1])
   k.room('works', 0, 0, 5, 3, { doors: [[3, 3]] });
   k.room('works', 16, 12, 21, 15, { doors: [[18, 12]] });
   k.props('k', [[2, 1]]); k.props('h', [[4, 1]]); k.props('k', [[19, 14]]); k.props('h', [[17, 13]]);
-  k.sym('press', 6, 2, { dir: 'E', hue: 'green', hue2: 'orange' });
-  k.sym('press', 13, 4, { dir: 'S', hue: 'orange', hue2: 'green' });
-  k.sym('conveyor', 4, 11, { dir: 'E' });
-  k.sym('pipes', 8, 5, { dir: 'S' }).sym('pipes', 8, 6, { dir: 'S' });
-  k.sym('gas_tank', 12, 2).sym('scrap', 6, 9).sym('beams', 4, 6, { dir: 'S' });
-  k.sym('workbench', 13, 11, { dir: 'E' }).sym('skip', 17, 3, { dir: 'E', hue: 'yellow' });
-  k.sym('forklift', 15, 7, { dir: 'E', hue: 'orange' });
-  k.symProp('b', [[9, 12], [3, 9]]); k.symProp('x', [[7, 8]]); k.symProp('l', [[9, 1]]);
+  // presses: tall full cover that blocks sightlines
+  k.obj('press', 6, 2, { dir: 'E', hue: 'green' });
+  k.obj('press', 14, 4, { dir: 'S', hue: 'orange' });
+  k.obj('press', 7, 11, { dir: 'S', hue: 'green' });
+  k.obj('press', 12, 12, { dir: 'E', hue: 'orange' });
+  // conveyor belts running north-south at x=4..5 and x=17, with crossover gaps
+  k.obj('conveyor', 4, 5, { dir: 'S' }).obj('conveyor', 4, 10, { dir: 'S' });
+  k.obj('conveyor', 18, 6, { dir: 'S' }).obj('conveyor', 18, 9, { dir: 'S' });
+  // pipe runs and half cover
+  k.obj('pipes', 9, 4, { dir: 'S' }).obj('pipes', 9, 5, { dir: 'S' });
+  k.obj('pipes', 15, 10, { dir: 'E' }).obj('pipes', 16, 10, { dir: 'E' });
+  k.obj('scrap', 6, 9).obj('scrap', 16, 5);
+  k.obj('beams', 8, 6, { dir: 'S' }).obj('beams', 13, 8, { dir: 'E' });
+  k.obj('workbench', 13, 11, { dir: 'E' }).obj('workbench', 8, 3, { dir: 'E' });
+  k.obj('skip', 18, 3, { dir: 'E', hue: 'yellow' }).obj('skip', 3, 12, { dir: 'E', hue: 'yellow' });
+  k.obj('forklift', 15, 8, { dir: 'E', hue: 'orange' }).obj('forklift', 6, 7, { dir: 'E', hue: 'orange' });
+  // hazards beside strong cover: gas tanks by the presses, barrels by the skip and the south press
+  k.obj('gas_tank', 8, 1).obj('gas_tank', 14, 14);
+  k.props('b', [[6, 12], [16, 3], [9, 10]]);
+  k.props('x', [[13, 6], [8, 9]]);
+  k.props('l', [[9, 1], [15, 14]]);
 }
 
 // ---------------- Iron Claw: Rail Sidings ----------------
@@ -186,7 +220,9 @@ const sideSpawns = (k, rows = [5, 10]) => { k.spawn('P', 1, rows[0], 2, rows[1])
 // ---------------- write ----------------
 const ok = [];
 let bad = 0;
+const ONLY = process.argv.slice(2);
 for (const k of maps) {
+  if (ONLY.length && !ONLY.includes(k.id)) continue;
   const pr = k.problems();
   if (pr.length) { bad++; console.log(`✗ ${k.id} layout:`, pr); }
   const j = normalizeMapJson(k.json());
