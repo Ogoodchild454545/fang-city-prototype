@@ -48,6 +48,20 @@ export function blankMapJson(size = 'medium', name = 'New map', theme = 'docklan
   };
 }
 
+// v0.26 painted backdrop: one image plus an affine grid projection in image pixels.
+// origin = image point of grid corner (0,0); u = one tile along +x; v = one tile along +y.
+function cleanBackdrop(b) {
+  if (!b || typeof b !== 'object' || typeof b.src !== 'string') return null;
+  const vec = (a, d) => (Array.isArray(a) && a.length === 2 && a.every((n) => Number.isFinite(+n)) ? [+a[0], +a[1]] : d);
+  const u = vec(b.u, null), v = vec(b.v, null);
+  if (!u || !v || Math.abs(u[0] * v[1] - v[0] * u[1]) < 1e-6) return null;
+  return {
+    src: b.src, w: +b.w || 1920, h: +b.h || 1080,
+    origin: vec(b.origin, [0, 0]), u, v,
+    spriteScale: +b.spriteScale > 0 ? +b.spriteScale : 1,
+  };
+}
+
 // Light structural check + upgrade of older versions. Throws on anything unusable.
 export function normalizeMapJson(j) {
   if (typeof j === 'string') j = JSON.parse(j);
@@ -55,7 +69,9 @@ export function normalizeMapJson(j) {
   if (!(j.version >= 1)) throw new Error('Missing map version.');
   if (j.version > MAP_VERSION) throw new Error(`Map version ${j.version} is newer than this game understands (${MAP_VERSION}).`);
   const w = j.w | 0, h = j.h | 0;
-  if (w < 8 || h < 8 || w > 40 || h > 40) throw new Error('Map size must be between 8 and 40 tiles a side.');
+  // v0.26: painted-backdrop maps may be a shallow street (down to 4 rows).
+  const minH = j.backdrop ? 4 : 8;
+  if (w < 8 || h < minH || w > 40 || h > 40) throw new Error('Map size must be between 8 and 40 tiles a side.');
   const fix = (rows, ch, okSet) => Array.from({ length: h }, (_, y) => {
     const r = String((rows || [])[y] || '');
     let out = '';
@@ -86,6 +102,7 @@ export function normalizeMapJson(j) {
     props: fix(j.props, '.', PROPS),
     spawn: fix(j.spawn, '.', { '.': 1, P: 1, E: 1 }),
     objects,
+    ...(cleanBackdrop(j.backdrop) ? { backdrop: cleanBackdrop(j.backdrop) } : {}),
     ...(j.seats ? { seats: j.seats } : {}),
     notes: String(j.notes || ''),
     ...(j.flavour ? { flavour: j.flavour } : {}),
@@ -195,6 +212,7 @@ export function mapFromJson(input) {
   m.id = j.id; m.name = j.name;
   m.flavour = j.flavour || 'custom';
   m.theme = j.theme; m.env = j.env;
+  if (j.backdrop) m.backdrop = j.backdrop;
   m.source = j;
   return m;
 }
@@ -244,6 +262,7 @@ export function mapToJson(m, meta = {}) {
     theme, env: { ...(m.env || THEMES[theme].env) },
     ground, props, spawn, objects: [...cont, ...objects], notes: meta.notes || '',
   };
+  if (m.backdrop) j.backdrop = m.backdrop;
   if (meta.flavour) j.flavour = meta.flavour;
   if (meta.seats && m.start) j.seats = { player: m.start.player.map((p) => [p.x, p.y]), enemy: m.start.enemy.map((p) => [p.x, p.y]) };
   return j;

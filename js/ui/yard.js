@@ -9,7 +9,44 @@ import * as FX from './mapfx.js';
 import * as PA from './propart.js';
 export const TW = 58, TH = 29;
 const HX = TW / 2, HY = TH / 2;
-export function toWorld(x, y) { return { x: (x - y) * HX, y: (x + y) * HY }; }
+// v0.26 painted-backdrop maps: the world is the backdrop image (pixels), and tiles map onto it
+// through a per-map affine projection { origin, u, v }. Other maps keep the 2:1 isometric grid.
+// The active projection follows whichever map was drawn/prepared last (setProjection).
+let PROJ = null;
+export function setProjection(m) {
+  const b = m && m.backdrop;
+  PROJ = b && b.u && b.v ? b : null;
+  return PROJ;
+}
+export function projection() { return PROJ; }
+export function projScale() { return PROJ ? (PROJ.spriteScale || 1) : 1; }
+export function toWorld(x, y) {
+  if (PROJ) {
+    const [ox, oy] = PROJ.origin, [ux, uy] = PROJ.u, [vx, vy] = PROJ.v;
+    return { x: ox + (x + 0.5) * ux + (y + 0.5) * vx, y: oy + (x + 0.5) * uy + (y + 0.5) * vy };
+  }
+  return { x: (x - y) * HX, y: (x + y) * HY };
+}
+// Inverse of toWorld: continuous tile coordinates (integer = tile centre) for a world point.
+export function fromWorld(mx, my) {
+  if (PROJ) {
+    const [ox, oy] = PROJ.origin, [ux, uy] = PROJ.u, [vx, vy] = PROJ.v;
+    const det = ux * vy - vx * uy, dx = mx - ox, dy = my - oy;
+    return { x: (dx * vy - dy * vx) / det - 0.5, y: (ux * dy - uy * dx) / det - 0.5 };
+  }
+  const gx = (mx / HX + my / HY) / 2, gy = (my / HY - mx / HX) / 2;
+  return { x: gx, y: gy };
+}
+// Corners of tile (x, y) in world units, clockwise from the top (back) corner.
+export function tileCorners(x, y) {
+  if (PROJ) {
+    const [ox, oy] = PROJ.origin, [ux, uy] = PROJ.u, [vx, vy] = PROJ.v;
+    const c = (a, b) => ({ x: ox + a * ux + b * vx, y: oy + a * uy + b * vy });
+    return [c(x, y), c(x + 1, y), c(x + 1, y + 1), c(x, y + 1)];
+  }
+  const p = toWorld(x, y);
+  return [{ x: p.x, y: p.y - HY }, { x: p.x + HX, y: p.y }, { x: p.x, y: p.y + HY }, { x: p.x - HX, y: p.y }];
+}
 
 // ---------- small helpers ----------
 function hash(x, y, k = 0) {
@@ -105,6 +142,7 @@ function roomKey(m, x, y, t) {
   return c.get(t) || (t.hue || 'room');
 }
 export function prepMap(m) {
+  setProjection(m);
   let p = PREP.get(m);
   if (p) return p;
   p = { rooms: {}, lights: [] };
@@ -144,7 +182,7 @@ export function prepMap(m) {
       p.lights.push({ kind: 'wall', x: wx + dx, y: wy + dy, hue: r.hue });
     }
   }
-  p.scenery = buildScenery(m, p);
+  p.scenery = m && m.backdrop ? [] : buildScenery(m, p);
   PREP.set(m, p);
   return p;
 }
@@ -957,7 +995,7 @@ function artName(m, t, d) {
   if (d === 'sedan') return PA.sedanArt(t, h);
   if (d === 'wreck') return 'truck-wreck';
   if (d === 'crate') return PA.crateArt(Math.floor(hash(inf.x, inf.y, 2) * 3), h);
-  if (d === 'barrier') return h < 0.5 ? 'barrier-yellow' : 'barrier-red';
+  if (d === 'barrier') return (m && m.backdrop) ? 'barrier-yellow' : (h < 0.5 ? 'barrier-yellow' : 'barrier-red');
   if (d === 'barrel') return 'barrel-red';
   if (d === 'barrelWreck') return 'barrel-wreck';
   if (d === 'desk' && !(t.hue === 'cafe' || t.hue === 'club' || t.hue === 'shop')) return 'desk';
@@ -1044,6 +1082,7 @@ const BACK = new WeakMap();
 // v0.24.5 split in two: the big static picture is blitted once into the battle's cached ground layer
 // (opts.lights === false), and only the blinking crane lights are drawn live every frame (opts.blit === false).
 export function drawBackdrop(g, m, z, now, opts = {}) {
+  if (m && m.backdrop) return; // the painted image is the whole background
   let bc = BACK.get(m);
   if (!bc) {
     const bk = bakeYard(m);
@@ -1826,12 +1865,90 @@ export function drawYard(g, m, z, now) { drawYardStatic(g, m, z); drawYardLive(g
 const CVID = new WeakMap(); let cvSeq = 0;
 const cvId = (c) => { if (!c) return 0; let i = CVID.get(c); if (!i) { i = ++cvSeq; CVID.set(c, i); } return i; };
 export function groundSig(g, m, z) {
+  if (m && m.backdrop) { backdropImage(m); return `bd|${BDV}`; }
   const bk = bakeYard(m), dk = detailFor(m, g, z);
   let sc = 0;
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { const d = m.tiles[y][x].decor; if (d === 'barrelWreck' || d === 'wreck') sc = (sc * 31 + x * 97 + y + 1) | 0; }
   return `${cvId(bk.cv)}|${dk ? cvId(dk.cv) : 0}|${sc}`;
 }
+// v0.26 painted backdrop image, lazy-loaded once per src.
+const BD_IMG = new Map();
+export function backdropImage(m) {
+  const b = m && m.backdrop;
+  if (!b || typeof Image === 'undefined') return null;
+  let e = BD_IMG.get(b.src);
+  if (!e) {
+    e = { im: new Image(), ok: false };
+    e.im.decoding = 'async';
+    e.im.onload = () => { e.ok = true; BDV++; };
+    e.im.src = b.src;
+    BD_IMG.set(b.src, e);
+  }
+  return e.ok ? e.im : null;
+}
+let BDV = 0;
+function drawPaintedBackdrop(g, m, z) {
+  const b = m.backdrop, im = backdropImage(m);
+  if (im) {
+    const cv = g.canvas, tr = g.getTransform();
+    const vx0 = -tr.e / (tr.a || 1), vy0 = -tr.f / (tr.d || 1);
+    const vx1 = vx0 + cv.width / (tr.a || 1), vy1 = vy0 + cv.height / (tr.d || 1);
+    const W = b.w * z, H = b.h * z;
+    const outside = vx0 < -0.5 || vy0 < -0.5 || vx1 > W + 0.5 || vy1 > H + 0.5;
+    if (outside) {
+      // Surround: a blurred, darkened cover of the same painting, so zooming out never shows a black void
+      // and never mirrors shop signs back onto themselves.
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const cw = cv.width, ch = cv.height;
+      const sc = Math.max(cw / im.naturalWidth, ch / im.naturalHeight) * 1.08;
+      const dw = im.naturalWidth * sc, dh = im.naturalHeight * sc;
+      g.fillStyle = '#07080d';
+      g.fillRect(0, 0, cw, ch);
+      try { g.filter = 'blur(18px)'; } catch { /* older canvas */ }
+      g.drawImage(im, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+      g.filter = 'none';
+      g.fillStyle = 'rgba(4,5,10,0.62)';
+      g.fillRect(0, 0, cw, ch);
+      g.restore();
+    }
+    g.drawImage(im, 0, 0, W, H);
+    if (outside) {
+      // Soften the join between the sharp painting and the blurred surround.
+      g.save();
+      const feather = 28 * z;
+      const edge = (x0, y0, x1, y1, rx, ry, rw, rh) => {
+        const grd = g.createLinearGradient(x0, y0, x1, y1);
+        grd.addColorStop(0, 'rgba(6,7,12,0)');
+        grd.addColorStop(1, 'rgba(6,7,12,0.55)');
+        g.fillStyle = grd;
+        g.fillRect(rx, ry, rw, rh);
+      };
+      if (vx0 < 0) edge(feather, 0, 0, 0, 0, 0, feather, H);
+      if (vx1 > W) edge(W - feather, 0, W, 0, W - feather, 0, feather, H);
+      if (vy0 < 0) edge(0, feather, 0, 0, 0, 0, W, feather);
+      if (vy1 > H) edge(0, H - feather, 0, H, 0, H - feather, W, feather);
+      g.restore();
+    }
+  }
+  else { g.fillStyle = '#0b0c12'; g.fillRect(0, 0, b.w * z, b.h * z); }
+}
+
 export function drawYardStatic(g, m, z) {
+  if (m && m.backdrop) {
+    setProjection(m);
+    drawPaintedBackdrop(g, m, z);
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+      const t = m.tiles[y][x];
+      if (t.decor !== 'barrelWreck' && t.decor !== 'wreck') continue;
+      const c = toWorld(x + (t.decor === 'wreck' ? 0.5 : 0), y);
+      const rx = (t.decor === 'wreck' ? 2.2 : 1.3) * HX * z * projScale();
+      const sc = radialSprite('scorch', [[0, 'rgba(0,0,0,0.75)'], [0.6, 'rgba(20,10,5,0.4)'], [1, 'rgba(0,0,0,0)']]);
+      g.drawImage(sc, c.x * z - rx, c.y * z - rx * 0.5, rx * 2, rx);
+    }
+    return;
+  }
+  setProjection(m);
   const bk = bakeYard(m);
   g.drawImage(bk.cv, bk.minX * z, bk.minY * z, bk.w * z, bk.h * z);
   const dk = detailFor(m, g, z);
@@ -1850,6 +1967,7 @@ const LIVE = { m: null, T: null, z: 1 };
 export function drawYardLive(g, m, z, now) {
   const p = prepMap(m);
   FX.setCurrent(m);
+  if (m && m.backdrop) { PA.ensure(m); return; }
   PA.ensure(m);
   LIVE.m = m; LIVE.T = g.getTransform(); LIVE.z = z;
   // shimmering canal (batched into a few alpha buckets)

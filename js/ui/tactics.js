@@ -196,9 +196,24 @@ function followCam(u, cv, wx, wy) {
 function fromScreen(u, sx, sy) {
   const cam = u.cam;
   const mx = (sx - cam.x) / cam.z, my = (sy - cam.y) / cam.z;
-  const gx = (mx / (TW / 2) + my / (TH / 2)) / 2;
-  const gy = (my / (TH / 2) - mx / (TW / 2)) / 2;
-  return { x: Math.round(gx), y: Math.round(gy) };
+  // Exact inverse of the active projection (affine backdrop grid or 2:1 isometric).
+  const t = Dock.fromWorld(mx, my);
+  return { x: Math.round(t.x), y: Math.round(t.y) };
+}
+
+// v0.26 painted-backdrop camera: keep the view inside the image so no empty void shows around it.
+function clampBackdropCam(b, cv, cam) {
+  const bd = b && b.map && b.map.backdrop;
+  if (!bd || !cam) return cam;
+  const W = cv.width, H = cv.height;
+  // Allow zooming out until the whole image height fits (edges are extended, never black).
+  const minZ = Math.min(Math.max(W / bd.w, H / bd.h), H / bd.h) * 0.999;
+  if (cam.z < minZ) cam.z = minZ;
+  const iw = bd.w * cam.z, ih = bd.h * cam.z;
+  if (iw <= W) cam.x = (W - iw) / 2;
+  else cam.x = Math.min(0, Math.max(W - iw, cam.x));
+  cam.y = ih <= H ? (H - ih) / 2 : Math.min(0, Math.max(H - ih, cam.y));
+  return cam;
 }
 
 // v0.22.3: the floor tile under the finger wins unless the tap is on a figure's body itself.
@@ -258,6 +273,7 @@ function boxOf(list) {
 // readable zoom and slide the view so the focus unit (and its nearest foe when it fits) stays
 // fully clear of the HUD.
 function fitCam(b, cv, focus, userZ) {
+  Dock.setProjection(b && b.map);
   const us = (b.units || []).filter((un) => un.hp > 0);
   const pts = us.length ? us : [{ x: Math.floor((b.map.w || 12) / 2), y: Math.floor((b.map.h || 10) / 2) }];
   const dpr = tDpr();
@@ -265,7 +281,16 @@ function fitCam(b, cv, focus, userZ) {
   const sw = S.r - S.l, sh = S.b - S.t;
   const B = boxOf(pts);
   const fitZ = Math.min(sw / (B.maxX - B.minX), sh / (B.maxY - B.minY));
-  const z = userZ ? userZ * dpr : Math.max(1.2 * dpr, Math.min(1.55 * dpr, fitZ));
+  let z = userZ ? userZ * dpr : Math.max(1.2 * dpr, Math.min(1.55 * dpr, fitZ));
+  const bd = b.map && b.map.backdrop;
+  if (bd) {
+    // Painted street: readable fighters, but never zoomed out past the image edges.
+    const cover = Math.max(cv.width / bd.w, cv.height / bd.h);
+    // Default: fill the screen width so the street, shopfronts and fighters read clearly.
+    // Zooming out fits the whole painted height (overview); the surround is extended, never black.
+    const fitAll = Math.min(cv.width / bd.w, cv.height / bd.h);
+    z = userZ ? Math.max(fitAll, userZ * dpr) : cover;
+  }
   let x = (S.l + S.r) / 2 - ((B.minX + B.maxX) / 2) * z;
   let y = (S.t + S.b) / 2 - ((B.minY + B.maxY) / 2) * z;
   if (focus && focus.hp > 0) {
@@ -285,7 +310,8 @@ function fitCam(b, cv, focus, userZ) {
     x = clamp(x, S.l - F.minX * z, S.r - F.maxX * z);
     y = clamp(y, S.t - F.minY * z, S.b - F.maxY * z);
   }
-  return { x, y, z };
+  if (bd && !userZ) y = 0;
+  return clampBackdropCam(b, cv, { x, y, z });
 }
 // Smooth camera glide to a new framing (turn hand-offs). Cancelled by a manual drag/zoom.
 // v0.24.1 on a short phone screen the info panel and the attack bar can sit right on top of the rival you just
@@ -357,7 +383,46 @@ function koAt(b, x, y) {
   return (b.units || []).find((un) => un.x === x && un.y === y && un.hp <= 0) || null;
 }
 
+// Tile outline corners on screen around a tile centre (sx, sy): isometric diamond, or the
+// affine parallelogram of a painted-backdrop grid.
+function tileQuad(sx, sy, z) {
+  const P = Dock.projection();
+  if (P) {
+    const [ux, uy] = P.u, [vx, vy] = P.v;
+    const c = (a, b) => [sx + (a * ux + b * vx) * z, sy + (a * uy + b * vy) * z];
+    return [c(-0.5, -0.5), c(0.5, -0.5), c(0.5, 0.5), c(-0.5, 0.5)]; // back, right, front, left
+  }
+  const w = TW * z, h = TH * z;
+  return [[sx, sy - h / 2], [sx + w / 2, sy], [sx, sy + h / 2], [sx - w / 2, sy]];
+}
+// v0.26 subtle tactical grid on painted backdrops: faint lines on walkable cells only.
+function drawBackdropGrid(g, b, z) {
+  const m = b.map;
+  g.save();
+  g.lineWidth = Math.max(1, 0.9 * z);
+  g.strokeStyle = 'rgba(190,225,255,0.16)';
+  g.beginPath();
+  const walk = (x, y) => x >= 0 && y >= 0 && x < m.w && y < m.h && !m.tiles[y][x].block;
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+    if (!walk(x, y)) continue;
+    const q = Dock.tileCorners(x, y).map((p) => [p.x * z, p.y * z]);
+    // back edge and left edge always; right/front edges only on the border of the walkable area
+    g.moveTo(...q[0]); g.lineTo(...q[1]);
+    g.moveTo(...q[0]); g.lineTo(...q[3]);
+    if (!walk(x + 1, y)) { g.moveTo(...q[1]); g.lineTo(...q[2]); }
+    if (!walk(x, y + 1)) { g.moveTo(...q[3]); g.lineTo(...q[2]); }
+  }
+  g.stroke();
+  g.restore();
+}
 function hexPoly(g, x, y, z, fill, stroke) {
+  if (Dock.projection()) {
+    const q = tileQuad(x, y, z);
+    g.beginPath(); g.moveTo(...q[0]); for (let i = 1; i < 4; i++) g.lineTo(...q[i]); g.closePath();
+    if (fill) { g.fillStyle = fill; g.fill(); }
+    if (stroke) { g.strokeStyle = stroke; g.lineWidth = Math.max(1, z); g.stroke(); }
+    return;
+  }
   const w = TW * z, h = TH * z;
   g.beginPath();
   g.moveTo(x, y - h / 2);
@@ -373,7 +438,7 @@ function hexPoly(g, x, y, z, fill, stroke) {
 // zone (rival watchers), or a faint gold wash for your own. `has(x,y)` says if a neighbour is in the zone.
 function drawOwTile(g, x, y, z, now, foe, mine, tx, ty, has) {
   const w = TW * z, h = TH * z;
-  const T = [x, y - h / 2], R = [x + w / 2, y], B = [x, y + h / 2], L = [x - w / 2, y];
+  const [T, R, B, L] = Dock.projection() ? tileQuad(x, y, z) : [[x, y - h / 2], [x + w / 2, y], [x, y + h / 2], [x - w / 2, y]];
   g.save();
   g.beginPath(); g.moveTo(...T); g.lineTo(...R); g.lineTo(...B); g.lineTo(...L); g.closePath();
   if (foe) {
@@ -998,6 +1063,7 @@ function draw(ctx) {
   const b = ctx.state.tactics, u = ui(ctx);
   const cv = document.getElementById('tacv');
   if (!b || !cv) return;
+  Dock.setProjection(b.map);
   const g = cv.getContext('2d');
   const dpr = tDpr();
   const w = cv.clientWidth, h = cv.clientHeight;
@@ -1012,6 +1078,8 @@ function draw(ctx) {
     u.camW = cv.width; u.camH = cv.height;
   }
   if (!u.cam) u.cam = fitCam(b, cv, T.actingUnit(b), u.userZ);
+  Dock.setProjection(b.map);
+  clampBackdropCam(b, cv, u.cam);
   const fx0 = Vfx.ensure(u);
   {
     const act = T.actingUnit(b);
@@ -1101,7 +1169,7 @@ function draw(ctx) {
   // tile draw order + key strings are fixed per map: built once, not every frame
   if (u._orderMap !== b.map || !u._order) {
     const o = [];
-    for (let y = 0; y < b.map.h; y++) for (let x = 0; x < b.map.w; x++) { const p = toWorld(x, y); o.push({ x, y, depth: x + y, k: `${x},${y}`, wx: p.x, wy: p.y }); }
+    for (let y = 0; y < b.map.h; y++) for (let x = 0; x < b.map.w; x++) { const p = toWorld(x, y); o.push({ x, y, depth: b.map.backdrop ? p.y : x + y, k: `${x},${y}`, wx: p.x, wy: p.y }); }
     o.sort((a, c) => a.depth - c.depth);
     u._order = o; u._orderMap = b.map;
   }
@@ -1109,6 +1177,7 @@ function draw(ctx) {
 
   Dock.prepMap(b.map);
   Dock.drawYardLive(g, b.map, z, now);
+  if (b.map.backdrop) drawBackdropGrid(g, b, z);
   Dock.drawBackdrop(g, b.map, z, now, { blit: false });
   for (const sp of Dock.sceneryOf(b.map)) if (sp.depth < 0) Dock.drawScenery(g, sp, z, now);
   const owz = cachedZones(u, b);
@@ -1118,7 +1187,9 @@ function draw(ctx) {
     const oz = owz.size ? owz.get(c.k) : null;
     if (oz) drawOwTile(g, sx, sy, z, now, oz.foe.length > 0, oz.mine.length > 0, c.x, c.y, (qx, qy) => { const e = owz.get(`${qx},${qy}`); if (e && e.foe.length) return true; const tt = tile(b.map, qx, qy); return !!(tt && tt.block); });
     if (reach && reach.has(c.k) && !t.block && !(sel && sel.x === c.x && sel.y === c.y)) {
-      hexPoly(g, sx, sy, z, 'rgba(70,140,255,0.22)', 'rgba(140,190,255,0.55)');
+      // Painted streets keep the wet asphalt visible under a lighter cyan wash.
+      if (b.map.backdrop) hexPoly(g, sx, sy, z, 'rgba(80,210,255,0.13)', 'rgba(120,230,255,0.72)');
+      else hexPoly(g, sx, sy, z, 'rgba(70,140,255,0.22)', 'rgba(140,190,255,0.55)');
     }
     if (danger && danger.has(c.k) && !t.block) hexPoly(g, sx, sy, z, 'rgba(255,60,40,0.16)', 'rgba(255,110,90,0.45)');
     if (pv && pv.x === c.x && pv.y === c.y) {
@@ -1153,7 +1224,12 @@ function draw(ctx) {
   for (const c of order) {
     const t = tile(b.map, c.x, c.y);
     if (!t || !t.decor || Dock.skipPairedEast(t)) continue;
-    const depth = c.x + c.y + (Dock.isPairedWest(t) ? 0.5 : 0);
+    let depth = c.x + c.y + (Dock.isPairedWest(t) ? 0.5 : 0);
+    if (b.map.backdrop) {
+      // Screen-Y of the prop's ground contact: a paired prop stands on both of its tiles.
+      depth = c.wy;
+      if (t.partner && !t.sub) depth = Math.max(c.wy, toWorld(t.partner.x, t.partner.y).y) + 0.01;
+    }
     sprites.push({ depth, typ: 'prop', x: c.x, y: c.y, t });
   }
   for (const sp of Dock.sceneryOf(b.map)) if (sp.depth >= 0) sprites.push({ depth: sp.depth, typ: 'scen', sp });
@@ -1161,7 +1237,7 @@ function draw(ctx) {
   for (const un of b.units) {
     let x = un.x, y = un.y;
     if (u.pathAnim && u.pathAnim.uid === un.uid) { x = u.pathAnim.x; y = u.pathAnim.y; }
-    sprites.push({ depth: x + y, typ: 'unit', un, x, y });
+    sprites.push({ depth: b.map.backdrop ? toWorld(x, y).y : x + y, typ: 'unit', un, x, y });
     if (un.hp > 0 || un.ko) focus.push({ x, y });
   }
   const occ = occlusionPass(u, b, sprites, sel, actor, now);
@@ -1174,6 +1250,8 @@ function draw(ctx) {
       const a = occ.alpha(sp.x, sp.y);
       g.save(); g.globalAlpha = a;
       sp.t.__cut = occ.cut(sp.t);
+      const ps = Dock.projScale();
+      if (ps !== 1) { g.translate(p.x * z, p.y * z); g.scale(ps, ps); g.translate(-p.x * z, -p.y * z); }
       Dock.drawProp(g, sp.t, p.x * z, p.y * z, z, now);
       g.restore();
       continue;
@@ -1203,7 +1281,7 @@ function draw(ctx) {
       if (u.flash && u.flash.uid === un.uid && now < u.flash.until && !Actors.isFig()) {
         const a = Actors.ensureAnim(un); a.flash = Math.max(a.flash, 0.7);
       }
-      const pose = Actors.drawActor(g, un, sx, sy, z, now, acting ? 2 : (sel && sel.uid === un.uid) ? 1 : 0);
+      const pose = Actors.drawActor(g, un, sx, sy, z * Dock.projScale(), now, acting ? 2 : (sel && sel.uid === un.uid) ? 1 : 0);
       if (pose) { cx = pose.headX; cy = pose.headY; r = 12 * z; }
     } else {
       const bob = un.hp > 0 ? Math.sin(now / 380 + un.uid.charCodeAt(1)) * 1.6 * z : 0;
@@ -1472,7 +1550,10 @@ function zoomAt(u, sx, sy, f) {
   const dpr = tDpr();
   const before = fromScreen(u, sx, sy);
   u.glide = null;
-  u.cam.z = Math.max(ZMIN * dpr, Math.min(ZMAX * dpr, u.cam.z * f));
+  const P = Dock.projection(), cvz = document.getElementById('tacv');
+  // Painted backdrops are drawn in image pixels, so their zoom range sits below the iso minimum.
+  const zlo = P && cvz ? cvz.height / P.h : ZMIN * dpr;
+  u.cam.z = Math.max(zlo, Math.min(ZMAX * dpr, u.cam.z * f));
   u.userZ = u.cam.z / dpr;
   const p = toWorld(before.x, before.y);
   u.cam.x = sx - p.x * u.cam.z;

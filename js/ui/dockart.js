@@ -4,6 +4,7 @@
 import * as Yard from './yard.js';
 import { TW, TH, toWorld } from './yard.js';
 export { TW, TH, toWorld };
+export { setProjection, projection, projScale, fromWorld, tileCorners } from './yard.js';
 export { drawYard, drawBackdrop, drawScenery, sceneryOf, prepMap, isTall, canCut, drawVignette, drawWeather, skyCanvas, screenTint, groundSig, drawYardStatic, drawYardLive, CUT } from './yard.js';
 
 

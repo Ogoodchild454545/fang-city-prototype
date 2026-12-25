@@ -1,72 +1,87 @@
-// Built-in map "Neon Strip" (velvet). v0.25.3 clean high-street layout (approved blueprint).
+// Built-in map "Neon Strip" (velvet). v0.26.0 painted-backdrop street.
 export const NEON_STRIP = {
   "format": "fang-city-map",
   "version": 2,
   "id": "neon_strip",
   "name": "Neon Strip",
-  "w": 14,
-  "h": 8,
+  "w": 12,
+  "h": 6,
   "theme": "velvet",
-  "env": {"time":"night","weather":"rain"},
+  "env": {
+    "time": "night",
+    "weather": "rain"
+  },
   "ground": [
-    "pppppppppppppp",
-    "pppppppppppppp",
-    "pppppppppppppp",
-    "aaaaaaaapaaaaa",
-    "aaaaaaaapaaaaa",
-    "pppppppppppppp",
-    "pppppppppppppp",
-    "pppppppppppppp"
+    "pppppppppppp",
+    "aaaaaaaaaaaa",
+    "aaaaaaaaaaaa",
+    "aaaaaaaaaaaa",
+    "aaaaaaaaaaaa",
+    "pppppppppppp"
   ],
   "props": [
-    "..............",
-    "..............",
-    ".....b........",
-    "..............",
-    "......B.......",
-    "..........b...",
-    "..............",
-    ".............."
+    "......b.....",
+    "............",
+    "....B.......",
+    "............",
+    ".......b....",
+    "............"
   ],
   "spawn": [
-    "..............",
-    "..............",
-    "..............",
-    "PP..........EE",
-    "PP..........EE",
-    "..............",
-    "..............",
-    ".............."
+    "PPP.........",
+    "..P.......EE",
+    "PPP.......EE",
+    "..P........E",
+    "PP........EE",
+    "............"
   ],
   "objects": [
-    {"k":"neon_shop","x":0,"y":0,"dir":"E","hue":"pink"},
-    {"k":"neon_shop","x":4,"y":0,"dir":"E","hue":"amber"},
-    {"k":"neon_shop","x":6,"y":0,"dir":"E","hue":"cyan"},
-    {"k":"neon_shop","x":8,"y":0,"dir":"E","hue":"pink"},
-    {"k":"neon_shop","x":10,"y":0,"dir":"E","hue":"amber"},
-    {"k":"neon_shop","x":12,"y":0,"dir":"E","hue":"cyan"},
-    {"k":"neon_shop","x":0,"y":1,"dir":"E","hue":"pink"},
-    {"k":"neon_shop","x":4,"y":1,"dir":"E","hue":"amber"},
-    {"k":"neon_shop","x":6,"y":1,"dir":"E","hue":"cyan"},
-    {"k":"neon_shop","x":8,"y":1,"dir":"E","hue":"pink"},
-    {"k":"neon_shop","x":10,"y":1,"dir":"E","hue":"amber"},
-    {"k":"neon_shop","x":12,"y":1,"dir":"E","hue":"cyan"},
-    {"k":"neon_shop","x":0,"y":6,"dir":"E","hue":"cyan"},
-    {"k":"neon_shop","x":2,"y":6,"dir":"E","hue":"pink"},
-    {"k":"neon_shop","x":4,"y":6,"dir":"E","hue":"amber"},
-    {"k":"neon_shop","x":6,"y":6,"dir":"E","hue":"cyan"},
-    {"k":"neon_shop","x":8,"y":6,"dir":"E","hue":"pink"},
-    {"k":"neon_shop","x":12,"y":6,"dir":"E","hue":"amber"},
-    {"k":"neon_shop","x":0,"y":7,"dir":"E","hue":"cyan"},
-    {"k":"neon_shop","x":2,"y":7,"dir":"E","hue":"pink"},
-    {"k":"neon_shop","x":4,"y":7,"dir":"E","hue":"amber"},
-    {"k":"neon_shop","x":6,"y":7,"dir":"E","hue":"cyan"},
-    {"k":"neon_shop","x":8,"y":7,"dir":"E","hue":"pink"},
-    {"k":"neon_shop","x":12,"y":7,"dir":"E","hue":"amber"},
-    {"k":"sedan","x":2,"y":3,"dir":"E","hue":"blue"},
-    {"k":"sedan","x":9,"y":4,"dir":"E","hue":"taxi"},
-    {"k":"bus_shelter","x":7,"y":2,"dir":"E","hue":""},
-    {"k":"skip","x":5,"y":5,"dir":"E","hue":"yellow"}
+    {
+      "k": "sedan",
+      "x": 0,
+      "y": 1,
+      "dir": "E",
+      "hue": "blue"
+    },
+    {
+      "k": "sedan",
+      "x": 9,
+      "y": 3,
+      "dir": "E",
+      "hue": "taxi"
+    },
+    {
+      "k": "bus_shelter",
+      "x": 5,
+      "y": 0,
+      "dir": "E",
+      "hue": ""
+    },
+    {
+      "k": "skip",
+      "x": 0,
+      "y": 3,
+      "dir": "E",
+      "hue": "yellow"
+    }
   ],
-  "notes": "A tight night high street: shopfront walls both sides, a back alley north-west, a side street south-east, two kerbside cars."
+  "backdrop": {
+    "src": "assets/maps/neon_strip_backdrop.webp",
+    "w": 2060,
+    "h": 1280,
+    "origin": [
+      110,
+      252
+    ],
+    "u": [
+      162,
+      23.4
+    ],
+    "v": [
+      -13.5,
+      120
+    ],
+    "spriteScale": 3.3
+  },
+  "notes": "Painted Neon Strip: one backdrop image, shops along the back pavement, a 12x6 street grid aligned to the kerbs."
 };
