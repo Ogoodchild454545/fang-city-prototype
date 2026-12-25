@@ -1873,18 +1873,28 @@ export function groundSig(g, m, z) {
 }
 // v0.26 painted backdrop image, lazy-loaded once per src.
 const BD_IMG = new Map();
-export function backdropImage(m) {
-  const b = m && m.backdrop;
-  if (!b || typeof Image === 'undefined') return null;
-  let e = BD_IMG.get(b.src);
+function loadBdImg(src) {
+  if (!src || typeof Image === 'undefined') return null;
+  let e = BD_IMG.get(src);
   if (!e) {
     e = { im: new Image(), ok: false };
     e.im.decoding = 'async';
     e.im.onload = () => { e.ok = true; BDV++; };
-    e.im.src = b.src;
-    BD_IMG.set(b.src, e);
+    e.im.src = src;
+    BD_IMG.set(src, e);
   }
   return e.ok ? e.im : null;
+}
+export function backdropImage(m) {
+  const b = m && m.backdrop;
+  if (!b) return null;
+  if (Array.isArray(b.cutouts)) for (const c of b.cutouts) loadBdImg(c.src);
+  return loadBdImg(b.src);
+}
+export function cutoutImage(src) { return loadBdImg(src); }
+export function isBakedProp(m, t) {
+  const bp = m && m.backdrop && m.backdrop.bakedProps;
+  return !!(bp && t && t.decor && bp.includes(t.decor));
 }
 let BDV = 0;
 function drawPaintedBackdrop(g, m, z) {

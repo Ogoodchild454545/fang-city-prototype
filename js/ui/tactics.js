@@ -138,48 +138,51 @@ function cachedZones(u, b) {
 
 // Path ribbon on the board: dark outline + bright core, step dots, arrow head at the end.
 function drawPathRibbon(g, sel, pv, z, now) {
+  const sc = Dock.projection() ? z * Dock.projScale() * 0.65 : z;
   const pts = [{ x: sel.x, y: sel.y }, ...pv.path].map((q) => { const w = toWorld(q.x, q.y); return { x: w.x * z, y: w.y * z }; });
   g.save();
   g.lineCap = 'round'; g.lineJoin = 'round';
   const trace = () => { g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y); };
-  g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 5 * z; trace(); g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 5 * sc; trace(); g.stroke();
   const danger = pv.threats.length > 0 || (pv.overwatch || []).length > 0;
-  g.strokeStyle = danger ? 'rgba(255,190,90,.95)' : 'rgba(150,215,255,.95)'; g.lineWidth = 2.2 * z;
-  g.setLineDash([5 * z, 3 * z]); g.lineDashOffset = -now / 40; trace(); g.stroke(); g.setLineDash([]);
-  for (let i = 1; i < pts.length - 1; i++) { g.fillStyle = '#f3e7c9'; g.beginPath(); g.arc(pts[i].x, pts[i].y, 1.5 * z, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = danger ? 'rgba(255,190,90,.95)' : 'rgba(130,232,255,.95)'; g.lineWidth = 2.2 * sc;
+  g.setLineDash([6 * sc, 4 * sc]); g.lineDashOffset = -now / 36; trace(); g.stroke(); g.setLineDash([]);
+  for (let i = 1; i < pts.length - 1; i++) { g.fillStyle = '#f3e7c9'; g.beginPath(); g.arc(pts[i].x, pts[i].y, 1.5 * sc, 0, Math.PI * 2); g.fill(); }
   const A = pts[pts.length - 2], B = pts[pts.length - 1];
   const ang = Math.atan2(B.y - A.y, B.x - A.x);
   g.translate(B.x, B.y); g.rotate(ang);
-  g.fillStyle = danger ? '#ffbe5a' : '#96d7ff';
-  g.beginPath(); g.moveTo(3 * z, 0); g.lineTo(-4 * z, -3.6 * z); g.lineTo(-4 * z, 3.6 * z); g.closePath(); g.fill();
+  g.fillStyle = danger ? '#ffbe5a' : '#96e6ff';
+  g.beginPath(); g.moveTo(3.5 * sc, 0); g.lineTo(-4.2 * sc, -3.8 * sc); g.lineTo(-4.2 * sc, 3.8 * sc); g.closePath(); g.fill();
   g.restore();
 }
 // Threat lines from each rival who could hit the destination, with their % (or MELEE), drawn late.
 function drawThreats(g, b, pv, z, now) {
+  const sc = b.map && b.map.backdrop ? z * Dock.projScale() * 0.65 : z;
   const d = toWorld(pv.x, pv.y);
-  const dx = d.x * z, dy = (d.y - 12) * z;
+  const dx = d.x * z, dy = d.y * z - 12 * sc;
   for (const th of pv.threats) {
     const en = b.units.find((q) => q.uid === th.uid); if (!en) continue;
-    const a = en.anim && en.anim.headX != null ? { x: en.anim.headX, y: en.anim.headY } : (() => { const w = toWorld(en.x, en.y); return { x: w.x * z, y: (w.y - 18) * z }; })();
+    const a = en.anim && en.anim.headX != null ? { x: en.anim.headX, y: en.anim.headY } : (() => { const w = toWorld(en.x, en.y); return { x: w.x * z, y: w.y * z - 18 * sc }; })();
     g.save();
-    g.strokeStyle = 'rgba(255,70,50,.85)'; g.lineWidth = 1.4 * z; g.setLineDash([3 * z, 2.4 * z]); g.lineDashOffset = now / 50;
+    g.strokeStyle = 'rgba(255,70,50,.85)'; g.lineWidth = 1.4 * sc; g.setLineDash([3 * sc, 2.4 * sc]); g.lineDashOffset = now / 50;
     g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(dx, dy); g.stroke(); g.setLineDash([]);
     const txt = th.melee ? 'MELEE' : `${th.chance}%${th.flank ? ' FLANK' : ''}`;
-    g.font = `bold ${Math.round(6.5 * z)}px Oswald, sans-serif`;
-    const tw = g.measureText(txt).width + 6 * z;
+    g.font = `bold ${Math.round(6.5 * sc)}px Oswald, sans-serif`;
+    const tw = g.measureText(txt).width + 6 * sc;
     const mx = a.x + (dx - a.x) * 0.35, my = a.y + (dy - a.y) * 0.35;
-    g.fillStyle = 'rgba(70,8,6,.92)'; g.beginPath(); g.roundRect(mx - tw / 2, my - 5.5 * z, tw, 10 * z, 2.5 * z); g.fill();
-    g.fillStyle = '#ffd0c8'; g.textAlign = 'center'; g.fillText(txt, mx, my + 2 * z); g.textAlign = 'left';
+    g.fillStyle = 'rgba(70,8,6,.92)'; g.beginPath(); g.roundRect(mx - tw / 2, my - 5.5 * sc, tw, 10 * sc, 2.5 * sc); g.fill();
+    g.fillStyle = '#ffd0c8'; g.textAlign = 'center'; g.fillText(txt, mx, my + 2 * sc); g.textAlign = 'left';
     g.restore();
   }
   // AP cost chip at the destination
   const txt = `${pv.cost} AP`;
   g.save();
-  g.font = `bold ${Math.round(7.5 * z)}px Oswald, sans-serif`;
-  const tw = g.measureText(txt).width + 8 * z;
-  g.fillStyle = 'rgba(12,30,52,.94)'; g.strokeStyle = 'rgba(150,215,255,.9)'; g.lineWidth = 0.8 * z;
-  g.beginPath(); g.roundRect(dx - tw / 2, dy - 26 * z, tw, 11 * z, 3 * z); g.fill(); g.stroke();
-  g.fillStyle = '#e8f4ff'; g.textAlign = 'center'; g.fillText(txt, dx, dy - 17.6 * z); g.textAlign = 'left';
+  g.font = `bold ${Math.round(7.5 * sc)}px Oswald, sans-serif`;
+  const tw = g.measureText(txt).width + 8 * sc;
+  g.fillStyle = 'rgba(12,30,52,.94)'; g.strokeStyle = 'rgba(150,215,255,.9)'; g.lineWidth = 0.8 * sc;
+  const apY = b.map && b.map.backdrop ? dy - 32 * sc : dy - 26 * sc;
+  g.beginPath(); g.roundRect(dx - tw / 2, apY, tw, 11 * sc, 3 * sc); g.fill(); g.stroke();
+  g.fillStyle = '#e8f4ff'; g.textAlign = 'center'; g.fillText(txt, dx, apY + 8.4 * sc); g.textAlign = 'left';
   g.restore();
 }
 // Keep the moving piece inside the safe view (camera follow), without fighting the player's zoom.
@@ -232,6 +235,36 @@ function onFigureBody(b, mx, my) {
   }
   return best;
 }
+// v0.26.1 magnetic snap-to-cover on painted-backdrop maps: tapping on or right next to a painted
+// car, barrier, skip, or bus shelter snaps to the nearest reachable cover spot hugging that prop.
+function snapCoverTile(u, b, sel, mx, my, base) {
+  const reach = cachedReach(u, b, sel).dist;
+  if (!reach || !reach.size) return base;
+  const hasCover = (x, y) => DIRS4.some(([dx, dy]) => { const nt = tile(b.map, x + dx, y + dy); return !!(nt && nt.cover); });
+  const bt = tile(b.map, base.x, base.y);
+  const onCoverProp = !!(bt && bt.block && bt.cover && (!T.isExplosiveAt(b, base.x, base.y) || Dock.isBakedProp(b.map, bt)));
+  // Collect reachable cover-adjacent candidates near the tap point.
+  const maxTileDist = onCoverProp ? 1.8 : 1.15;
+  let best = null, bestD = Infinity;
+  for (const [k] of reach) {
+    const [cx, cy] = k.split(',').map(Number);
+    if (cx === sel.x && cy === sel.y) continue;
+    if (!T.walkable(b, cx, cy, sel.uid) || !hasCover(cx, cy)) continue;
+    if (Math.hypot(cx - base.x, cy - base.y) > maxTileDist) continue;
+    const wp = toWorld(cx, cy);
+    const d = Math.hypot(wp.x - mx, wp.y - my);
+    if (d < bestD) { bestD = d; best = { x: cx, y: cy }; }
+  }
+  if (!best) return base;
+  if (onCoverProp) return best;
+  // If tapping a walkable open tile very close to a cover spot, gently magnet-snap into cover.
+  const baseOpen = T.walkable(b, base.x, base.y, sel.uid) && reach.has(`${base.x},${base.y}`);
+  if (baseOpen && hasCover(base.x, base.y)) return base;
+  const [ux, uy] = b.map.backdrop.u, [vx, vy] = b.map.backdrop.v;
+  const tileSpan = (Math.hypot(ux, uy) + Math.hypot(vx, vy)) * 0.5;
+  return bestD < tileSpan * 0.72 ? best : base;
+}
+
 function pickAt(u, b, sx, sy) {
   const base = fromScreen(u, sx, sy);
   if (!b) return base;
@@ -240,7 +273,13 @@ function pickAt(u, b, sx, sy) {
   const mx = (sx - cam.x) / z, my = (sy - cam.y) / z;
   const body = onFigureBody(b, mx, my);
   const sel = T.actingUnit(b);
-  const pending = !!(sel && sel.side === 'player' && sel.hp > 0 && !u.busy && b.side === 'player'
+  const canMove = !!(sel && sel.side === 'player' && sel.hp > 0 && !u.busy && b.side === 'player'
+    && !(u.mode && T.TILE_KINDS.includes(u.mode)) && u.mode !== 'breach');
+  if (canMove && !body && b.map && b.map.backdrop) {
+    const snapped = snapCoverTile(u, b, sel, mx, my, base);
+    if (snapped.x !== base.x || snapped.y !== base.y) return snapped;
+  }
+  const pending = !!(canMove
     && T.walkable(b, base.x, base.y, sel.uid)
     && (u.preview || (cachedReach(u, b, sel).dist || new Map()).has(`${base.x},${base.y}`)));
   if (pending && !body) return base;
@@ -310,7 +349,7 @@ function fitCam(b, cv, focus, userZ) {
     x = clamp(x, S.l - F.minX * z, S.r - F.maxX * z);
     y = clamp(y, S.t - F.minY * z, S.b - F.maxY * z);
   }
-  if (bd && !userZ) y = 0;
+  if (bd && !userZ) y = Math.round((cv.height - bd.h * z) * 0.42);
   return clampBackdropCam(b, cv, { x, y, z });
 }
 // Smooth camera glide to a new framing (turn hand-offs). Cancelled by a manual drag/zoom.
@@ -395,24 +434,152 @@ function tileQuad(sx, sy, z) {
   const w = TW * z, h = TH * z;
   return [[sx, sy - h / 2], [sx + w / 2, sy], [sx, sy + h / 2], [sx - w / 2, sy]];
 }
-// v0.26 subtle tactical grid on painted backdrops: faint lines on walkable cells only.
-function drawBackdropGrid(g, b, z) {
+// v0.26.1 Gears Tactics style movement perimeter on painted backdrops: one sleek glowing outer
+// contour around the reachable zone with rounded corners, ZERO interior grid lines or cyan boxes.
+function drawBackdropRangeRing(g, b, reach, sel, z, now) {
+  const P = Dock.projection();
+  if (!P || !reach || !sel) return;
   const m = b.map;
-  g.save();
-  g.lineWidth = Math.max(1, 0.9 * z);
-  g.strokeStyle = 'rgba(190,225,255,0.16)';
-  g.beginPath();
-  const walk = (x, y) => x >= 0 && y >= 0 && x < m.w && y < m.h && !m.tiles[y][x].block;
-  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
-    if (!walk(x, y)) continue;
-    const q = Dock.tileCorners(x, y).map((p) => [p.x * z, p.y * z]);
-    // back edge and left edge always; right/front edges only on the border of the walkable area
-    g.moveTo(...q[0]); g.lineTo(...q[1]);
-    g.moveTo(...q[0]); g.lineTo(...q[3]);
-    if (!walk(x + 1, y)) { g.moveTo(...q[1]); g.lineTo(...q[2]); }
-    if (!walk(x, y + 1)) { g.moveTo(...q[3]); g.lineTo(...q[2]); }
+  const inSet = new Set();
+  inSet.add(`${sel.x},${sel.y}`);
+  for (const [k] of reach) {
+    const [x, y] = k.split(',').map(Number);
+    const t = tile(m, x, y);
+    if (t && !t.block) inSet.add(k);
   }
+  // Collect directed boundary edges (in integer grid-corner coords) with walkable interior on the right.
+  const out = new Map();
+  const addEdge = (x0, y0, x1, y1) => {
+    const key = `${x0},${y0}`;
+    if (!out.has(key)) out.set(key, []);
+    out.get(key).push([x1, y1]);
+  };
+  for (const k of inSet) {
+    const [x, y] = k.split(',').map(Number);
+    if (!inSet.has(`${x},${y - 1}`)) addEdge(x, y, x + 1, y);
+    if (!inSet.has(`${x + 1},${y}`)) addEdge(x + 1, y, x + 1, y + 1);
+    if (!inSet.has(`${x},${y + 1}`)) addEdge(x + 1, y + 1, x, y + 1);
+    if (!inSet.has(`${x - 1},${y}`)) addEdge(x, y + 1, x, y);
+  }
+  // Chain edges into closed loops.
+  const loops = [];
+  for (const [startKey, list] of out) {
+    while (list.length) {
+      const [sx, sy] = startKey.split(',').map(Number);
+      const loop = [[sx, sy]];
+      let [cx, cy] = [sx, sy];
+      let [nx, ny] = list.pop();
+      let guard = 0;
+      while ((nx !== sx || ny !== sy) && guard++ < 500) {
+        loop.push([nx, ny]);
+        const dx = nx - cx, dy = ny - cy;
+        const nlist = out.get(`${nx},${ny}`);
+        if (!nlist || !nlist.length) break;
+        // Prefer rightmost turn at figure-8 vertices so loops stay non-crossing.
+        let pick = 0;
+        if (nlist.length > 1) {
+          let bestCross = -Infinity;
+          for (let i = 0; i < nlist.length; i++) {
+            const ex = nlist[i][0] - nx, ey = nlist[i][1] - ny;
+            const cross = dx * ey - dy * ex;
+            if (cross > bestCross) { bestCross = cross; pick = i; }
+          }
+        }
+        [cx, cy] = [nx, ny];
+        [nx, ny] = nlist.splice(pick, 1)[0];
+      }
+      if (loop.length >= 3) loops.push(loop);
+    }
+  }
+  const [ox, oy] = P.origin, [ux, uy] = P.u, [vx, vy] = P.v;
+  const toScr = ([gx, gy]) => [(ox + gx * ux + gy * vx) * z, (oy + gx * uy + gy * vy) * z];
+  const traceSmooth = (pts) => {
+    // Drop collinear midpoints so long straight runs along kerbs stay crisp.
+    const simp = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[(i - 1 + pts.length) % pts.length], c = pts[i], d = pts[(i + 1) % pts.length];
+      if (Math.abs((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) > 1e-3) simp.push(c);
+    }
+    const scr = simp.map(toScr);
+    const n = scr.length;
+    if (n < 3) return;
+    const rad = 28 * z;
+    for (let i = 0; i < n; i++) {
+      const prev = scr[(i - 1 + n) % n], cur = scr[i], next = scr[(i + 1) % n];
+      const d1 = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+      const d2 = Math.hypot(next[0] - cur[0], next[1] - cur[1]);
+      const r1 = Math.min(rad, d1 * 0.32), r2 = Math.min(rad, d2 * 0.32);
+      const p1 = [cur[0] + (prev[0] - cur[0]) * (r1 / (d1 || 1)), cur[1] + (prev[1] - cur[1]) * (r1 / (d1 || 1))];
+      const p2 = [cur[0] + (next[0] - cur[0]) * (r2 / (d2 || 1)), cur[1] + (next[1] - cur[1]) * (r2 / (d2 || 1))];
+      if (i === 0) g.moveTo(p1[0], p1[1]);
+      else g.lineTo(p1[0], p1[1]);
+      g.quadraticCurveTo(cur[0], cur[1], p2[0], p2[1]);
+    }
+    g.closePath();
+  };
+  const pulse = 0.88 + 0.12 * Math.sin((now || 0) / 480);
+  g.save();
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath();
+  for (const loop of loops) traceSmooth(loop);
+  // Wide soft outer bloom, crisp cyan mid-glow, bright hairline core — zero floor fill.
+  g.strokeStyle = `rgba(48,196,255,${(0.20 * pulse).toFixed(3)})`;
+  g.lineWidth = 11 * z;
   g.stroke();
+  g.strokeStyle = `rgba(105,232,255,${(0.68 * pulse).toFixed(3)})`;
+  g.lineWidth = 3.2 * z;
+  g.stroke();
+  g.strokeStyle = `rgba(220,250,255,${(0.92 * pulse).toFixed(3)})`;
+  g.lineWidth = 1.3 * z;
+  g.stroke();
+  g.restore();
+}
+
+// v0.26.1 directional cover shield badges tucked directly against painted cover props.
+function drawBackdropCoverBadges(g, b, reach, sel, pv, z) {
+  if (!reach || !sel) return;
+  const m = b.map, sc = z * Dock.projScale() * 0.54;
+  for (const [k] of reach) {
+    const [x, y] = k.split(',').map(Number);
+    if (x === sel.x && y === sel.y) continue;
+    const t = tile(m, x, y);
+    if (!t || t.block || T.unitAt(b, x, y)) continue;
+    const w = toWorld(x, y);
+    const sx = w.x * z, sy = w.y * z;
+    const isPv = !!(pv && pv.x === x && pv.y === y);
+    for (const [dx, dy] of DIRS4) {
+      const nt = tile(m, x + dx, y + dy);
+      if (!nt || !nt.cover) continue;
+      const nw = toWorld(x + dx, y + dy);
+      const bx = sx + (nw.x * z - sx) * 0.36;
+      const by = sy + (nw.y * z - sy) * 0.36;
+      drawShieldBadge(g, bx, by, isPv ? sc * 1.24 : sc, nt.cover);
+    }
+  }
+}
+
+// v0.26.1 sleek perspective destination ground ring on painted streets (replaces boxy tile highlight).
+function drawBackdropDestRing(g, sx, sy, z, danger, now) {
+  const P = Dock.projection();
+  const ang = P ? Math.atan2(P.u[1], P.u[0]) : 0;
+  const pulse = 1 + 0.05 * Math.sin((now || 0) / 240);
+  const rx = 34 * z * pulse, ry = 16 * z * pulse;
+  const col = danger ? '255,190,90' : '110,232,255';
+  g.save();
+  g.translate(sx, sy);
+  g.rotate(ang);
+  // Soft inner fill
+  g.fillStyle = `rgba(${col},0.16)`;
+  g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.fill();
+  // Outer bloom ring
+  g.strokeStyle = `rgba(${col},0.34)`; g.lineWidth = 6 * z;
+  g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.stroke();
+  // Crisp ring
+  g.strokeStyle = `rgba(${col},0.95)`; g.lineWidth = 2.2 * z;
+  g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.stroke();
+  // Center reticle dot
+  g.fillStyle = `rgba(235,252,255,0.95)`;
+  g.beginPath(); g.ellipse(0, 0, 5 * z, 2.5 * z, 0, 0, Math.PI * 2); g.fill();
   g.restore();
 }
 function hexPoly(g, x, y, z, fill, stroke) {
@@ -972,26 +1139,29 @@ function modeApCost(mode, def) {
 }
 
 function drawDestCover(g, b, x, y, sx, sy, z) {
+  const sc = b.map && b.map.backdrop ? z * Dock.projScale() * 0.68 : z;
   let best = 0;
   for (const [dx, dy] of DIRS4) {
     const t = tile(b.map, x + dx, y + dy);
     if (!t || !t.cover) continue;
     best = Math.max(best, t.cover);
     const n = toWorld(x + dx, y + dy);
-    const ex = sx + (n.x * z - sx) * 0.42;
-    const ey = sy + (n.y * z - sy) * 0.42;
-    drawShieldBadge(g, ex, ey, z * 0.92, t.cover);
+    const ex = sx + (n.x * z - sx) * 0.38;
+    const ey = sy + (n.y * z - sy) * 0.38;
+    drawShieldBadge(g, ex, ey, sc * 0.92, t.cover);
   }
   const me = T.actingUnit(b);
   if (me) { const ci = T.coverInfo(b, { ...me, x, y }); if (ci.level >= 0) best = ci.level; }
   const label = best >= 2 ? 'FULL' : best === 1 ? 'HALF' : (me && T.coverInfo(b, { ...me, x, y }).level === 0 && best === 0 && [...DIRS4].some(([dx, dy]) => (tile(b.map, x + dx, y + dy) || {}).cover)) ? 'FLANKED' : 'OPEN';
-  g.font = `bold ${Math.round(8 * z)}px Inter, sans-serif`;
+  g.font = `bold ${Math.round(8 * sc)}px Inter, sans-serif`;
   g.textAlign = 'center';
-  const tw = g.measureText(label).width + 8 * z;
-  g.fillStyle = 'rgba(10,8,8,0.78)';
-  g.beginPath(); g.roundRect(sx - tw / 2, sy + 6 * z, tw, 12 * z, 3 * z); g.fill();
-  g.fillStyle = best >= 1 ? '#c8e4ff' : '#a0a0a8';
-  g.fillText(label, sx, sy + 15.5 * z);
+  const tw = g.measureText(label).width + 8 * sc;
+  g.fillStyle = 'rgba(10,12,18,0.86)';
+  g.strokeStyle = best >= 1 ? 'rgba(130,220,255,0.65)' : 'rgba(160,160,175,0.4)';
+  g.lineWidth = Math.max(1, 0.8 * sc);
+  g.beginPath(); g.roundRect(sx - tw / 2, sy + 9 * sc, tw, 12.5 * sc, 3.5 * sc); g.fill(); g.stroke();
+  g.fillStyle = best >= 1 ? '#d2f0ff' : '#b8b8c2';
+  g.fillText(label, sx, sy + 18.2 * sc);
 }
 
 function drawChanceBreakdown(g, cx, y, z, prev) {
@@ -1177,7 +1347,10 @@ function draw(ctx) {
 
   Dock.prepMap(b.map);
   Dock.drawYardLive(g, b.map, z, now);
-  if (b.map.backdrop) drawBackdropGrid(g, b, z);
+  if (b.map.backdrop && reach && sel) {
+    drawBackdropRangeRing(g, b, reach, sel, z, now);
+    drawBackdropCoverBadges(g, b, reach, sel, pv, z);
+  }
   Dock.drawBackdrop(g, b.map, z, now, { blit: false });
   for (const sp of Dock.sceneryOf(b.map)) if (sp.depth < 0) Dock.drawScenery(g, sp, z, now);
   const owz = cachedZones(u, b);
@@ -1186,18 +1359,18 @@ function draw(ctx) {
     const sx = c.wx * z, sy = c.wy * z;
     const oz = owz.size ? owz.get(c.k) : null;
     if (oz) drawOwTile(g, sx, sy, z, now, oz.foe.length > 0, oz.mine.length > 0, c.x, c.y, (qx, qy) => { const e = owz.get(`${qx},${qy}`); if (e && e.foe.length) return true; const tt = tile(b.map, qx, qy); return !!(tt && tt.block); });
-    if (reach && reach.has(c.k) && !t.block && !(sel && sel.x === c.x && sel.y === c.y)) {
-      // Painted streets keep the wet asphalt visible under a lighter cyan wash.
-      if (b.map.backdrop) hexPoly(g, sx, sy, z, 'rgba(80,210,255,0.13)', 'rgba(120,230,255,0.72)');
-      else hexPoly(g, sx, sy, z, 'rgba(70,140,255,0.22)', 'rgba(140,190,255,0.55)');
+    if (!b.map.backdrop && reach && reach.has(c.k) && !t.block && !(sel && sel.x === c.x && sel.y === c.y)) {
+      hexPoly(g, sx, sy, z, 'rgba(70,140,255,0.22)', 'rgba(140,190,255,0.55)');
     }
     if (danger && danger.has(c.k) && !t.block) hexPoly(g, sx, sy, z, 'rgba(255,60,40,0.16)', 'rgba(255,110,90,0.45)');
     if (pv && pv.x === c.x && pv.y === c.y) {
-      hexPoly(g, sx, sy, z, pv.threats.length ? 'rgba(255,170,60,0.28)' : 'rgba(120,200,255,0.30)', pv.threats.length ? '#ffbe5a' : '#9fdcff');
+      if (b.map.backdrop) drawBackdropDestRing(g, sx, sy, z, pv.threats.length > 0, now);
+      else hexPoly(g, sx, sy, z, pv.threats.length ? 'rgba(255,170,60,0.28)' : 'rgba(120,200,255,0.30)', pv.threats.length ? '#ffbe5a' : '#9fdcff');
       drawDestCover(g, b, c.x, c.y, sx, sy, z);
     }
     if (sel && u.hover && u.hover.x === c.x && u.hover.y === c.y && !(pv && pv.x === c.x && pv.y === c.y)) {
-      hexPoly(g, sx, sy, z, 'rgba(255,220,120,0.16)', '#f0d060');
+      if (!b.map.backdrop) hexPoly(g, sx, sy, z, 'rgba(255,220,120,0.16)', '#f0d060');
+      else if (!u.hover.uid && reach && reach.has(c.k) && !t.block && !(sel.x === c.x && sel.y === c.y)) drawBackdropDestRing(g, sx, sy, z, false, now);
       if (!u.hover.uid && reach && reach.has(c.k) && !t.block && !(sel.x === c.x && sel.y === c.y)) {
         drawDestCover(g, b, c.x, c.y, sx, sy, z);
       }
@@ -1223,7 +1396,7 @@ function draw(ctx) {
   const sprites = [];
   for (const c of order) {
     const t = tile(b.map, c.x, c.y);
-    if (!t || !t.decor || Dock.skipPairedEast(t)) continue;
+    if (!t || !t.decor || Dock.skipPairedEast(t) || Dock.isBakedProp(b.map, t)) continue;
     let depth = c.x + c.y + (Dock.isPairedWest(t) ? 0.5 : 0);
     if (b.map.backdrop) {
       // Screen-Y of the prop's ground contact: a paired prop stands on both of its tiles.
@@ -1231,6 +1404,9 @@ function draw(ctx) {
       if (t.partner && !t.sub) depth = Math.max(c.wy, toWorld(t.partner.x, t.partner.y).y) + 0.01;
     }
     sprites.push({ depth, typ: 'prop', x: c.x, y: c.y, t });
+  }
+  if (b.map.backdrop && Array.isArray(b.map.backdrop.cutouts)) {
+    for (const co of b.map.backdrop.cutouts) sprites.push({ depth: co.sortY, typ: 'cutout', co });
   }
   for (const sp of Dock.sceneryOf(b.map)) if (sp.depth >= 0) sprites.push({ depth: sp.depth, typ: 'scen', sp });
   const focus = [];
@@ -1254,6 +1430,11 @@ function draw(ctx) {
       if (ps !== 1) { g.translate(p.x * z, p.y * z); g.scale(ps, ps); g.translate(-p.x * z, -p.y * z); }
       Dock.drawProp(g, sp.t, p.x * z, p.y * z, z, now);
       g.restore();
+      continue;
+    }
+    if (sp.typ === 'cutout') {
+      const im = Dock.cutoutImage(sp.co.src);
+      if (im) g.drawImage(im, sp.co.x * z, sp.co.y * z, sp.co.w * z, sp.co.h * z);
       continue;
     }
     if (sp.typ === 'scen') { Dock.drawScenery(g, sp.sp, z, now); continue; }
@@ -1717,7 +1898,7 @@ function clickTile(ctx, x, y) {
     const mode = u.mode || defaultMode(sel, occ);
     return doAct(ctx, { type: mode, uid: sel.uid, target: occ.uid, mode });
   }
-  if (T.isExplosiveAt(b, x, y)) {
+  if (T.isExplosiveAt(b, x, y) && !Dock.isBakedProp(b.map, tile(b.map, x, y))) {
     return doAct(ctx, { type: 'shootProp', uid: sel.uid, x, y, mode: 'shot' });
   }
   if (sel && T.walkable(b, x, y, sel.uid)) {

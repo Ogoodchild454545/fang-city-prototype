@@ -55,11 +55,18 @@ function cleanBackdrop(b) {
   const vec = (a, d) => (Array.isArray(a) && a.length === 2 && a.every((n) => Number.isFinite(+n)) ? [+a[0], +a[1]] : d);
   const u = vec(b.u, null), v = vec(b.v, null);
   if (!u || !v || Math.abs(u[0] * v[1] - v[0] * u[1]) < 1e-6) return null;
-  return {
+  const out = {
     src: b.src, w: +b.w || 1920, h: +b.h || 1080,
     origin: vec(b.origin, [0, 0]), u, v,
     spriteScale: +b.spriteScale > 0 ? +b.spriteScale : 1,
   };
+  if (Array.isArray(b.bakedProps)) out.bakedProps = b.bakedProps.filter((k) => typeof k === 'string');
+  if (Array.isArray(b.cutouts)) {
+    out.cutouts = b.cutouts
+      .filter((c) => c && typeof c.src === 'string' && Number.isFinite(+c.x) && Number.isFinite(+c.y) && +c.w > 0 && +c.h > 0 && Number.isFinite(+c.sortY))
+      .map((c) => ({ src: c.src, x: +c.x, y: +c.y, w: +c.w, h: +c.h, sortY: +c.sortY }));
+  }
+  return out;
 }
 
 // Light structural check + upgrade of older versions. Throws on anything unusable.
