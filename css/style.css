@@ -577,7 +577,11 @@ table.stats td{padding:3px 4px;border-bottom:1px solid var(--line)}
 .tuname{font-family:var(--font);font-size:15px;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
 .tcls{font-family:var(--body);font-size:11px;color:var(--dim);text-transform:none;letter-spacing:0}
 .thp{position:relative;height:9px;background:#2a1d1a;border-radius:5px;overflow:hidden;margin:3px 0 4px}
-.thp i{position:absolute;inset:0 auto 0 0;background:linear-gradient(#7fd45f,#3f8f32);border-radius:5px}
+.thp b.trail{position:absolute;inset:0 auto 0 0;background:#fff;border-radius:5px;pointer-events:none}
+.thp i{position:absolute;inset:0 auto 0 0;background:linear-gradient(#6ce07c,#359947);border-radius:5px}
+.thp i.mid{background:linear-gradient(#f7d358,#c98f1e)}
+.thp i.low{background:linear-gradient(#ff6454,#b82a20)}
+.thp.flash i{background:#fff !important}
 .thp span{position:absolute;right:4px;top:-2px;font:600 9px/13px var(--font);color:#fff;text-shadow:0 1px 1px #000}
 .tstats{display:flex;gap:6px;align-items:center;font-size:11px;color:#d7cec6;white-space:nowrap;overflow:hidden}
 .tstats .ico{width:12px;height:12px}
@@ -1121,8 +1125,11 @@ em.up{color:#7bd36a}em.dn{color:#ff6b5e}
 .tihead span{font-size:10.5px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tix{flex:none;width:26px;height:26px;border-radius:6px;border:1px solid var(--line2);background:#221b19;color:#f3e7c9;font-size:17px;line-height:1;cursor:pointer}
 .tihp{position:relative;height:13px;background:#2a1715;border-radius:4px;overflow:hidden;flex:none}
-.tihp i{position:absolute;inset:0 auto 0 0;background:linear-gradient(#73c97e,#3f9a4c)}
-.tinsp.foe .tihp i{background:linear-gradient(#ff6d5a,#c63a2c)}
+.tihp b.trail{position:absolute;inset:0 auto 0 0;background:#fff;pointer-events:none}
+.tihp i{position:absolute;inset:0 auto 0 0;background:linear-gradient(#6ce07c,#359947)}
+.tihp i.mid{background:linear-gradient(#f7d358,#c98f1e)}
+.tihp i.low{background:linear-gradient(#ff6454,#b82a20)}
+.tihp.flash i{background:#fff !important}
 .tihp span{position:relative;display:block;text-align:center;font-size:10px;font-weight:700;line-height:13px;text-shadow:0 1px 1px #000}
 .tistats{display:flex;flex-wrap:wrap;gap:3px;flex:none}
 .tistats span{background:#211a18;border:1px solid rgba(255,255,255,.07);border-radius:5px;padding:1px 5px;font-weight:700;font-size:11.5px}

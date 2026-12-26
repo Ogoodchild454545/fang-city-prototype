@@ -1,4 +1,4 @@
-// Built-in map "Neon Strip" (velvet). v0.26.1 painted-backdrop street with baked props and occlusion cutouts.
+// Built-in map "Neon Strip" (velvet). v0.26.2 high-angle bird's-eye painted street.
 export const NEON_STRIP = {
   "format": "fang-city-map",
   "version": 2,
@@ -19,33 +19,40 @@ export const NEON_STRIP = {
     "aaaaaaaaaaaa"
   ],
   "props": [
-    "......b.....",
     "............",
-    "....B.......",
     "............",
+    "............",
+    ".....BB.....",
     "............"
   ],
   "spawn": [
     "PPP.........",
-    "..P.......EE",
+    "P.........EE",
     "PPP.......EE",
-    "..P........E",
-    "PPP......EEE"
+    "PPP.......EE",
+    "P.........EE"
   ],
   "objects": [
     {
       "k": "sedan",
-      "x": 0,
+      "x": 1,
       "y": 1,
       "dir": "E",
       "hue": "blue"
     },
     {
       "k": "sedan",
-      "x": 9,
-      "y": 3,
+      "x": 8,
+      "y": 4,
       "dir": "E",
-      "hue": "taxi"
+      "hue": "black"
+    },
+    {
+      "k": "bus_shelter",
+      "x": 3,
+      "y": 0,
+      "dir": "E",
+      "hue": ""
     },
     {
       "k": "bus_shelter",
@@ -55,23 +62,16 @@ export const NEON_STRIP = {
       "hue": ""
     },
     {
-      "k": "bus_shelter",
-      "x": 5,
-      "y": 0,
-      "dir": "E",
-      "hue": ""
-    },
-    {
       "k": "skip",
-      "x": 0,
-      "y": 3,
+      "x": 1,
+      "y": 4,
       "dir": "E",
       "hue": "yellow"
     },
     {
       "k": "skip",
-      "x": 1,
-      "y": 3,
+      "x": 2,
+      "y": 4,
       "dir": "E",
       "hue": "yellow"
     }
@@ -81,18 +81,18 @@ export const NEON_STRIP = {
     "w": 1600,
     "h": 900,
     "origin": [
-      32,
-      148
+      72,
+      166
     ],
     "u": [
-      130,
-      21.8
+      126,
+      0
     ],
     "v": [
-      -15,
-      103
+      0,
+      109
     ],
-    "spriteScale": 2.75,
+    "spriteScale": 2.65,
     "bakedProps": [
       "sedan",
       "sedan2",
@@ -101,49 +101,7 @@ export const NEON_STRIP = {
       "bus_shelter",
       "skip",
       "barrier"
-    ],
-    "cutouts": [
-      {
-        "src": "assets/maps/neon_strip_occ_bus_shelter.webp",
-        "x": 566,
-        "y": 199,
-        "w": 218,
-        "h": 161,
-        "sortY": 345
-      },
-      {
-        "src": "assets/maps/neon_strip_occ_sedan.webp",
-        "x": 17,
-        "y": 273,
-        "w": 250,
-        "h": 121,
-        "sortY": 365
-      },
-      {
-        "src": "assets/maps/neon_strip_occ_barrier.webp",
-        "x": 518,
-        "y": 453,
-        "w": 173,
-        "h": 100,
-        "sortY": 530
-      },
-      {
-        "src": "assets/maps/neon_strip_occ_skip.webp",
-        "x": 15,
-        "y": 463,
-        "w": 233,
-        "h": 167,
-        "sortY": 565
-      },
-      {
-        "src": "assets/maps/neon_strip_occ_taxi.webp",
-        "x": 1173,
-        "y": 607,
-        "w": 323,
-        "h": 159,
-        "sortY": 750
-      }
     ]
   },
-  "notes": "Painted Neon Strip (v0.26.1): cohesive street scene with props baked in, pixel-exact depth cutouts, and a 12x5 invisible street grid clear of the foreground bollards."
+  "notes": "Bird's-eye Neon Strip (v0.26.2): steep 65-degree top-down painted UK high street with five baked cover props aligned to a clean 12x5 orthogonal street grid."
 };
