@@ -1,8 +1,89 @@
 // Battle-feel particles: tracers, casings, impact sparks, explosions, HIT/MISS
 // callouts and a camera nudge toward the action. Pure canvas, no assets.
 const V019_BITS = new Set(['hammerarc', 'sweep', 'slash', 'shieldp', 'static', 'reticle', 'flarebeam', 'flareglow', 'lob', 'fbang', 'dazed', 'stimfx', 'envelope']);
+const MAX_DECALS = 120;
 export function create() {
-  return { bits: [], nudge: null };
+  return { bits: [], decals: [], nudge: null };
+}
+
+export function addDecal(fx, d) {
+  if (!fx) return;
+  if (!fx.decals) fx.decals = [];
+  fx.decals.push(d);
+  if (fx.decals.length > MAX_DECALS) fx.decals.shift();
+}
+
+// v0.26.4 heavy dark-red kill blood splatter persisted on the arena floor.
+export function addKillSplatter(fx, x, y, dirX, dirY, z = 1, scale = 1) {
+  if (!fx) return;
+  const inv = 1 / (z || 1);
+  const wx = x * inv, wy = y * inv;
+  const ang = Math.atan2(dirY || 0, dirX || 1);
+  // Main central pool + directional arterial spray blobs
+  addDecal(fx, { typ: 'blood', wx, wy, ang, rx: (7.5 + Math.random() * 3.5) * scale, ry: (3.8 + Math.random() * 1.8) * scale, a: 0.86, heavy: 1 });
+  const drops = Math.round(5 + 3 * scale);
+  for (let i = 0; i < drops; i++) {
+    const da = ang + (Math.random() - 0.5) * 1.15;
+    const dist = (5 + Math.random() * 18) * scale;
+    addDecal(fx, {
+      typ: 'blood',
+      wx: wx + Math.cos(da) * dist,
+      wy: wy + Math.sin(da) * dist * 0.65,
+      ang: da,
+      rx: (2.2 + Math.random() * 3.2) * scale,
+      ry: (1.2 + Math.random() * 1.6) * scale,
+      a: 0.72 + Math.random() * 0.16,
+    });
+  }
+}
+
+// Draw persistent floor decals (spent brass/red shells + gritty blood splatters) under actors.
+export function drawDecals(g, fx, z, psc = 1) {
+  if (!fx || !fx.decals || !fx.decals.length) return;
+  const ds = z * Math.max(1, psc);
+  g.save();
+  for (const d of fx.decals) {
+    const x = d.wx * z, y = d.wy * z;
+    if (d.typ === 'blood') {
+      g.save();
+      g.translate(x, y);
+      g.rotate(d.ang || 0);
+      // Dark gritty dried/wet crimson pool
+      g.fillStyle = `rgba(116, 10, 14, ${(d.a || 0.84).toFixed(2)})`;
+      g.beginPath();
+      g.ellipse(0, 0, d.rx * ds, d.ry * ds, 0, 0, Math.PI * 2);
+      g.fill();
+      if (d.heavy) {
+        g.fillStyle = `rgba(165, 16, 22, ${((d.a || 0.84) * 0.72).toFixed(2)})`;
+        g.beginPath();
+        g.ellipse(-d.rx * 0.18 * ds, -d.ry * 0.15 * ds, d.rx * 0.58 * ds, d.ry * 0.52 * ds, 0, 0, Math.PI * 2);
+        g.fill();
+        // Subtle wet tarmac specular highlight
+        g.fillStyle = 'rgba(235, 110, 115, 0.24)';
+        g.beginPath();
+        g.ellipse(-d.rx * 0.25 * ds, -d.ry * 0.28 * ds, d.rx * 0.28 * ds, d.ry * 0.18 * ds, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
+    } else if (d.typ === 'shell') {
+      g.save();
+      g.translate(x, y);
+      g.rotate(d.rot || 0);
+      const red = d.col === 'red';
+      const w = (red ? 5.6 : 4.2) * ds, h = (red ? 2.3 : 1.7) * ds;
+      // Soft contact shadow on wet asphalt
+      g.fillStyle = 'rgba(0,0,0,0.42)';
+      g.fillRect(-w * 0.5 + 0.5 * z, -h * 0.5 + 0.6 * z, w, h);
+      // Shell body (red shotgun hull or brass casing)
+      g.fillStyle = red ? '#c62828' : '#c9a24a';
+      g.fillRect(-w * 0.5, -h * 0.5, w, h);
+      // Brass rim / metallic glint
+      g.fillStyle = red ? '#e6c368' : '#f2df9a';
+      g.fillRect(-w * 0.5, -h * 0.5, w * 0.30, h);
+      g.restore();
+    }
+  }
+  g.restore();
 }
 
 export function ensure(u) {
@@ -11,21 +92,55 @@ export function ensure(u) {
 }
 
 
-export function spawnCasings(fx, x, y, facing, n = 1) {
+export function spawnCasings(fx, x, y, facing, n = 1, opts = {}) {
   const now = performance.now();
+  const z = opts.z || 1;
+  const col = opts.shellCol || 'brass';
+  const gap = opts.gapMs || 52;
+  const baseFloor = opts.floorY != null ? opts.floorY : (y + 14 * z);
   for (let i = 0; i < n; i++) {
-    const dir = facing >= 0 ? -1 : 1; // eject to the side opposite the barrel
-    const sp = 0.9 + Math.random() * 1.4;
+    const dir = facing >= 0 ? -1 : 1; // eject out the side opposite the barrel
+    const sp = (0.9 + Math.random() * 1.3) * z;
     fx.bits.push({
       typ: 'casing',
       x, y,
-      vx: dir * (1.6 + Math.random() * 1.8) * sp,
-      vy: -2.2 - Math.random() * 2.4,
+      vx: dir * (1.5 + Math.random() * 1.7) * sp,
+      vy: (-2.5 - Math.random() * 2.2) * z,
       rot: Math.random() * Math.PI,
-      rv: (Math.random() - 0.5) * 0.6,
-      t0: now,
-      life: 620 + Math.random() * 280,
-      floor: y + 10 + Math.random() * 6,
+      rv: (Math.random() - 0.5) * 0.65,
+      t0: now + i * gap,
+      life: 680 + Math.random() * 220,
+      floor: baseFloor + (Math.random() - 0.3) * 8 * z,
+      col,
+      zs: z,
+      psc: opts.psc || 1,
+      persist: true,
+    });
+  }
+}
+
+// v0.26.4 directional blood spray along bullet vector that leaves gritty splatters on the floor.
+export function spawnBloodSpray(fx, x, y, floorY, dirX, dirY, z = 1, n = 9, opts = {}) {
+  const now = performance.now();
+  const baseAng = Math.atan2(dirY || 0, dirX || 1);
+  const spread = opts.spread || 0.95;
+  const boost = opts.boost || 1;
+  for (let i = 0; i < n; i++) {
+    const a = baseAng + (Math.random() - 0.5) * spread;
+    const sp = (1.1 + Math.random() * 2.9) * boost * z;
+    fx.bits.push({
+      typ: 'blood',
+      x: x + (Math.random() - 0.5) * 5 * z,
+      y: y + (Math.random() - 0.5) * 5 * z,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp * 0.55 - (0.9 + Math.random() * 1.4) * z,
+      t0: now + Math.random() * 35,
+      life: 520 + Math.random() * 260,
+      r: (0.95 + Math.random() * 1.25) * z * (opts.kill ? 1.25 : 1),
+      floor: floorY + (Math.random() - 0.5) * 10 * z,
+      ang: a,
+      zs: z,
+      persist: i < Math.min(n, opts.kill ? 7 : 4),
     });
   }
 }
@@ -201,10 +316,23 @@ export function tick(fx, dt) {
   for (const b of bits) {
     const age = now - b.t0;
     if (age < 0) { left.push(b); continue; } // not started (staggered smoke)
-    if (age > b.life) continue;
+    if (age > b.life) {
+      if (b.typ === 'casing' && b.persist && !b._persisted) {
+        const inv = 1 / (b.z0 || b.zs || 1);
+        addDecal(fx, { typ: 'shell', wx: b.x * inv, wy: (b.floor != null ? b.floor : b.y) * inv, rot: b.rot, col: b.col || 'brass' });
+      }
+      continue;
+    }
     if (b.typ === 'blood') {
-      b.x += b.vx * dt * 60; b.y += b.vy * dt * 60; b.vy += 0.16 * dt * 60;
-      if (b.y >= b.floor) { b.y = b.floor; b.vx = 0; b.vy = 0; b.splat = 1; }
+      b.x += b.vx * dt * 60; b.y += b.vy * dt * 60; b.vy += 0.18 * (b.zs || 1) * dt * 60;
+      if (b.y >= b.floor) {
+        b.y = b.floor; b.vx = 0; b.vy = 0; b.splat = 1;
+        if (b.persist && !b._persisted) {
+          b._persisted = true;
+          const inv = 1 / (b.z0 || b.zs || 1);
+          addDecal(fx, { typ: 'blood', wx: b.x * inv, wy: b.y * inv, ang: b.ang || 0, rx: (b.r * inv) * 2.1, ry: (b.r * inv) * 0.95, a: 0.72 + Math.random() * 0.14 });
+        }
+      }
     }
     if (b.typ === 'casing' || b.typ === 'debris' || b.typ === 'spark' || b.typ === 'ember' || b.typ === 'smoke' || b.typ === 'dust') {
       b.x += b.vx * dt * 60;
@@ -214,10 +342,17 @@ export function tick(fx, dt) {
         b.rot += b.rv * dt * 60;
         if (b.typ === 'casing' && b.floor != null && b.y > b.floor && b.vy > 0) {
           b.y = b.floor;
-          b.vy *= -0.28;
-          b.vx *= 0.6;
+          b.vy *= -0.32;
+          b.vx *= 0.58;
           b.rv *= 0.5;
-          if (Math.abs(b.vy) < 0.4) b.vy = 0;
+          if (Math.abs(b.vy) < 0.45 * (b.zs || 1)) {
+            b.vy = 0; b.vx *= 0.3;
+            if (b.persist && !b._persisted) {
+              b._persisted = true;
+              const inv = 1 / (b.z0 || b.zs || 1);
+              addDecal(fx, { typ: 'shell', wx: b.x * inv, wy: b.y * inv, rot: b.rot, col: b.col || 'brass' });
+            }
+          }
         }
       } else if (b.typ === 'spark') {
         b.vy += 0.12 * dt * 60;
@@ -271,14 +406,16 @@ function drawBit(g, b, z, now) {
       }
       g.restore();
     } else if (b.typ === 'casing') {
+      const red = b.col === 'red';
+      const cs = z * (b.psc || 1); const w = (red ? 5.6 : 4.2) * cs, h = (red ? 2.3 : 1.7) * cs;
       g.save();
       g.translate(b.x, b.y);
       g.rotate(b.rot);
-      g.globalAlpha = 1 - u * u;
-      g.fillStyle = '#c9a24a';
-      g.fillRect(-1.4 * z, -0.6 * z, 2.8 * z, 1.2 * z);
-      g.fillStyle = '#e8d08a';
-      g.fillRect(-1.4 * z, -0.6 * z, 0.7 * z, 1.2 * z);
+      g.globalAlpha = b._persisted ? Math.max(0, 1 - u * 1.4) : (1 - u * u * 0.5);
+      g.fillStyle = red ? '#d32f2f' : '#d2aa4e';
+      g.fillRect(-w * 0.5, -h * 0.5, w, h);
+      g.fillStyle = red ? '#f0cf70' : '#fff0b2';
+      g.fillRect(-w * 0.5, -h * 0.5, w * 0.30, h);
       g.restore();
     } else if (b.typ === 'blood') {
       const fade = 1 - u * u;
@@ -375,20 +512,39 @@ function drawBit(g, b, z, now) {
       }
       g.restore();
     } else if (b.typ === 'mflash') {
-      // muzzle bloom: a hard star for one or two frames, then a soft glow
+      // v0.26.4 same-frame yellow/orange starburst muzzle flash scaled to weapon weight
       const k = 1 - u;
+      const sc = b.scale || 1;
       g.save();
       g.globalCompositeOperation = 'lighter';
-      const r = (10 + 8 * (1 - k)) * z * b.scale;
+      const r = (12 + 9 * (1 - k)) * z * sc;
       const grd = g.createRadialGradient(b.x, b.y, 0, b.x, b.y, r);
-      grd.addColorStop(0, `rgba(255,255,230,${k})`); grd.addColorStop(0.3, `rgba(255,200,80,${0.8 * k})`); grd.addColorStop(1, 'rgba(255,90,0,0)');
+      grd.addColorStop(0, `rgba(255,255,240,${Math.min(1, k * 1.25)})`);
+      grd.addColorStop(0.28, `rgba(255,210,65,${0.9 * k})`);
+      grd.addColorStop(0.62, `rgba(255,115,20,${0.48 * k})`);
+      grd.addColorStop(1, 'rgba(255,60,0,0)');
       g.fillStyle = grd; g.beginPath(); g.arc(b.x, b.y, r, 0, Math.PI * 2); g.fill();
-      if (u < 0.45) {
+      if (u < 0.55) {
+        const spk = (1 - u / 0.55);
         g.translate(b.x, b.y); g.rotate(b.ang);
-        g.fillStyle = `rgba(255,240,190,${0.95 * k})`;
-        const L = (16 + 6 * b.scale) * z * b.scale;
-        g.beginPath(); g.moveTo(0, -2.4 * z); g.lineTo(L, 0); g.lineTo(0, 2.4 * z); g.closePath(); g.fill();
-        g.beginPath(); g.moveTo(-1 * z, -1 * z); g.lineTo(L * 0.35, -6 * z); g.lineTo(2 * z, 0); g.lineTo(L * 0.35, 6 * z); g.lineTo(-1 * z, 1 * z); g.closePath(); g.fill();
+        const L = (19 + 8 * sc) * z * sc * (0.75 + 0.35 * spk);
+        // Outer orange-gold starburst spikes
+        g.fillStyle = `rgba(255,175,40,${0.9 * spk})`;
+        g.beginPath();
+        g.moveTo(-2 * z, 0);
+        g.lineTo(L * 0.22, -7.5 * z * sc); g.lineTo(L * 0.32, -2.5 * z * sc);
+        g.lineTo(L * 1.05, 0);
+        g.lineTo(L * 0.32, 2.5 * z * sc); g.lineTo(L * 0.22, 7.5 * z * sc);
+        g.closePath(); g.fill();
+        // Diagonal flare rays
+        g.beginPath();
+        g.moveTo(0, -1.6 * z * sc); g.lineTo(L * 0.62, -5.8 * z * sc); g.lineTo(L * 0.28, 0);
+        g.lineTo(L * 0.62, 5.8 * z * sc); g.lineTo(0, 1.6 * z * sc);
+        g.closePath(); g.fill();
+        // Hot pure-white core spike
+        g.fillStyle = `rgba(255,254,235,${0.98 * spk})`;
+        g.beginPath();
+        g.moveTo(0, -2.0 * z * sc); g.lineTo(L * 0.72, 0); g.lineTo(0, 2.0 * z * sc); g.closePath(); g.fill();
       }
       g.restore();
     } else if (b.typ === 'dust') {
@@ -484,39 +640,75 @@ function drawBit(g, b, z, now) {
 export function spawnShot(fx, gx, gy, tx, ty, z, opts = {}) {
   const n0 = fx.bits.length;
   const now = performance.now();
-  const hit = !!opts.hit, pellets = opts.pellets || 1;
+  const hit = !!opts.hit;
+  const pellets = Math.max(1, opts.pellets || 1);
+  const burst = Math.max(1, opts.burst || 1);
+  const gapMs = opts.gapMs || 54;
+  const flashScale = opts.flashScale || (pellets > 1 ? 1.55 : 1);
+  const boltW = opts.width || (pellets > 1 ? 0.85 : 1.05);
   const ang = Math.atan2(ty - gy, tx - gx);
-  fx.bits.push({ typ: 'mflash', x: gx, y: gy, ang, t0: now, life: 140, scale: pellets > 1 ? 1.25 : 1 });
-  fx.bits.push({ typ: 'dust', x: gx + Math.cos(ang) * 6 * z, y: gy + Math.sin(ang) * 6 * z, vx: Math.cos(ang) * 0.6, vy: -0.25, r: 2.5, grow: 9, t0: now + 30, life: 650, col: '170,170,175', a: 0.3 });
   const dist = Math.hypot(tx - gx, ty - gy) || 1;
-  for (let i = 0; i < pellets; i++) {
-    const spread = pellets > 1 ? (i - (pellets - 1) / 2) * 0.07 + (Math.random() - 0.5) * 0.04 : 0;
-    let ex, ey;
-    if (hit) {
-      ex = tx + Math.cos(ang + Math.PI / 2) * spread * dist * 0.5; ey = ty + Math.sin(ang + Math.PI / 2) * spread * dist * 0.5;
-    } else {
-      // a miss sails past the target and ends on the ground or a wall behind it
-      const over = dist + (38 + Math.random() * 20) * z;
-      const a2 = ang + (opts.missSide || 1) * (0.09 + Math.random() * 0.05) + spread;
-      ex = gx + Math.cos(a2) * over; ey = gy + Math.sin(a2) * over + 8 * z;
+
+  for (let bIdx = 0; bIdx < burst; bIdx++) {
+    const bt0 = now + bIdx * gapMs;
+    const fJit = flashScale * (0.9 + Math.random() * 0.22);
+    fx.bits.push({ typ: 'mflash', x: gx, y: gy, ang: ang + (Math.random() - 0.5) * 0.06, t0: bt0, life: pellets > 1 || flashScale > 1.3 ? 165 : 130, scale: fJit });
+    if (bIdx === 0 || opts.smoke) {
+      const smokeN = opts.smoke ? 2 : 1;
+      for (let sm = 0; sm < smokeN; sm++) {
+        fx.bits.push({
+          typ: 'dust',
+          x: gx + Math.cos(ang) * (7 + sm * 5) * z,
+          y: gy + Math.sin(ang) * (7 + sm * 5) * z,
+          vx: Math.cos(ang + (Math.random() - 0.5) * 0.4) * (0.65 + sm * 0.35),
+          vy: -0.25 - Math.random() * 0.25,
+          r: (opts.smoke ? 4.2 : 2.6) * (1 + sm * 0.3),
+          grow: opts.smoke ? 15 : 9,
+          t0: bt0 + 22 + sm * 25,
+          life: opts.smoke ? 820 : 620,
+          col: '180,180,188',
+          a: opts.smoke ? 0.42 : 0.28,
+        });
+      }
     }
-    const d2 = Math.hypot(ex - gx, ey - gy);
-    const dur = Math.max(70, Math.min(170, d2 / z * 0.9));
-    fx.bits.push({ typ: 'bolt', x0: gx, y0: gy, x1: ex, y1: ey, t0: now, dur, life: dur + 420, width: pellets > 1 ? 0.7 : 1, miss: !hit });
-    const land = now + dur;
-    if (hit) {
-      for (let k = 0; k < (pellets > 1 ? 4 : 12); k++) {
-        const a = ang + Math.PI + (Math.random() - 0.5) * 2.4, sp = 1.4 + Math.random() * 3.2;
-        fx.bits.push({ typ: 'spark', x: ex, y: ey, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1, t0: land, life: 160 + Math.random() * 200, len: 3 + Math.random() * 5 });
+    for (let i = 0; i < pellets; i++) {
+      // Randomized angle spread + speed variance per bullet so tracers never look like stiff lasers
+      const baseSpread = pellets > 1
+        ? (i - (pellets - 1) / 2) * 0.075 + (Math.random() - 0.5) * 0.055
+        : (Math.random() - 0.5) * (burst > 1 ? 0.045 : 0.022);
+      let ex, ey;
+      if (hit) {
+        const perp = baseSpread * dist * (pellets > 1 ? 0.52 : 0.32);
+        ex = tx + Math.cos(ang + Math.PI / 2) * perp;
+        ey = ty + Math.sin(ang + Math.PI / 2) * perp;
+      } else {
+        const over = dist + (36 + Math.random() * 24) * z;
+        const a2 = ang + (opts.missSide || 1) * (0.085 + Math.random() * 0.055) + baseSpread;
+        ex = gx + Math.cos(a2) * over;
+        ey = gy + Math.sin(a2) * over + 8 * z;
       }
-      fx.bits.push({ typ: 'flash', x: ex, y: ey, t0: land, life: 140, scale: 0.28, core: 1 });
-      fx.bits.push({ typ: 'dust', x: ex, y: ey, vx: Math.cos(ang) * 0.5, vy: -0.2, r: 1.5, grow: 6, t0: land, life: 420, col: '120,110,100', a: 0.4 });
-    } else {
-      for (let k = 0; k < 7; k++) {
-        const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, sp = 1 + Math.random() * 2.6;
-        fx.bits.push({ typ: 'spark', x: ex, y: ey, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t0: land, life: 150 + Math.random() * 160, len: 2 + Math.random() * 4 });
+      const d2 = Math.hypot(ex - gx, ey - gy);
+      const spdVar = 0.86 + Math.random() * 0.28;
+      const dur = Math.max(58, Math.min(165, (d2 / z) * 0.82 * spdVar));
+      fx.bits.push({ typ: 'bolt', x0: gx, y0: gy, x1: ex, y1: ey, t0: bt0, dur, life: dur + 380, width: boltW * (0.9 + Math.random() * 0.22), miss: !hit });
+      const land = bt0 + dur;
+      if (hit) {
+        const spN = pellets > 1 ? 4 : (burst > 1 ? 6 : 11);
+        for (let k = 0; k < spN; k++) {
+          const a = ang + Math.PI + (Math.random() - 0.5) * 2.3, sp = (1.5 + Math.random() * 3.4) * z;
+          fx.bits.push({ typ: 'spark', x: ex, y: ey, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.8 * z, t0: land, life: 160 + Math.random() * 200, len: 3.2 + Math.random() * 5 });
+        }
+        fx.bits.push({ typ: 'flash', x: ex, y: ey, t0: land, life: 140, scale: 0.30 * Math.min(1.5, flashScale), core: 1 });
+        fx.bits.push({ typ: 'dust', x: ex, y: ey, vx: Math.cos(ang) * 0.5, vy: -0.2, r: 1.6, grow: 6.5, t0: land, life: 420, col: '125,115,105', a: 0.38 });
+      } else {
+        // Crisp yellow ricochet spark burst on miss/cover impact
+        for (let k = 0; k < 10; k++) {
+          const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4, sp = (1.4 + Math.random() * 3.2) * z;
+          fx.bits.push({ typ: 'spark', x: ex, y: ey, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t0: land, life: 170 + Math.random() * 190, len: 3 + Math.random() * 5 });
+        }
+        fx.bits.push({ typ: 'flash', x: ex, y: ey, t0: land, life: 110, scale: 0.22, core: 1 });
+        fx.bits.push({ typ: 'dust', x: ex, y: ey, vx: 0, vy: -0.35, r: 2.2, grow: 8.5, t0: land, life: 560, col: '150,140,125', a: 0.45 });
       }
-      fx.bits.push({ typ: 'dust', x: ex, y: ey, vx: 0, vy: -0.35, r: 2, grow: 8, t0: land, life: 560, col: '140,130,115', a: 0.45 });
     }
   }
   for (let i = n0; i < fx.bits.length; i++) fx.bits[i].zs = z;

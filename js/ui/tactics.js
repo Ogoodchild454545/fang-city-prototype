@@ -1534,6 +1534,13 @@ function draw(ctx) {
     u.shake *= 0.85;
     if (u.shake < 0.4) u.shake = 0;
   }
+  if (u.camKick) {
+    shakeX += u.camKick.x;
+    shakeY += u.camKick.y;
+    u.camKick.x *= 0.72;
+    u.camKick.y *= 0.72;
+    if (Math.abs(u.camKick.x) < 0.3 && Math.abs(u.camKick.y) < 0.3) u.camKick = null;
+  }
   g.setTransform(1, 0, 0, 1, 0, 0);
   {
     // night tint + vignette live in a CSS layer over the canvas: composited, never re-rasterised
@@ -1610,8 +1617,13 @@ function draw(ctx) {
   }
   const order = u._order;
 
+  if (u._battleRef !== b) {
+    u._battleRef = b;
+    if (u.fx) u.fx.decals = [];
+  }
   Dock.prepMap(b.map);
   Dock.drawYardLive(g, b.map, z, now);
+  if (u.fx) Vfx.drawDecals(g, u.fx, z, b.map.backdrop ? Math.min(1.85, Dock.projScale() * 0.78) : 1);
   if (b.map.backdrop && reach && sel) {
     drawBackdropRangeRing(g, b, reach, sel, z, now);
     drawBackdropCoverBadges(g, b, reach, sel, pv, z);
@@ -1724,24 +1736,55 @@ function draw(ctx) {
     // v0.19 Hidden pieces fade into the dark (the rival sees an even fainter outline)
     if (un.hidden > 0 && un.hp > 0) g.globalAlpha = un.side === 'player' ? 0.5 : 0.28;
     if (Actors.hasActor(un.hero)) {
-      if (u.flash && u.flash.uid === un.uid && now < u.flash.until && !Actors.isFig()) {
+      if (un._whiteFlash && now < un._whiteFlash) {
+        const a = Actors.ensureAnim(un); a.flash = 1.0; a.flashCol = '#ffffff';
+      } else if (u.flash && u.flash.uid === un.uid && now < u.flash.until && !Actors.isFig()) {
         const a = Actors.ensureAnim(un); a.flash = Math.max(a.flash, 0.7);
+      }
+      const psc = z * Dock.projScale();
+      let ox = 0, oy = 0, rot = 0, sqX = 1, sqY = 1;
+      // v0.26.4 physical recoil pushback (shooter) or knockback shove (target)
+      if (un._push) {
+        const pa = now - un._push.t0;
+        if (pa >= 0 && pa < un._push.dur) {
+          const p = pa / un._push.dur;
+          // Fast kick out in first 22%, smooth spring return
+          const k = p < 0.22 ? (p / 0.22) : Math.pow(1 - (p - 0.22) / 0.78, 1.8);
+          ox += un._push.x * k * z;
+          oy += un._push.y * k * z;
+          rot += (un._push.tilt || 0) * k;
+        } else if (pa >= un._push.dur) {
+          un._push = null;
+        }
+      }
+      // v0.26.4 violent kill blowback offset (stays where downed body landed)
+      if (un._koOff && un.hp <= 0) {
+        const ka = Math.max(0, Math.min(1, (now - un._koOff.t0) / 200));
+        const ke = 1 - Math.pow(1 - ka, 3);
+        ox += un._koOff.x * ke * z;
+        oy += un._koOff.y * ke * z;
       }
       const hst = u.hpAnim && u.hpAnim.get(un.uid);
       const hAge = hst ? now - hst.hitT0 : 9999;
+      if (hAge >= 0 && hAge < 185) {
+        const hs = un._hitScale || 1;
+        const env = Math.sin((1 - hAge / 185) * Math.PI * 0.5);
+        sqX = 1 + 0.14 * hs * env;
+        sqY = 1 - 0.12 * hs * env;
+        ox += Math.sin(hAge * 0.20) * 1.9 * psc * env;
+      }
       let pose;
-      if (hAge >= 0 && hAge < 170) {
-        const env = Math.sin((1 - hAge / 170) * Math.PI * 0.5);
-        const sqX = 1 + 0.13 * env, sqY = 1 - 0.11 * env;
-        const jx = Math.sin(hAge * 0.18) * 1.8 * z * Dock.projScale() * env;
+      if (ox || oy || rot || sqX !== 1 || sqY !== 1) {
         g.save();
-        g.translate(sx + jx, sy);
-        g.scale(sqX, sqY);
+        g.translate(sx + ox, sy + oy);
+        if (rot) g.rotate(rot);
+        if (sqX !== 1 || sqY !== 1) g.scale(sqX, sqY);
         g.translate(-sx, -sy);
-        pose = Actors.drawActor(g, un, sx, sy, z * Dock.projScale(), now, acting ? 2 : (sel && sel.uid === un.uid) ? 1 : 0);
+        pose = Actors.drawActor(g, un, sx, sy, psc, now, acting ? 2 : (sel && sel.uid === un.uid) ? 1 : 0);
         g.restore();
+        if (pose) { pose.headX += ox; pose.headY += oy; }
       } else {
-        pose = Actors.drawActor(g, un, sx, sy, z * Dock.projScale(), now, acting ? 2 : (sel && sel.uid === un.uid) ? 1 : 0);
+        pose = Actors.drawActor(g, un, sx, sy, psc, now, acting ? 2 : (sel && sel.uid === un.uid) ? 1 : 0);
       }
       if (pose) { cx = pose.headX; cy = pose.headY; r = 12 * z; }
     } else {
@@ -2055,7 +2098,7 @@ function loop(ctx) {
   if (b && !u.busy) syncTimer(u, b);
   // v0.24.1 when nothing moves (no walk, fx, numbers, input or camera glide) redraw at ~30 fps instead of 60:
   // the idle breathing and weather still read smoothly, and a phone does half the canvas work
-  const calm = !u.pathAnim && !u.glide && !u.busy && !frozen && !u._hpActive && !(u.fx && (u.fx.bits.length || u.fx.nudge || u.fx.pan)) && !(u.floats && u.floats.length) && now - (u.lastInput || 0) > 500;
+  const calm = !u.pathAnim && !u.glide && !u.busy && !frozen && !u._hpActive && !u.camKick && !(u.fx && (u.fx.bits.length || u.fx.nudge || u.fx.pan)) && !(u.floats && u.floats.length) && now - (u.lastInput || 0) > 500;
   if (calm && now - (u.lastDraw || 0) < 30) { raf = requestAnimationFrame(() => loop(ctx)); return; }
   u.lastDraw = now;
   { const t0 = performance.now(); draw(ctx); const dt = performance.now() - t0; // v0.18: draw-time ring buffer for the perf tests
@@ -2435,6 +2478,28 @@ async function playEvents(ctx, events) {
         const a = toWorld(att.x, att.y), tw = toWorld(def.x, def.y);
         const zz = u.cam.z;
         const melee = MELEE_MODES.includes(ev.mode) || (ev.typ === 'shot' && !T.gunOf(att));
+        const gun = !melee ? T.gunOf(att) : null;
+        // v0.26.4 weapon-class scaling profile (light / auto / shotgun / heavy)
+        const prof = (() => {
+          const nm = ((gun && gun.name) || '').toLowerCase();
+          const tp = (gun && gun.typ) || 'pistol';
+          const isShotgun = tp === 'shotgun' || /shotgun|sawn|pump/.test(nm);
+          const isAuto = ev.mode === 'suppress' || /smg|machine|lmg|sweeper|auto|burst/.test(nm);
+          const isHeavy = !isShotgun && !isAuto && (tp === 'rifle' || ev.mode === 'aimed' || /rifle|sniper|carbine|magnum|cannon|gilded/.test(nm));
+          const tier = isShotgun ? 'shotgun' : isAuto ? 'auto' : isHeavy ? 'heavy' : 'light';
+          const base = {
+            light:   { tier: 'light',   pellets: 1, burst: 1, shells: 1, shellCol: 'brass', flashScale: 1.05, width: 1.05, recoil: 4.5, camKick: 6,  shake: 7,  knockback: 6,  blood: 7,  killStop: 70,  smoke: false },
+            auto:    { tier: 'auto',    pellets: 1, burst: 3, shells: 3, shellCol: 'brass', flashScale: 1.15, width: 0.95, recoil: 5.5, camKick: 7,  shake: 8,  knockback: 7,  blood: 10, killStop: 80,  smoke: false },
+            shotgun: { tier: 'shotgun', pellets: 6, burst: 1, shells: 1, shellCol: 'red',   flashScale: 1.75, width: 0.92, recoil: 11,  camKick: 15, shake: 15, knockback: 15, blood: 18, killStop: 110, smoke: true  },
+            heavy:   { tier: 'heavy',   pellets: 1, burst: 1, shells: 1, shellCol: 'brass', flashScale: 1.65, width: 1.65, recoil: 9.5, camKick: 13, shake: 13, knockback: 12, blood: 14, killStop: 105, smoke: true  },
+          }[tier];
+          if (ev.crit) {
+            base.flashScale *= 1.2; base.camKick += 4; base.shake += 4; base.knockback += 3; base.blood += 5; base.killStop += 15;
+          }
+          return base;
+        })();
+        const dl = Math.hypot(tw.x - a.x, tw.y - a.y) || 1;
+        const dirX = (tw.x - a.x) / dl, dirY = (tw.y - a.y) / dl;
         u.flash = { uid: def.uid, until: performance.now() + 220, muzzle: !melee };
         u.cutFocus = { uids: [att.uid, def.uid], until: performance.now() + 1600 };
         Actors.faceToward(att, att.x, att.y, def.x, def.y);
@@ -2443,7 +2508,7 @@ async function playEvents(ctx, events) {
           Vfx.spawnCallout(Vfx.ensure(u), a.x * zz, (a.y - 30) * zz, 'OVERWATCH', 'overwatch');
           Audio.play('overwatch');
         }
-        Audio.playShoot(att.hero, melee);
+        if (melee) Audio.playShoot(att.hero, true);
         if (ev.mode === 'maul') { Audio.play('maul'); Vfx.spawnCallout(Vfx.ensure(u), a.x * zz, (a.y - Actors.actorHeight(att.hero) - 22) * zz, 'MAUL', 'crit'); }
         if (SIGNATURE[ev.mode]) { Audio.play(SIGNATURE[ev.mode].sfx); Vfx.spawnCallout(Vfx.ensure(u), a.x * zz, (a.y - Actors.actorHeight(att.hero) - 22) * zz, SIGNATURE[ev.mode].word, 'crit'); }
         say(u, b, ev.uid, 'shoot');
@@ -2463,21 +2528,52 @@ async function playEvents(ctx, events) {
         const tx = tw.x * zz, ty = (tw.y - tH * 0.55) * zz;
         const fac = an.facing || 1;
         if (!melee) {
-          // v0.14 gunshot: muzzle flash, tracer to the target, sparks on a hit or a ricochet behind on a miss
-          const gun = T.gunOf(att);
-          Vfx.spawnShot(u.fx, gx, gy, tx, ty, zz, { hit: ev.hit, pellets: gun && gun.typ === 'shotgun' ? 5 : 1, missSide: ev.roll % 2 ? 1 : -1 });
-          Vfx.spawnCasings(u.fx, gx, gy, fac, 1);
+          // v0.26.4 Technique #1, #2, #4, #5, #6: same-frame starburst muzzle flash, randomized tracers,
+          // brass/red shell ejection, shooter recoil pushback, directional camera kick & layered pitch-varied crack+whiz
+          const tFire = performance.now();
+          Audio.playGunShot(prof.tier, { burst: prof.burst, crit: ev.crit });
+          Vfx.spawnShot(u.fx, gx, gy, tx, ty, zz, {
+            hit: ev.hit, pellets: prof.pellets, burst: prof.burst,
+            flashScale: prof.flashScale * (b.map.backdrop ? 1.65 : 1), width: prof.width * (b.map.backdrop ? 1.55 : 1), smoke: prof.smoke,
+            missSide: ev.roll % 2 ? 1 : -1,
+          });
+          Vfx.spawnCasings(u.fx, gx, gy, fac, prof.shells, { z: zz, psc: b.map.backdrop ? Math.min(1.85, Dock.projScale() * 0.78) : 1, shellCol: prof.shellCol, floorY: a.y * zz });
+          att._push = { x: -dirX * prof.recoil, y: -dirY * prof.recoil * 0.65, tilt: -fac * (prof.tier === 'shotgun' || prof.tier === 'heavy' ? 0.16 : 0.09), t0: tFire, dur: 190 };
+          u.camKick = { x: -dirX * prof.camKick, y: -dirY * prof.camKick * 0.65 };
+          u.shake = Math.max(u.shake || 0, prof.shake * 0.65);
         }
-        await wait(melee ? 20 : 120);
+        await wait(melee ? 20 : 115);
         if (ev.hit) {
-          u.shake = ev.crit ? 12 : 8; Audio.play('hit');
-          // v0.17: a crisper freeze-frame on contact (longer on crits and finishing blows) and a star flash
-          u.hitstop = performance.now() + (ev.ko ? 150 : ev.crit ? 130 : 85);
+          const tHit = performance.now();
+          u.shake = Math.max(u.shake || 0, melee ? (ev.crit ? 12 : 8) : prof.shake);
+          if (melee) Audio.play('hit');
+          else Audio.playHitThud(prof.tier, ev.crit, ev.ko);
+          // v0.26.4 Technique #7: crisp hit-stop freeze frame (scaled by SPEED so fast/test mode never stalls)
+          const stopMs = Math.round((ev.ko ? prof.killStop : ev.crit ? 95 : 55) / Math.max(1, SPEED));
+          u.hitstop = tHit + stopMs;
           Vfx.spawnHitPop(Vfx.ensure(u), tx, ty, zz, ev.crit || ev.ko);
-          // knock-back along the line of the attack, red flash for blows, white for bullets
-          const dl = Math.hypot(tw.x - a.x, tw.y - a.y) || 1;
-          const kb = melee ? 6 : 3.5;
-          Actors.playClip(def, ev.ko ? 'ko' : 'hit', { push: { x: (tw.x - a.x) / dl * kb, y: (tw.y - a.y) / dl * kb }, flashCol: melee ? '#ff2a2a' : '#ffffff' });
+          // v0.26.4 Technique #3: pure-white 2-frame hit flash + dynamic squash/stretch + directional knockback
+          const kb = melee ? 6 : prof.knockback;
+          def._whiteFlash = tHit + 70;
+          def._hitScale = (!melee && (prof.tier === 'shotgun' || prof.tier === 'heavy')) ? 1.45 : 1.0;
+          def._push = { x: dirX * kb, y: dirY * kb * 0.65, tilt: fac * 0.13, t0: tHit, dur: 220 };
+          Actors.playClip(def, ev.ko ? 'ko' : 'hit', { push: { x: dirX * Math.min(8, kb * 0.6), y: dirY * Math.min(8, kb * 0.6) }, flashCol: melee ? '#ff2a2a' : '#ffffff' });
+          // v0.26.4 Technique #5 & #7: directional blood spray + persistent tarmac splatters + violent kill blowback
+          if (!melee) {
+            Vfx.spawnBloodSpray(u.fx, tx, ty, tw.y * zz, dirX, dirY, zz, prof.blood, { boost: prof.tier === 'shotgun' || prof.tier === 'heavy' ? 1.35 : 1.0, kill: !!ev.ko });
+          }
+          if (ev.ko) {
+            // Check tile behind target for cover prop/wall smash clamping
+            const bx = def.x + Math.round(Math.sign(def.x - att.x));
+            const by = def.y + Math.round(Math.sign(def.y - att.y));
+            const behind = tile(b.map, bx, by);
+            const blockedBehind = !behind || behind.block;
+            const blowDist = blockedBehind ? Math.min(18, kb * 1.1) : Math.min(38, kb * 2.3);
+            def._koOff = { x: dirX * blowDist, y: dirY * blowDist * 0.65, t0: tHit + stopMs };
+            const landX = (tw.x + dirX * blowDist) * zz, landY = (tw.y + dirY * blowDist * 0.65) * zz;
+            Vfx.addKillSplatter(u.fx, landX, landY, dirX, dirY, zz, prof.tier === 'shotgun' || prof.tier === 'heavy' ? 1.45 : 1.1);
+            if (blockedBehind) Vfx.spawnSparks(u.fx, landX, landY - 8 * zz, 10);
+          }
           const special = ev.mode === 'pounce' || ev.mode === 'maul' || ev.mode === 'roll' || ev.mode === 'lunge';
           const ahero = att.hero, fz = Vfx.ensure(u);
           if (ev.mode === 'smash' || ev.mode === 'cleave') {
@@ -2522,6 +2618,7 @@ async function playEvents(ctx, events) {
           if (ev.leech) u.floats.push({ t: performance.now() + 150, x: a.x * zz, y: (a.y - Actors.actorHeight(att.hero) * 0.7) * zz, z0: zz, text: '+1 Grit', heal: 1 });
           await wait(Math.max(0, u.hitstop - performance.now() + 40));
         } else {
+          if (!melee) Audio.playRicochet();
           Vfx.spawnCallout(u.fx, tx, (tw.y - tH - 22) * zz, 'MISS', 'miss');
         }
         await wait(att.side === 'enemy' ? 190 : 240);

@@ -73,6 +73,15 @@ function osc(type, freq, t, dur, peak, dest, atk = 0.008, slide) {
   o.start(t); o.stop(t + dur + 0.05);
 }
 
+function noiseBuf(dur) {
+  const c = ctx();
+  const len = Math.max(1, Math.ceil(c.sampleRate * dur));
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  return buf;
+}
+
 function noiseBurst(t, dur, peak, hp, lp, dest) {
   const c = ctx(); if (!c) return;
   const n = c.createBufferSource();
@@ -225,6 +234,89 @@ const WEAPON_SFX = {
   sledge: 'shotgun', vigil: 'rifle', jinx: 'pistol', sable: 'pistol', reed: 'pistol',
   nile: 'melee', rill: 'melee',
 };
+
+// v0.26.4 layered, pitch-varied gunfire audio: crack + whiz + fleshy thud + metallic ricochet.
+function pv(pct = 0.09) { return 1 + (Math.random() * 2 - 1) * pct; }
+
+function playCrackAt(t, tier = 'light', crit = false) {
+  const c = ctx(); if (!c || muted) return;
+  const p = pv(tier === 'auto' ? 0.11 : 0.09);
+  const f = pv(0.10);
+  const boost = crit ? 1.18 : 1;
+  if (tier === 'shotgun') {
+    // Thunderous booming double-stage blast
+    noiseBurst(t, 0.17, 0.46 * boost, 260 * f, 4400 * f);
+    osc('sawtooth', 112 * p, t, 0.11, 0.22 * boost, sfxGain, 0.001, 36 * p);
+    osc('sine', 68 * p, t, 0.16, 0.24 * boost, sfxGain, 0.001, 28 * p);
+    noiseBurst(t + 0.035, 0.13, 0.24 * boost, 480 * f, 2600 * f);
+  } else if (tier === 'heavy') {
+    // Deep booming rifle/sniper crack + supersonic whip + tail
+    noiseBurst(t, 0.11, 0.42 * boost, 900 * f, 7200 * f);
+    osc('sawtooth', 175 * p, t, 0.085, 0.20 * boost, sfxGain, 0.001, 46 * p);
+    osc('sine', 82 * p, t, 0.14, 0.20 * boost, sfxGain, 0.001, 32 * p);
+    noiseBurst(t + 0.028, 0.14, 0.18 * boost, 320 * f, 1900 * f);
+  } else if (tier === 'auto') {
+    // Tight punchy rhythmic pop with wider per-round pitch variance
+    noiseBurst(t, 0.055, 0.31 * boost, 1500 * f, 7600 * f);
+    osc('square', 330 * p, t, 0.036, 0.11 * boost, sfxGain, 0.001, 115 * p);
+  } else {
+    // Crisp pistol/revolver snap
+    noiseBurst(t, 0.052, 0.33 * boost, 1700 * f, 8200 * f);
+    osc('square', 410 * p, t, 0.038, 0.12 * boost, sfxGain, 0.001, 135 * p);
+    noiseBurst(t + 0.012, 0.06, 0.11 * boost, 520 * f, 2400 * f);
+  }
+}
+
+export function playGunShot(tier = 'light', opts = {}) {
+  if (muted) return;
+  const c = ctx(); if (!c) return;
+  const now = c.currentTime;
+  const burst = Math.max(1, opts.burst || 1);
+  const gap = (opts.gapMs || 55) / 1000;
+  for (let i = 0; i < burst; i++) {
+    playCrackAt(now + i * gap, tier, !!opts.crit && i === 0);
+  }
+  // Faint bullet whiz as rounds streak across
+  const wt = now + 0.025;
+  const wf = pv(0.12);
+  const n = c.createBufferSource();
+  n.buffer = noiseBuf(0.11);
+  const bp = c.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = 3.2;
+  bp.frequency.setValueAtTime((tier === 'heavy' ? 3200 : 2500) * wf, wt);
+  bp.frequency.exponentialRampToValueAtTime(950 * wf, wt + 0.095);
+  const g = c.createGain();
+  env(g, wt, 0.012, 0.085, tier === 'shotgun' ? 0.11 : 0.075);
+  n.connect(bp); bp.connect(g); g.connect(sfxGain);
+  n.start(wt); n.stop(wt + 0.12);
+}
+
+export function playHitThud(tier = 'light', crit = false, ko = false) {
+  if (muted) return;
+  const c = ctx(); if (!c) return;
+  const t = c.currentTime;
+  const p = pv(0.10);
+  const f = pv(0.11);
+  const heavy = tier === 'shotgun' || tier === 'heavy' || crit || ko;
+  // Meaty fleshy thud + muffled wet slap
+  osc('triangle', (heavy ? 125 : 155) * p, t, heavy ? 0.13 : 0.095, heavy ? 0.28 : 0.21, sfxGain, 0.001, (heavy ? 42 : 60) * p);
+  noiseBurst(t, heavy ? 0.10 : 0.07, heavy ? 0.26 : 0.18, 120 * f, (heavy ? 880 : 1050) * f);
+  if (crit || ko) {
+    osc('sine', 74 * p, t, 0.15, 0.24, sfxGain, 0.001, 30 * p);
+  }
+}
+
+export function playRicochet() {
+  if (muted) return;
+  const c = ctx(); if (!c) return;
+  const t = c.currentTime;
+  const p = pv(0.14);
+  // Crisp metallic ping + spark hiss
+  osc('sine', 1920 * p, t, 0.14, 0.12, sfxGain, 0.002, 1080 * p);
+  osc('triangle', 2640 * p, t + 0.006, 0.09, 0.06, sfxGain, 0.002, 1540 * p);
+  noiseBurst(t, 0.045, 0.14, 2400 * p, 7800 * p);
+}
 
 export function playShoot(hero, melee) {
   play(melee ? 'melee' : (WEAPON_SFX[hero] || 'rifle'));
