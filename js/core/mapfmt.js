@@ -66,6 +66,11 @@ function cleanBackdrop(b) {
       .filter((c) => c && typeof c.src === 'string' && Number.isFinite(+c.x) && Number.isFinite(+c.y) && +c.w > 0 && +c.h > 0 && Number.isFinite(+c.sortY))
       .map((c) => ({ src: c.src, x: +c.x, y: +c.y, w: +c.w, h: +c.h, sortY: +c.sortY }));
   }
+  if (Array.isArray(b.propRects)) {
+    out.propRects = b.propRects
+      .filter((r) => r && Array.isArray(r.tiles) && Array.isArray(r.rect) && r.rect.length === 4)
+      .map((r) => ({ tiles: r.tiles.map(([tx, ty]) => [tx | 0, ty | 0]), rect: r.rect.map(Number) }));
+  }
   return out;
 }
 

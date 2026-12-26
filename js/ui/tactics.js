@@ -92,8 +92,8 @@ function movePreview(u, b, sel, x, y) {
         }
       }
     } finally { sel.x = ox; sel.y = oy; }
-    let cover = 0;
-    for (const [dx, dy] of DIRS4) { const t = tile(b.map, x + dx, y + dy); if (t && t.cover) cover = Math.max(cover, t.cover); }
+    const ci = tileCoverVsFoes(b, sel, x, y);
+    const cover = ci.worst;
     // v0.17: which rival overwatchers this route walks into (they fire at the first tile they see)
     const zones = overwatchZones(b), owBy = new Set();
     for (const st of info.path) { const e = zones.get(`${st.x},${st.y}`); if (e) for (const id of e.foe) owBy.add(id); }
@@ -240,20 +240,23 @@ function onFigureBody(b, mx, my) {
 function snapCoverTile(u, b, sel, mx, my, base) {
   const reach = cachedReach(u, b, sel).dist;
   if (!reach || !reach.size) return base;
-  const hasCover = (x, y) => DIRS4.some(([dx, dy]) => { const nt = tile(b.map, x + dx, y + dy); return !!(nt && nt.cover); });
+  const coverOf = (x, y) => tileCoverVsFoes(b, sel, x, y);
+  const hasCover = (x, y) => coverOf(x, y).edges.length > 0;
   const bt = tile(b.map, base.x, base.y);
   const onCoverProp = !!(bt && bt.block && bt.cover && (!T.isExplosiveAt(b, base.x, base.y) || Dock.isBakedProp(b.map, bt)));
-  // Collect reachable cover-adjacent candidates near the tap point.
+  // Collect reachable threat-blocking cover candidates near the tap point (prefer full protection over flanked).
   const maxTileDist = onCoverProp ? 1.8 : 1.15;
-  let best = null, bestD = Infinity;
+  let best = null, bestScore = Infinity;
   for (const [k] of reach) {
     const [cx, cy] = k.split(',').map(Number);
     if (cx === sel.x && cy === sel.y) continue;
-    if (!T.walkable(b, cx, cy, sel.uid) || !hasCover(cx, cy)) continue;
+    if (!T.walkable(b, cx, cy, sel.uid)) continue;
+    const cv = coverOf(cx, cy);
+    if (!cv.edges.length) continue;
     if (Math.hypot(cx - base.x, cy - base.y) > maxTileDist) continue;
     const wp = toWorld(cx, cy);
-    const d = Math.hypot(wp.x - mx, wp.y - my);
-    if (d < bestD) { bestD = d; best = { x: cx, y: cy }; }
+    const d = Math.hypot(wp.x - mx, wp.y - my) + (cv.worst > 0 ? 0 : 45);
+    if (d < bestScore) { bestScore = d; best = { x: cx, y: cy }; }
   }
   if (!best) return base;
   if (onCoverProp) return best;
@@ -434,12 +437,58 @@ function tileQuad(sx, sy, z) {
   const w = TW * z, h = TH * z;
   return [[sx, sy - h / 2], [sx + w / 2, sy], [sx, sy + h / 2], [sx - w / 2, sy]];
 }
-// v0.26.1 Gears Tactics style movement perimeter on painted backdrops: one sleek glowing outer
-// contour around the reachable zone with rounded corners, ZERO interior grid lines or cyan boxes.
+// v0.26.3: fast lookup of exact painted prop pixel rects [x0,y0,x1,y1] per grid tile.
+function propRectMap(m) {
+  const pr = m && m.backdrop && m.backdrop.propRects;
+  if (!pr || !pr.length) return null;
+  if (m._prMap) return m._prMap;
+  const map = new Map();
+  for (const item of pr) {
+    for (const [tx, ty] of item.tiles) map.set(`${tx},${ty}`, item.rect);
+  }
+  m._prMap = map;
+  return map;
+}
+
+// v0.26.3: engine-exact directional cover at (x, y) against live enemies using T.coverFrom / T.hasLOS.
+// Only returns cover edges that actually block fire from at least one living enemy, and flags whether
+// the spot is fully protected (worst > 0) or partial/flanked by another enemy (worst === 0).
+function tileCoverVsFoes(b, sel, x, y) {
+  const m = b.map;
+  if (!sel) return { worst: 0, best: 0, edges: [] };
+  const foes = b.units.filter((q) => q.hp > 0 && q.side !== sel.side && !q.paid);
+  if (!foes.length) return { worst: 0, best: 0, edges: [] };
+  const losFoes = foes.filter((q) => T.hasLOS(b, q.x, q.y, x, y) || MANH(q.x, q.y, x, y) <= 1);
+  const active = losFoes.length ? losFoes : foes;
+  let worst = 99, best = 0;
+  for (const q of active) {
+    const c = T.coverFrom(b, q.x, q.y, x, y);
+    if (c < worst) worst = c;
+    if (c > best) best = c;
+  }
+  if (worst === 99) worst = 0;
+  const edges = [];
+  for (const [dx, dy] of DIRS4) {
+    const nt = tile(m, x + dx, y + dy);
+    if (!nt || !nt.cover) continue;
+    let blocksAny = false;
+    for (const q of active) {
+      if ((q.x - x) * dx + (q.y - y) * dy > 0) { blocksAny = true; break; }
+    }
+    if (!blocksAny) continue;
+    edges.push({ dx, dy, cover: nt.cover, flanked: worst === 0 });
+  }
+  return { worst, best, edges };
+}
+
+// v0.26.3 Gears Tactics style movement perimeter on painted backdrops: hugs exact painted prop edges
+// (zero dead gaps around barriers/vehicles), adds a subtle translucent cyan fill so movement range
+// reads clearly vs impassable props, and rounds open-street reach limits smoothly.
 function drawBackdropRangeRing(g, b, reach, sel, z, now) {
   const P = Dock.projection();
   if (!P || !reach || !sel) return;
   const m = b.map;
+  const prMap = propRectMap(m);
   const inSet = new Set();
   inSet.add(`${sel.x},${sel.y}`);
   for (const [k] of reach) {
@@ -447,68 +496,135 @@ function drawBackdropRangeRing(g, b, reach, sel, z, now) {
     const t = tile(m, x, y);
     if (t && !t.block) inSet.add(k);
   }
-  // Collect directed boundary edges (in integer grid-corner coords) with walkable interior on the right.
+  // Collect directed boundary edges with walkable interior on the right, tagged with outside tile (ox,oy).
   const out = new Map();
-  const addEdge = (x0, y0, x1, y1) => {
+  const addEdge = (x0, y0, x1, y1, ox, oy) => {
     const key = `${x0},${y0}`;
     if (!out.has(key)) out.set(key, []);
-    out.get(key).push([x1, y1]);
+    out.get(key).push({ x0, y0, x1, y1, ox, oy });
   };
   for (const k of inSet) {
     const [x, y] = k.split(',').map(Number);
-    if (!inSet.has(`${x},${y - 1}`)) addEdge(x, y, x + 1, y);
-    if (!inSet.has(`${x + 1},${y}`)) addEdge(x + 1, y, x + 1, y + 1);
-    if (!inSet.has(`${x},${y + 1}`)) addEdge(x + 1, y + 1, x, y + 1);
-    if (!inSet.has(`${x - 1},${y}`)) addEdge(x, y + 1, x, y);
+    if (!inSet.has(`${x},${y - 1}`)) addEdge(x, y, x + 1, y, x, y - 1);
+    if (!inSet.has(`${x + 1},${y}`)) addEdge(x + 1, y, x + 1, y + 1, x + 1, y);
+    if (!inSet.has(`${x},${y + 1}`)) addEdge(x + 1, y + 1, x, y + 1, x, y + 1);
+    if (!inSet.has(`${x - 1},${y}`)) addEdge(x, y + 1, x, y, x - 1, y);
   }
-  // Chain edges into closed loops.
+  // Chain edges into closed loops of edge objects.
   const loops = [];
   for (const [startKey, list] of out) {
     while (list.length) {
       const [sx, sy] = startKey.split(',').map(Number);
-      const loop = [[sx, sy]];
-      let [cx, cy] = [sx, sy];
-      let [nx, ny] = list.pop();
+      const first = list.pop();
+      const edges = [first];
+      let cx = first.x0, cy = first.y0, nx = first.x1, ny = first.y1;
       let guard = 0;
-      while ((nx !== sx || ny !== sy) && guard++ < 500) {
-        loop.push([nx, ny]);
+      while ((nx !== sx || ny !== sy) && guard++ < 600) {
         const dx = nx - cx, dy = ny - cy;
         const nlist = out.get(`${nx},${ny}`);
         if (!nlist || !nlist.length) break;
-        // Prefer rightmost turn at figure-8 vertices so loops stay non-crossing.
         let pick = 0;
         if (nlist.length > 1) {
           let bestCross = -Infinity;
           for (let i = 0; i < nlist.length; i++) {
-            const ex = nlist[i][0] - nx, ey = nlist[i][1] - ny;
+            const ex = nlist[i].x1 - nx, ey = nlist[i].y1 - ny;
             const cross = dx * ey - dy * ex;
             if (cross > bestCross) { bestCross = cross; pick = i; }
           }
         }
-        [cx, cy] = [nx, ny];
-        [nx, ny] = nlist.splice(pick, 1)[0];
+        const e = nlist.splice(pick, 1)[0];
+        edges.push(e);
+        cx = nx; cy = ny; nx = e.x1; ny = e.y1;
       }
-      if (loop.length >= 3) loops.push(loop);
+      if (edges.length >= 3) loops.push(edges);
     }
   }
   const [ox, oy] = P.origin, [ux, uy] = P.u, [vx, vy] = P.v;
+  const ortho = Math.abs(uy) < 1e-3 && Math.abs(vx) < 1e-3;
   const toScr = ([gx, gy]) => [(ox + gx * ux + gy * vx) * z, (oy + gx * uy + gy * vy) * z];
-  const traceSmooth = (pts) => {
-    // Drop collinear midpoints so long straight runs along kerbs stay crisp.
-    const simp = [];
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[(i - 1 + pts.length) % pts.length], c = pts[i], d = pts[(i + 1) % pts.length];
-      if (Math.abs((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) > 1e-3) simp.push(c);
+
+  // Build exact screen-space polygon for a loop, snapping prop-adjacent edges onto painted propRects.
+  const buildLoopPts = (edges) => {
+    if (!ortho || !prMap) {
+      const pts = [];
+      for (const e of edges) pts.push({ p: toScr([e.x0, e.y0]), prop: false });
+      return pts;
     }
-    const scr = simp.map(toScr);
-    const n = scr.length;
-    if (n < 3) return;
-    const rad = 28 * z;
+    // Assign each directed edge an exact backdrop-space line coordinate + prop flag.
+    const segs = edges.map((e) => {
+      const horiz = e.y0 === e.y1;
+      const pr = prMap.get(`${e.ox},${e.oy}`);
+      const ot = tile(m, e.ox, e.oy);
+      const isProp = !!(pr || (ot && ot.block));
+      if (horiz) {
+        let by = oy + e.y0 * vy;
+        if (pr) {
+          // Walkable interior is above prop (e.x1 < e.x0 => bottom edge of tile, outside is y+1) or below prop (e.x1 > e.x0 => top edge of tile, outside is y-1)
+          by = e.x1 < e.x0 ? pr[1] : pr[3];
+        }
+        return { horiz: true, c: by, prop: isProp, a0: ox + e.x0 * ux, a1: ox + e.x1 * ux };
+      } else {
+        let bx = ox + e.x0 * ux;
+        if (pr) {
+          // Walkable interior is left of prop (e.y1 > e.y0 => right edge of tile, outside is x+1) or right of prop (e.y1 < e.y0 => left edge of tile, outside is x-1)
+          bx = e.y1 > e.y0 ? pr[0] : pr[2];
+        }
+        return { horiz: false, c: bx, prop: isProp, a0: oy + e.y0 * vy, a1: oy + e.y1 * vy };
+      }
+    });
+    // Merge consecutive collinear segments with identical orientation and coordinate.
+    const merged = [];
+    for (const seg of segs) {
+      const prev = merged[merged.length - 1];
+      if (prev && prev.horiz === seg.horiz && Math.abs(prev.c - seg.c) < 1.5) {
+        prev.a1 = seg.a1;
+        prev.prop = prev.prop || seg.prop;
+      } else {
+        merged.push({ ...seg });
+      }
+    }
+    if (merged.length > 1 && merged[0].horiz === merged[merged.length - 1].horiz && Math.abs(merged[0].c - merged[merged.length - 1].c) < 1.5) {
+      merged[0].a0 = merged[merged.length - 1].a0;
+      merged[0].prop = merged[0].prop || merged[merged.length - 1].prop;
+      merged.pop();
+    }
+    // Intersect consecutive segments to produce crisp exact vertices (inserting tiny steps if two parallel segments differ in c).
+    const pts = [];
+    const n = merged.length;
     for (let i = 0; i < n; i++) {
-      const prev = scr[(i - 1 + n) % n], cur = scr[i], next = scr[(i + 1) % n];
+      const a = merged[i], bSeg = merged[(i + 1) % n];
+      const prop = a.prop || bSeg.prop;
+      if (a.horiz !== bSeg.horiz) {
+        const bx = a.horiz ? bSeg.c : a.c;
+        const by = a.horiz ? a.c : bSeg.c;
+        pts.push({ p: [bx * z, by * z], prop });
+      } else if (a.horiz) {
+        pts.push({ p: [a.a1 * z, a.c * z], prop });
+        pts.push({ p: [bSeg.a0 * z, bSeg.c * z], prop });
+      } else {
+        pts.push({ p: [a.c * z, a.a1 * z], prop });
+        pts.push({ p: [bSeg.c * z, bSeg.a0 * z], prop });
+      }
+    }
+    // Deduplicate near-identical consecutive points.
+    const clean = [];
+    for (const pt of pts) {
+      const prev = clean[clean.length - 1];
+      if (!prev || Math.hypot(pt.p[0] - prev.p[0], pt.p[1] - prev.p[1]) > 1.5) clean.push(pt);
+    }
+    if (clean.length > 1 && Math.hypot(clean[0].p[0] - clean[clean.length - 1].p[0], clean[0].p[1] - clean[clean.length - 1].p[1]) <= 1.5) clean.pop();
+    return clean;
+  };
+
+  const traceSmooth = (pts) => {
+    const n = pts.length;
+    if (n < 3) return;
+    for (let i = 0; i < n; i++) {
+      const prev = pts[(i - 1 + n) % n].p, cur = pts[i].p, next = pts[(i + 1) % n].p;
+      const rad = (pts[i].prop ? 11 : 30) * z;
       const d1 = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
       const d2 = Math.hypot(next[0] - cur[0], next[1] - cur[1]);
-      const r1 = Math.min(rad, d1 * 0.32), r2 = Math.min(rad, d2 * 0.32);
+      const r1 = Math.min(rad, d1 * 0.36), r2 = Math.min(rad, d2 * 0.36);
       const p1 = [cur[0] + (prev[0] - cur[0]) * (r1 / (d1 || 1)), cur[1] + (prev[1] - cur[1]) * (r1 / (d1 || 1))];
       const p2 = [cur[0] + (next[0] - cur[0]) * (r2 / (d2 || 1)), cur[1] + (next[1] - cur[1]) * (r2 / (d2 || 1))];
       if (i === 0) g.moveTo(p1[0], p1[1]);
@@ -517,43 +633,61 @@ function drawBackdropRangeRing(g, b, reach, sel, z, now) {
     }
     g.closePath();
   };
+
   const pulse = 0.88 + 0.12 * Math.sin((now || 0) / 480);
   g.save();
   g.lineCap = 'round'; g.lineJoin = 'round';
   g.beginPath();
-  for (const loop of loops) traceSmooth(loop);
-  // Wide soft outer bloom, crisp cyan mid-glow, bright hairline core — zero floor fill.
-  g.strokeStyle = `rgba(48,196,255,${(0.20 * pulse).toFixed(3)})`;
-  g.lineWidth = 11 * z;
+  for (const loop of loops) traceSmooth(buildLoopPts(loop));
+  // Subtle translucent cyan interior wash so the reachable movement zone reads clearly vs open street.
+  g.fillStyle = `rgba(56,198,255,${(0.085 * pulse).toFixed(3)})`;
+  g.fill('evenodd');
+  // Wide soft outer bloom, crisp cyan mid-glow, bright hairline core.
+  g.strokeStyle = `rgba(48,196,255,${(0.22 * pulse).toFixed(3)})`;
+  g.lineWidth = 10 * z;
   g.stroke();
-  g.strokeStyle = `rgba(105,232,255,${(0.68 * pulse).toFixed(3)})`;
-  g.lineWidth = 3.2 * z;
+  g.strokeStyle = `rgba(105,232,255,${(0.74 * pulse).toFixed(3)})`;
+  g.lineWidth = 3.0 * z;
   g.stroke();
-  g.strokeStyle = `rgba(220,250,255,${(0.92 * pulse).toFixed(3)})`;
-  g.lineWidth = 1.3 * z;
+  g.strokeStyle = `rgba(225,250,255,${(0.94 * pulse).toFixed(3)})`;
+  g.lineWidth = 1.25 * z;
   g.stroke();
   g.restore();
 }
 
-// v0.26.1 directional cover shield badges tucked directly against painted cover props.
+// v0.26.3 threat-aware directional cover shield badges pressed flush against painted cover props.
+// Only shows shields on prop edges that actually block enemy fire; cyan = protected from all enemies,
+// amber = partial/flanked by another enemy.
 function drawBackdropCoverBadges(g, b, reach, sel, pv, z) {
   if (!reach || !sel) return;
-  const m = b.map, sc = z * Dock.projScale() * 0.54;
+  const m = b.map, sc = z * Dock.projScale() * 0.56;
+  const prMap = propRectMap(m);
   for (const [k] of reach) {
     const [x, y] = k.split(',').map(Number);
     if (x === sel.x && y === sel.y) continue;
     const t = tile(m, x, y);
     if (!t || t.block || T.unitAt(b, x, y)) continue;
+    const cv = tileCoverVsFoes(b, sel, x, y);
+    if (!cv.edges.length) continue;
     const w = toWorld(x, y);
     const sx = w.x * z, sy = w.y * z;
     const isPv = !!(pv && pv.x === x && pv.y === y);
-    for (const [dx, dy] of DIRS4) {
-      const nt = tile(m, x + dx, y + dy);
-      if (!nt || !nt.cover) continue;
-      const nw = toWorld(x + dx, y + dy);
-      const bx = sx + (nw.x * z - sx) * 0.36;
-      const by = sy + (nw.y * z - sy) * 0.36;
-      drawShieldBadge(g, bx, by, isPv ? sc * 1.24 : sc, nt.cover);
+    for (const e of cv.edges) {
+      let bx, by;
+      const pr = prMap && prMap.get(`${x + e.dx},${y + e.dy}`);
+      if (pr) {
+        // Press badge flush right onto the exact painted prop edge, inset slightly into the walkable side.
+        const pad = 11 * z;
+        if (e.dx === 1) { bx = pr[0] * z - pad; by = Math.max(pr[1] * z + pad, Math.min(pr[3] * z - pad, sy)); }
+        else if (e.dx === -1) { bx = pr[2] * z + pad; by = Math.max(pr[1] * z + pad, Math.min(pr[3] * z - pad, sy)); }
+        else if (e.dy === 1) { bx = Math.max(pr[0] * z + pad, Math.min(pr[2] * z - pad, sx)); by = pr[1] * z - pad; }
+        else { bx = Math.max(pr[0] * z + pad, Math.min(pr[2] * z - pad, sx)); by = pr[3] * z + pad; }
+      } else {
+        const nw = toWorld(x + e.dx, y + e.dy);
+        bx = sx + (nw.x * z - sx) * 0.44;
+        by = sy + (nw.y * z - sy) * 0.44;
+      }
+      drawShieldBadge(g, bx, by, isPv ? sc * 1.25 : sc, e.cover, e.flanked);
     }
   }
 }
@@ -913,8 +1047,10 @@ function tickHpJuice(u, b, now) {
   }
 }
 
-function drawShieldBadge(g, x, y, z, cover) {
+function drawShieldBadge(g, x, y, z, cover, flanked = false) {
   const s = 6.5 * z;
+  const fillCol = flanked ? 'rgba(245, 178, 56, 0.94)' : 'rgba(72, 198, 255, 0.96)';
+  const strokeCol = flanked ? '#ffe49e' : (cover >= 1 ? '#d8f4ff' : '#6a6a72');
   g.save();
   g.translate(x, y);
   const path = () => {
@@ -928,11 +1064,11 @@ function drawShieldBadge(g, x, y, z, cover) {
     g.closePath();
   };
   path();
-  g.fillStyle = 'rgba(12,12,16,0.78)';
+  g.fillStyle = 'rgba(10,12,18,0.84)';
   g.fill();
   if (cover >= 2) {
     path();
-    g.fillStyle = 'rgba(90, 168, 230, 0.95)';
+    g.fillStyle = fillCol;
     g.fill();
   } else if (cover === 1) {
     g.save();
@@ -940,12 +1076,12 @@ function drawShieldBadge(g, x, y, z, cover) {
     g.rect(-s * 1.1, -s * 1.2, s * 1.1, s * 2.4);
     g.clip();
     path();
-    g.fillStyle = 'rgba(90, 168, 230, 0.95)';
+    g.fillStyle = fillCol;
     g.fill();
     g.restore();
   }
   path();
-  g.strokeStyle = cover >= 1 ? '#d4ecff' : '#6a6a72';
+  g.strokeStyle = strokeCol;
   g.lineWidth = 1.15 * z;
   g.stroke();
   g.restore();
@@ -1268,27 +1404,27 @@ function modeApCost(mode, def) {
 
 function drawDestCover(g, b, x, y, sx, sy, z) {
   const sc = b.map && b.map.backdrop ? z * Dock.projScale() * 0.68 : z;
-  let best = 0;
-  for (const [dx, dy] of DIRS4) {
-    const t = tile(b.map, x + dx, y + dy);
-    if (!t || !t.cover) continue;
-    best = Math.max(best, t.cover);
-    const n = toWorld(x + dx, y + dy);
-    const ex = sx + (n.x * z - sx) * 0.38;
-    const ey = sy + (n.y * z - sy) * 0.38;
-    drawShieldBadge(g, ex, ey, sc * 0.92, t.cover);
-  }
   const me = T.actingUnit(b);
-  if (me) { const ci = T.coverInfo(b, { ...me, x, y }); if (ci.level >= 0) best = ci.level; }
-  const label = best >= 2 ? 'FULL' : best === 1 ? 'HALF' : (me && T.coverInfo(b, { ...me, x, y }).level === 0 && best === 0 && [...DIRS4].some(([dx, dy]) => (tile(b.map, x + dx, y + dy) || {}).cover)) ? 'FLANKED' : 'OPEN';
+  const cv = me ? tileCoverVsFoes(b, me, x, y) : { worst: 0, best: 0, edges: [] };
+  for (const e of cv.edges) {
+    const n = toWorld(x + e.dx, y + e.dy);
+    const ex = sx + (n.x * z - sx) * 0.42;
+    const ey = sy + (n.y * z - sy) * 0.42;
+    drawShieldBadge(g, ex, ey, sc * 0.96, e.cover, e.flanked);
+  }
+  const ci = me ? T.coverInfo(b, { ...me, x, y }) : { level: -1 };
+  const lvl = ci.level >= 0 ? ci.level : cv.worst;
+  const hasAdjCover = DIRS4.some(([dx, dy]) => !!(tile(b.map, x + dx, y + dy) || {}).cover);
+  const label = lvl >= 2 ? 'FULL' : lvl === 1 ? 'HALF' : (hasAdjCover && ci.level === 0) ? 'FLANKED' : 'OPEN';
+  const isFlanked = label === 'FLANKED';
   g.font = `bold ${Math.round(8 * sc)}px Inter, sans-serif`;
   g.textAlign = 'center';
   const tw = g.measureText(label).width + 8 * sc;
   g.fillStyle = 'rgba(10,12,18,0.86)';
-  g.strokeStyle = best >= 1 ? 'rgba(130,220,255,0.65)' : 'rgba(160,160,175,0.4)';
+  g.strokeStyle = lvl >= 1 ? 'rgba(110,224,255,0.75)' : isFlanked ? 'rgba(245,178,56,0.78)' : 'rgba(160,160,175,0.4)';
   g.lineWidth = Math.max(1, 0.8 * sc);
   g.beginPath(); g.roundRect(sx - tw / 2, sy + 9 * sc, tw, 12.5 * sc, 3.5 * sc); g.fill(); g.stroke();
-  g.fillStyle = best >= 1 ? '#d2f0ff' : '#b8b8c2';
+  g.fillStyle = lvl >= 1 ? '#d2f0ff' : isFlanked ? '#ffd98a' : '#b8b8c2';
   g.fillText(label, sx, sy + 18.2 * sc);
 }
 
