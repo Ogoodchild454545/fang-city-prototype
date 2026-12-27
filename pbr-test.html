@@ -97,6 +97,7 @@
   <div class="pill-row" id="ctrlPill">
     <button class="ctrl-btn on" id="btnWeather" data-mode="storm">Storm</button>
     <button class="ctrl-btn cyan on" id="btnBloom">Bloom: On</button>
+    <button class="ctrl-btn cyan on" id="btnDisp">Displacement: ON</button>
     <button class="ctrl-btn on" id="btnCam">Wartales Close</button>
     <button class="toggle-btn" id="btnFold" title="Collapse controls">✕</button>
   </div>
@@ -224,83 +225,143 @@ function heightToNormal(heightCanvas, strength = 2.2) {
 let seed = 1337;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
+// Deterministic 2D value noise & multi-octave fBm for surface relief
+function hash2(ix, iy) {
+  let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263);
+  n = (n ^ (n >>> 13)) * 1274126177;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+function vnoise2(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy), b = hash2(ix + 1, iy);
+  const c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm2(x, y, oct = 5) {
+  let v = 0, amp = 0.5, freq = 1, norm = 0;
+  for (let i = 0; i < oct; i++) {
+    v += vnoise2(x * freq, y * freq) * amp;
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2.03;
+  }
+  return v / norm;
+}
+
+// World-space puddle depressions (matching 28m x 24m tarmac plane)
+const PUDDLE_BASINS = [
+  { x: 0.2,  z: 0.8,  rx: 2.55, rz: 1.65, depth: 0.44 },
+  { x: -3.0, z: -1.6, rx: 2.15, rz: 1.45, depth: 0.40 },
+  { x: 3.4,  z: -2.0, rx: 2.00, rz: 1.30, depth: 0.38 },
+  { x: -1.6, z: 3.3,  rx: 2.25, rz: 1.25, depth: 0.42 },
+  { x: 2.6,  z: 2.8,  rx: 1.85, rz: 1.20, depth: 0.36 },
+  { x: -5.4, z: 1.6,  rx: 1.90, rz: 1.35, depth: 0.36 },
+];
+
 function createWetTarmacPBR() {
   const S = 512;
   const [ac, ag] = makeCanvas(S, S);
   const [hc, hg] = makeCanvas(S, S);
   const [rc, rg] = makeCanvas(S, S);
 
-  // Base dark wet asphalt
-  ag.fillStyle = '#181b21'; ag.fillRect(0, 0, S, S);
-  hg.fillStyle = '#808080'; hg.fillRect(0, 0, S, S);
-  rg.fillStyle = '#8c8c8c'; rg.fillRect(0, 0, S, S); // roughness ~0.55
+  const aImg = ag.createImageData(S, S);
+  const hImg = hg.createImageData(S, S);
+  const rImg = rg.createImageData(S, S);
+  const aD = aImg.data, hD = hImg.data, rD = rImg.data;
 
-  // Asphalt aggregate grain
-  for (let i = 0; i < 14000; i++) {
-    const x = rnd() * S, y = rnd() * S, sz = 1 + rnd() * 2.2;
-    const v = 18 + Math.floor(rnd() * 26);
-    ag.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-    ag.fillRect(x, y, sz, sz);
-    const hv = 96 + Math.floor(rnd() * 70);
-    hg.fillStyle = `rgb(${hv},${hv},${hv})`;
-    hg.fillRect(x, y, sz, sz);
+  // Build synchronized 512x512 multi-octave fBm height, albedo & roughness fields
+  for (let py = 0; py < S; py++) {
+    const v = py / S;
+    const wz = (v - 0.5) * 24; // world Z on 28x24 plane
+    for (let px = 0; px < S; px++) {
+      const u = px / S;
+      const wx = (u - 0.5) * 28; // world X on 28x24 plane
+
+      // Coarse asphalt undulation + medium gravel/aggregate + fine micro-pitting
+      const coarse = fbm2(u * 7.5 + 3.1, v * 6.5 + 1.7, 3);
+      const med = fbm2(u * 26.0 + 11.4, v * 22.0 + 5.2, 3);
+      const fine = vnoise2(u * 135.0, v * 115.0);
+      const pit = vnoise2(u * 78.0 + 4.2, v * 68.0 + 9.1);
+
+      // Base nominal tarmac height ~0.58 with gentle ridges & gravel
+      let h = 0.54 + (coarse - 0.5) * 0.24 + (med - 0.5) * 0.14 + (fine - 0.5) * 0.08;
+      if (pit < 0.16) h -= (0.16 - pit) * 0.55; // asphalt micro-pitting
+
+      // Organic cracks (ridged noise valleys)
+      const cr = Math.abs(fbm2(u * 14.0 + 21.0, v * 12.0 + 7.3, 3) - 0.5);
+      if (cr < 0.016) h -= (0.016 - cr) * 14.0;
+
+      // Subtle docklands expansion joints
+      const jx = Math.abs(((wx + 14) % 4.5) - 2.25);
+      const jz = Math.abs(((wz + 12) % 3.0) - 1.5);
+      if (jx < 0.045 || jz < 0.045) h -= 0.08;
+
+      // Sunken puddle depressions (organic noise-warped bowls)
+      let basinFactor = 0;
+      for (const b of PUDDLE_BASINS) {
+        const dx = (wx - b.x) / b.rx;
+        const dz = (wz - b.z) / b.rz;
+        const warp = (coarse - 0.5) * 0.38 + (med - 0.5) * 0.16;
+        const d2 = dx * dx + dz * dz + warp;
+        if (d2 < 1.15) {
+          const t = Math.max(0, 1 - d2 / 1.15);
+          const bowl = t * t * (3 - 2 * t);
+          h -= bowl * b.depth;
+          basinFactor = Math.max(basinFactor, bowl);
+        }
+      }
+      // Keep figurines/bases level outside puddle bowls so nothing floats
+      h = Math.max(0.05, Math.min(0.95, h));
+
+      // Derive roughness directly from height: sunken puddle basins = mirror smooth, raised aggregate = rough/matte
+      let rough = 0.44 + (h - 0.45) * 0.85 + (fine - 0.5) * 0.14;
+      if (basinFactor > 0.25) rough = Math.min(rough, 0.06 + (1 - basinFactor) * 0.18);
+      rough = Math.max(0.05, Math.min(0.88, rough));
+
+      // Albedo: darker soaked asphalt in basins/cracks, mineral-flecked grit on raised aggregate
+      const wetDark = 1.0 - basinFactor * 0.48 - (h < 0.42 ? 0.16 : 0);
+      const grit = (fine - 0.5) * 18 + (med - 0.5) * 12 + (h - 0.55) * 26;
+      let ar = Math.max(8, Math.min(58, (25 + grit) * wetDark));
+      let agC = Math.max(9, Math.min(62, (28 + grit) * wetDark));
+      let ab = Math.max(12, Math.min(72, (34 + grit) * wetDark));
+
+      // Faded yellow docklands lane stripe
+      if (Math.abs(wz - 0.25) < 0.13 || Math.abs(wz - 0.52) < 0.06) {
+        const wear = 0.35 + 0.65 * (1 - basinFactor) * (0.5 + 0.5 * fine);
+        ar = ar * (1 - 0.30 * wear) + 185 * 0.30 * wear;
+        agC = agC * (1 - 0.30 * wear) + 145 * 0.30 * wear;
+        ab = ab * (1 - 0.30 * wear) + 48 * 0.30 * wear;
+      }
+
+      const idx = (py * S + px) * 4;
+      aD[idx] = ar; aD[idx + 1] = agC; aD[idx + 2] = ab; aD[idx + 3] = 255;
+      const hb = Math.round(h * 255);
+      hD[idx] = hb; hD[idx + 1] = hb; hD[idx + 2] = hb; hD[idx + 3] = 255;
+      const rb = Math.round(rough * 255);
+      rD[idx] = rb; rD[idx + 1] = rb; rD[idx + 2] = rb; rD[idx + 3] = 255;
+    }
   }
-
-  // Subtle weathered docklands cobble/expansion joints
-  ag.strokeStyle = 'rgba(7,8,11,0.55)'; ag.lineWidth = 2;
-  hg.strokeStyle = '#383838'; hg.lineWidth = 2;
-  for (let y = 0; y < S; y += 64) {
-    ag.beginPath(); ag.moveTo(0, y); ag.lineTo(S, y); ag.stroke();
-    hg.beginPath(); hg.moveTo(0, y); hg.lineTo(S, y); hg.stroke();
-  }
-  for (let x = 0; x < S; x += 128) {
-    ag.beginPath(); ag.moveTo(x, 0); ag.lineTo(x, S); ag.stroke();
-    hg.beginPath(); hg.moveTo(x, 0); hg.lineTo(x, S); hg.stroke();
-  }
-
-  // Faded yellow hazard/lane paint
-  ag.fillStyle = 'rgba(186, 146, 52, 0.24)';
-  ag.fillRect(0, S * 0.48, S, 10);
-  ag.fillRect(0, S * 0.52, S, 5);
-
-  // Mirror-wet puddle patches (very low roughness = dark in roughness map, flat normal)
-  for (let i = 0; i < 7; i++) {
-    const px = rnd() * S, py = rnd() * S, rx = 45 + rnd() * 75, ry = 30 + rnd() * 55;
-    const gradR = rg.createRadialGradient(px, py, rx * 0.15, px, py, rx);
-    gradR.addColorStop(0, 'rgba(12,12,12,0.95)'); // roughness ~0.05 mirror wet
-    gradR.addColorStop(0.65, 'rgba(28,28,28,0.85)');
-    gradR.addColorStop(1, 'rgba(140,140,140,0)');
-    rg.fillStyle = gradR;
-    rg.beginPath(); rg.ellipse(px, py, rx, ry, rnd() * Math.PI, 0, Math.PI * 2); rg.fill();
-
-    // Darken wet tarmac albedo in puddles
-    const gradA = ag.createRadialGradient(px, py, rx * 0.15, px, py, rx);
-    gradA.addColorStop(0, 'rgba(6,8,12,0.52)');
-    gradA.addColorStop(1, 'rgba(6,8,12,0)');
-    ag.fillStyle = gradA;
-    ag.beginPath(); ag.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); ag.fill();
-
-    // Flatten height inside puddles so puddle reflects smoothly
-    const gradH = hg.createRadialGradient(px, py, rx * 0.15, px, py, rx);
-    gradH.addColorStop(0, 'rgba(128,128,128,0.9)');
-    gradH.addColorStop(1, 'rgba(128,128,128,0)');
-    hg.fillStyle = gradH;
-    hg.beginPath(); hg.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); hg.fill();
-  }
+  ag.putImageData(aImg, 0, 0);
+  hg.putImageData(hImg, 0, 0);
+  rg.putImageData(rImg, 0, 0);
 
   const map = new THREE.CanvasTexture(ac);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(4, 4);
+  map.anisotropy = 4;
+
+  const displacementMap = new THREE.CanvasTexture(hc);
+  displacementMap.anisotropy = 4;
 
   const roughnessMap = new THREE.CanvasTexture(rc);
-  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(4, 4);
+  roughnessMap.anisotropy = 4;
 
-  const normalMap = heightToNormal(hc, 2.0);
-  normalMap.repeat.set(4, 4);
+  const normalMap = heightToNormal(hc, 3.2);
+  normalMap.wrapS = normalMap.wrapT = THREE.ClampToEdgeWrapping;
+  normalMap.anisotropy = 4;
 
-  return { map, roughnessMap, normalMap };
+  return { map, displacementMap, roughnessMap, normalMap };
 }
 
 function createRippleNormalMap() {
@@ -328,6 +389,7 @@ function createRippleNormalMap() {
   return n;
 }
 
+const propBumpMats = [];
 function createContainerPBR(baseHex, labelText) {
   const W = 512, H = 256;
   const [ac, ag] = makeCanvas(W, H);
@@ -372,15 +434,29 @@ function createContainerPBR(baseHex, labelText) {
   ag.fillText('FANG CITY PORT AUTHORITY · 45G1', W * 0.5, H * 0.68);
   ag.restore();
 
+  // Micro-rust & weathered paint pitting noise
+  for (let i = 0; i < 3200; i++) {
+    const nx = rnd() * W, ny = rnd() * H, sz = 1 + rnd() * 2.4;
+    const isRust = rnd() < 0.25;
+    ag.fillStyle = isRust ? `rgba(92,42,18,${0.18 + rnd() * 0.25})` : `rgba(255,255,255,${0.02 + rnd() * 0.05})`;
+    ag.fillRect(nx, ny, sz, sz);
+    const hv = isRust ? 95 : 145;
+    hg.fillStyle = `rgba(${hv},${hv},${hv},0.35)`;
+    hg.fillRect(nx, ny, sz, sz);
+  }
   const map = new THREE.CanvasTexture(ac);
   map.colorSpace = THREE.SRGBColorSpace;
   const roughnessMap = new THREE.CanvasTexture(rc);
-  const normalMap = heightToNormal(hc, 2.8);
-  return new THREE.MeshStandardMaterial({
-    map, normalMap, roughnessMap,
-    normalScale: new THREE.Vector2(1.1, 1.1),
-    roughness: 0.75, metalness: 0.58, envMapIntensity: 1.35,
+  const bumpMap = new THREE.CanvasTexture(hc);
+  const normalMap = heightToNormal(hc, 3.2);
+  const mat = new THREE.MeshStandardMaterial({
+    map, normalMap, roughnessMap, bumpMap,
+    bumpScale: 0.032,
+    normalScale: new THREE.Vector2(1.25, 1.25),
+    roughness: 0.74, metalness: 0.58, envMapIntensity: 1.35,
   });
+  propBumpMats.push({ mat, bumpScale: 0.032, normalScale: 1.25 });
+  return mat;
 }
 
 function createBrickWallPBR() {
@@ -438,24 +514,67 @@ function createCratePBR() {
   ag.beginPath(); ag.moveTo(16, 16); ag.lineTo(S - 16, S - 16); ag.stroke();
   hg.strokeStyle = '#e0e0e0'; hg.lineWidth = 18; hg.strokeRect(10, 10, S - 20, S - 20);
   hg.beginPath(); hg.moveTo(16, 16); hg.lineTo(S - 16, S - 16); hg.stroke();
+  // Wood grain & weathered splinter noise
+  const [rc, rg] = makeCanvas(S, S);
+  rg.fillStyle = '#c4c4c4'; rg.fillRect(0, 0, S, S);
+  for (let i = 0; i < 1800; i++) {
+    const x = rnd() * S, y = rnd() * S, w = 8 + rnd() * 26;
+    ag.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.09)' : 'rgba(255,215,170,0.05)';
+    ag.fillRect(x, y, w, 1.5);
+    hg.fillStyle = rnd() < 0.5 ? 'rgba(65,65,65,0.35)' : 'rgba(185,185,185,0.30)';
+    hg.fillRect(x, y, w, 1.5);
+    rg.fillStyle = rnd() < 0.35 ? 'rgba(90,90,90,0.4)' : 'rgba(220,220,220,0.35)';
+    rg.fillRect(x, y, w, 2);
+  }
   const map = new THREE.CanvasTexture(ac); map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({ map, normalMap: heightToNormal(hc, 2.0), roughness: 0.78, metalness: 0.05 });
+  const bumpMap = new THREE.CanvasTexture(hc);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  const mat = new THREE.MeshStandardMaterial({
+    map, normalMap: heightToNormal(hc, 2.6), bumpMap, bumpScale: 0.028,
+    roughnessMap, roughness: 0.82, metalness: 0.05,
+  });
+  propBumpMats.push({ mat, bumpScale: 0.028, normalScale: 1.0 });
+  return mat;
 }
 
 function createBarrierPBR() {
   const W = 256, H = 128;
   const [ac, ag] = makeCanvas(W, H);
-  ag.fillStyle = '#25262a'; ag.fillRect(0, 0, W, H);
+  const [hc, hg] = makeCanvas(W, H);
+  const [rc, rg] = makeCanvas(W, H);
+  ag.fillStyle = '#2a2c31'; ag.fillRect(0, 0, W, H);
+  hg.fillStyle = '#888888'; hg.fillRect(0, 0, W, H);
+  rg.fillStyle = '#c8c8c8'; rg.fillRect(0, 0, W, H);
   ag.fillStyle = '#d49a24';
-  for (let x = -H; x < W + H; x += 48) {
-    ag.beginPath();
-    ag.moveTo(x, 0); ag.lineTo(x + 22, 0); ag.lineTo(x + 22 + H * 0.5, H); ag.lineTo(x + H * 0.5, H);
-    ag.closePath(); ag.fill();
+  for (let x = -H; x < W + H; x += 36) {
+    ag.beginPath(); ag.moveTo(x, 0); ag.lineTo(x + 18, 0); ag.lineTo(x + 18 - H * 0.45, H); ag.lineTo(x - H * 0.45, H); ag.closePath(); ag.fill();
   }
-  // Grime overlay
-  ag.fillStyle = 'rgba(10,10,12,0.34)'; ag.fillRect(0, H * 0.55, W, H * 0.45);
+  // Concrete aggregate pitting, chipped paint, and damp lower grime
+  for (let i = 0; i < 2400; i++) {
+    const x = rnd() * W, y = rnd() * H, sz = 1 + rnd() * 2.5;
+    ag.fillStyle = rnd() < 0.65 ? `rgba(18,20,24,${0.18 + rnd() * 0.25})` : `rgba(190,195,205,${0.08 + rnd() * 0.12})`;
+    ag.fillRect(x, y, sz, sz);
+    const hv = 55 + Math.floor(rnd() * 145);
+    hg.fillStyle = `rgb(${hv},${hv},${hv})`;
+    hg.fillRect(x, y, sz, sz);
+  }
+  const grime = ag.createLinearGradient(0, H * 0.5, 0, H);
+  grime.addColorStop(0, 'rgba(10,12,16,0)');
+  grime.addColorStop(1, 'rgba(10,12,16,0.55)');
+  ag.fillStyle = grime; ag.fillRect(0, 0, W, H);
+  const damp = rg.createLinearGradient(0, H * 0.55, 0, H);
+  damp.addColorStop(0, 'rgba(60,60,60,0)');
+  damp.addColorStop(1, 'rgba(42,42,42,0.8)');
+  rg.fillStyle = damp; rg.fillRect(0, 0, W, H);
   const map = new THREE.CanvasTexture(ac); map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.55, metalness: 0.15 });
+  const bumpMap = new THREE.CanvasTexture(hc);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  const mat = new THREE.MeshStandardMaterial({
+    map, normalMap: heightToNormal(hc, 2.8), bumpMap, bumpScale: 0.032,
+    roughnessMap, roughness: 0.78, metalness: 0.08,
+  });
+  propBumpMats.push({ mat, bumpScale: 0.032, normalScale: 1.0 });
+  return mat;
 }
 
 function createNeonSign(text, colorHex, w = 2.6, h = 0.78) {
@@ -480,73 +599,57 @@ function createNeonSign(text, colorHex, w = 2.6, h = 0.78) {
 
 // ---------- Ground, Wet Puddles & Tactical Grid ----------
 const tarmac = createWetTarmacPBR();
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(28, 24),
-  new THREE.MeshStandardMaterial({
-    map: tarmac.map, normalMap: tarmac.normalMap, roughnessMap: tarmac.roughnessMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughness: 0.88, metalness: 0.18, envMapIntensity: 1.55,
-  })
-);
+const DISP_SCALE = 0.20;
+const DISP_BIAS = -0.105; // nominal asphalt (~0.54) sits right at y ≈ 0.00; puddle basins dip to -0.095
+const groundMat = new THREE.MeshStandardMaterial({
+  map: tarmac.map,
+  normalMap: tarmac.normalMap,
+  roughnessMap: tarmac.roughnessMap,
+  displacementMap: tarmac.displacementMap,
+  displacementScale: DISP_SCALE,
+  displacementBias: DISP_BIAS,
+  normalScale: new THREE.Vector2(1.35, 1.35),
+  roughness: 0.92,
+  metalness: 0.16,
+  envMapIntensity: 1.55,
+});
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(28, 24, 144, 128), groundMat);
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 
-// Animated mirror-wet puddle planes with scrolling raindrop ripples
+// Flat reflective water plane sitting inside the real 3D displaced puddle basins
 const rippleNormal1 = createRippleNormalMap();
-const rippleNormal2 = createRippleNormalMap();
-function createPuddleAlphaMap() {
-  const [c, g] = makeCanvas(256, 256);
-  const rg = g.createRadialGradient(128, 128, 22, 128, 128, 126);
-  rg.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-  rg.addColorStop(0.52, 'rgba(255,255,255,0.85)');
-  rg.addColorStop(0.80, 'rgba(255,255,255,0.30)');
-  rg.addColorStop(1.0, 'rgba(0,0,0,0.0)');
-  g.fillStyle = rg;
-  g.fillRect(0, 0, 256, 256);
-  return new THREE.CanvasTexture(c);
-}
+rippleNormal1.repeat.set(9, 8);
 const puddleMat = new THREE.MeshPhysicalMaterial({
-  color: new THREE.Color(0x080c14),
-  roughness: 0.12,
-  metalness: 0.18,
-  clearcoat: 0.85,
-  clearcoatRoughness: 0.13,
+  color: new THREE.Color(0x070b13),
+  roughness: 0.11,
+  metalness: 0.20,
+  clearcoat: 0.90,
+  clearcoatRoughness: 0.12,
   normalMap: rippleNormal1,
-  normalScale: new THREE.Vector2(0.34, 0.34),
-  alphaMap: createPuddleAlphaMap(),
-  envMapIntensity: 1.55,
+  normalScale: new THREE.Vector2(0.32, 0.32),
+  envMapIntensity: 1.65,
   transparent: true,
-  opacity: 0.76,
+  opacity: 0.86,
   depthWrite: false,
 });
-const puddles = [];
-[
-  [0.2, 0.014, 0.8, 4.6, 2.8, 0.18],
-  [-3.0, 0.014, -1.6, 3.6, 2.4, -0.35],
-  [3.4, 0.014, -2.0, 3.4, 2.2, 0.4],
-  [-1.6, 0.014, 3.3, 3.8, 2.0, -0.1],
-].forEach(([x, y, z, rx, rz, rot]) => {
-  const geo = new THREE.CircleGeometry(1, 28);
-  const m = new THREE.Mesh(geo, puddleMat);
-  m.rotation.x = -Math.PI / 2;
-  m.rotation.z = rot;
-  m.scale.set(rx * 0.5, rz * 0.5, 1);
-  m.position.set(x, y, z);
-  m.receiveShadow = true;
-  scene.add(m);
-  puddles.push(m);
-});
+// Water plane sits at y = -0.026 so it naturally pools ONLY inside the sunken 3D tarmac dips
+const waterPlane = new THREE.Mesh(new THREE.PlaneGeometry(26, 22), puddleMat);
+waterPlane.rotation.x = -Math.PI / 2;
+waterPlane.position.y = -0.026;
+waterPlane.receiveShadow = true;
+scene.add(waterPlane);
 
 // Subtle Tactical Grid (10x8 tiles, 1.5m each)
 const TILE = 1.5;
 const gridGroup = new THREE.Group();
 const gridLines = [];
 for (let i = -5; i <= 5; i++) {
-  gridLines.push(i * TILE, 0.02, -4 * TILE, i * TILE, 0.02, 4 * TILE);
+  gridLines.push(i * TILE, 0.038, -4 * TILE, i * TILE, 0.038, 4 * TILE);
 }
 for (let j = -4; j <= 4; j++) {
-  gridLines.push(-5 * TILE, 0.02, j * TILE, 5 * TILE, 0.02, j * TILE);
+  gridLines.push(-5 * TILE, 0.038, j * TILE, 5 * TILE, 0.038, j * TILE);
 }
 const gridGeo = new THREE.BufferGeometry();
 gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridLines, 3));
@@ -559,7 +662,7 @@ const moveTileMat = new THREE.MeshBasicMaterial({ color: 0x3b8dff, transparent: 
 [[-2, 1], [-1, 1], [0, 1], [-2, 0], [-1, 0], [0, 0], [-1, 2], [0, 2]].forEach(([gx, gz]) => {
   const m = new THREE.Mesh(moveTileGeo, moveTileMat);
   m.rotation.x = -Math.PI / 2;
-  m.position.set((gx + 0.5) * TILE, 0.022, (gz + 0.5) * TILE);
+  m.position.set((gx + 0.5) * TILE, 0.036, (gz + 0.5) * TILE);
   gridGroup.add(m);
 });
 scene.add(gridGroup);
@@ -845,7 +948,7 @@ for (let i = 0; i < SPLASH_N; i++) {
   const mat = new THREE.MeshBasicMaterial({ color: 0x8bb2da, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
   const m = new THREE.Mesh(splashGeo, mat);
   m.rotation.x = -Math.PI / 2;
-  m.position.set((rnd() - 0.5) * 14, 0.026, (rnd() - 0.5) * 10);
+  m.position.set((rnd() - 0.5) * 14, 0.042, (rnd() - 0.5) * 10);
   scene.add(m);
   splashes.push({ m, age: rnd(), speed: 1.4 + rnd() * 1.1 });
 }
@@ -898,6 +1001,20 @@ document.getElementById('btnBloom').addEventListener('click', (e) => {
   bloomOn = !bloomOn;
   e.currentTarget.textContent = bloomOn ? 'Bloom: On' : 'Bloom: Off';
   e.currentTarget.classList.toggle('on', bloomOn);
+});
+let dispOn = true;
+document.getElementById('btnDisp').addEventListener('click', (e) => {
+  dispOn = !dispOn;
+  e.currentTarget.textContent = dispOn ? 'Displacement: ON' : 'Displacement: OFF';
+  e.currentTarget.classList.toggle('on', dispOn);
+  groundMat.displacementScale = dispOn ? DISP_SCALE : 0;
+  groundMat.displacementBias = dispOn ? DISP_BIAS : 0;
+  groundMat.normalScale.set(dispOn ? 1.35 : 0.40, dispOn ? 1.35 : 0.40);
+  waterPlane.visible = dispOn;
+  for (const p of propBumpMats) {
+    p.mat.bumpScale = dispOn ? p.bumpScale : 0;
+    p.mat.normalScale.set(dispOn ? p.normalScale : 0.35, dispOn ? p.normalScale : 0.35);
+  }
 });
 document.getElementById('btnCam').addEventListener('click', (e) => {
   camPreset = camPreset === 'close' ? 'high' : 'close';
@@ -1013,7 +1130,7 @@ function tick(now) {
       s.age += s.speed * dt;
       if (s.age >= 1) {
         s.age = 0;
-        s.m.position.set((rnd() - 0.5) * 14, 0.026, (rnd() - 0.5) * 10);
+        s.m.position.set((rnd() - 0.5) * 14, 0.042, (rnd() - 0.5) * 10);
       }
       const sc = 0.5 + s.age * 1.45;
       s.m.scale.set(sc, sc, 1);
