@@ -1,0 +1,1062 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Fang City · 3D WebGL PBR Prototype</title>
+<style>
+  :root {
+    --sal: max(10px, env(safe-area-inset-left));
+    --sar: max(10px, env(safe-area-inset-right));
+    --sat: max(8px, env(safe-area-inset-top));
+    --sab: max(8px, env(safe-area-inset-bottom));
+    --gold: #e0a526;
+    --red: #d9382e;
+    --cyan: #48d6f0;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #07090d; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f2e8d5; touch-action: none; }
+  #cv { display: block; width: 100%; height: 100%; }
+
+  .hud-tl {
+    position: fixed; top: var(--sat); left: var(--sal); z-index: 10;
+    display: flex; align-items: center; gap: 8px; pointer-events: none;
+  }
+  .badge {
+    background: rgba(10, 12, 16, 0.78); border: 1px solid rgba(255,255,255,0.14);
+    border-left: 3px solid var(--red); border-radius: 999px;
+    padding: 5px 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+  }
+  .badge span { color: var(--gold); }
+  .fps {
+    background: rgba(10, 12, 16, 0.78); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 999px; padding: 5px 10px; font-size: 11px; font-weight: 700;
+    font-variant-numeric: tabular-nums; color: #8de6a4;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+
+  .hud-tr {
+    position: fixed; top: var(--sat); right: var(--sar); z-index: 10;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+  }
+  .pill-row {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(10, 12, 16, 0.82); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 12px; padding: 4px;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+  }
+  .pill-row.collapsed .ctrl-btn { display: none; }
+  .ctrl-btn, .toggle-btn {
+    appearance: none; border: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.05); color: #e8decb;
+    border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.04em; cursor: pointer; white-space: nowrap;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .ctrl-btn.on {
+    background: rgba(224, 165, 38, 0.22); border-color: rgba(224, 165, 38, 0.75); color: #ffe59e;
+  }
+  .ctrl-btn.cyan.on {
+    background: rgba(72, 214, 240, 0.2); border-color: rgba(72, 214, 240, 0.75); color: #b8f3ff;
+  }
+  .toggle-btn { padding: 6px 9px; color: #c7bca6; }
+  .hud-bl {
+    position: fixed; bottom: var(--sab); left: var(--sal); z-index: 10;
+    pointer-events: none; font-size: 11px; color: rgba(242,232,213,0.68);
+    background: rgba(10, 12, 16, 0.65); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 999px; padding: 4px 11px; backdrop-filter: blur(6px);
+  }
+  .hud-bl b { color: var(--gold); }
+  @media (max-width: 720px) {
+    .badge { font-size: 10px; padding: 4px 9px; }
+    .ctrl-btn, .toggle-btn { font-size: 10px; padding: 5px 8px; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://esm.sh/three@0.170.0",
+    "three/addons/": "https://esm.sh/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div class="hud-tl">
+  <div class="badge">Fang City · <span>3D WebGL PBR</span></div>
+  <div class="fps" id="fps">-- FPS</div>
+</div>
+
+<div class="hud-tr">
+  <div class="pill-row" id="ctrlPill">
+    <button class="ctrl-btn on" id="btnWeather" data-mode="storm">Storm</button>
+    <button class="ctrl-btn cyan on" id="btnBloom">Bloom: On</button>
+    <button class="ctrl-btn on" id="btnCam">Wartales Close</button>
+    <button class="toggle-btn" id="btnFold" title="Collapse controls">✕</button>
+  </div>
+</div>
+
+<div class="hud-bl">Drag to orbit · Pinch to zoom · <b>Real PBR + Painted Figurines</b></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// ---------- Renderer & Scene ----------
+const canvas = document.getElementById('cv');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070a10);
+scene.fog = new THREE.FogExp2(0x080c14, 0.042);
+
+// Camera tuned for iPhone landscape Wartales close-in framing
+const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.2, 120);
+const CAM_PRESETS = {
+  close: { pos: new THREE.Vector3(5.6, 4.9, 8.8), target: new THREE.Vector3(-0.2, 1.15, -0.3) },
+  high:  { pos: new THREE.Vector3(10.8, 10.6, 12.2), target: new THREE.Vector3(0.0, 0.5, -0.4) },
+};
+camera.position.copy(CAM_PRESETS.close.pos);
+
+const controls = new OrbitControls(camera, canvas);
+controls.target.copy(CAM_PRESETS.close.target);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.maxPolarAngle = Math.PI * 0.46;
+controls.minPolarAngle = Math.PI * 0.14;
+controls.minDistance = 5.0;
+controls.maxDistance = 24.0;
+controls.panSpeed = 0.85;
+controls.rotateSpeed = 0.72;
+controls.update();
+
+// ---------- Noir Environment Map (for realistic wet specular & metal reflections) ----------
+function buildNoirEnvMap() {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x090d16);
+  const makeSoftGlow = (hex) => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    gr.addColorStop(0, hex); gr.addColorStop(0.45, hex + '88'); gr.addColorStop(1, hex + '00');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  const addCard = (col, pos, scale) => {
+    const hex = '#' + col.getHexString();
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(scale[0] * 1.6, scale[1] * 1.6),
+      new THREE.MeshBasicMaterial({ map: makeSoftGlow(hex), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    );
+    m.position.set(...pos);
+    m.lookAt(0, 0, 0);
+    envScene.add(m);
+  };
+  // Cool moonlight sky dome panel + warm sodium + cyan/magenta neon reflections
+  addCard(new THREE.Color(0x2d4368).multiplyScalar(1.6), [0, 14, -4], [24, 14]);
+  addCard(new THREE.Color(0xff9b38).multiplyScalar(3.2), [-8, 6, -7], [5, 3]);
+  addCard(new THREE.Color(0xff2c6a).multiplyScalar(3.4), [6, 5, -9], [7, 2.5]);
+  addCard(new THREE.Color(0x2ae3ff).multiplyScalar(3.0), [-6, 4.5, 8], [6, 2.2]);
+  addCard(new THREE.Color(0xffb454).multiplyScalar(2.4), [9, 6, 4], [4, 2.5]);
+  const rt = pmrem.fromScene(envScene, 0.04);
+  pmrem.dispose();
+  return rt.texture;
+}
+scene.environment = buildNoirEnvMap();
+
+// ---------- Procedural PBR Texture Generators ----------
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return [c, c.getContext('2d')];
+}
+
+// Sobel heightfield -> tangent-space normal map
+function heightToNormal(heightCanvas, strength = 2.2) {
+  const w = heightCanvas.width, h = heightCanvas.height;
+  const src = heightCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const [out, og] = makeCanvas(w, h);
+  const dst = og.createImageData(w, h);
+  const d = dst.data;
+  const at = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = at(x - 1, y - 1), t = at(x, y - 1), tr = at(x + 1, y - 1);
+      const l  = at(x - 1, y),                        r  = at(x + 1, y);
+      const bl = at(x - 1, y + 1), b = at(x, y + 1), br = at(x + 1, y + 1);
+      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+      let nx = -dx, ny = -dy, nz = 1.0;
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      nx *= inv; ny *= inv; nz *= inv;
+      const idx = (y * w + x) * 4;
+      d[idx]     = Math.round((nx * 0.5 + 0.5) * 255);
+      d[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      d[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      d[idx + 3] = 255;
+    }
+  }
+  og.putImageData(dst, 0, 0);
+  const tex = new THREE.CanvasTexture(out);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+// Deterministic pseudo-random
+let seed = 1337;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+function createWetTarmacPBR() {
+  const S = 512;
+  const [ac, ag] = makeCanvas(S, S);
+  const [hc, hg] = makeCanvas(S, S);
+  const [rc, rg] = makeCanvas(S, S);
+
+  // Base dark wet asphalt
+  ag.fillStyle = '#181b21'; ag.fillRect(0, 0, S, S);
+  hg.fillStyle = '#808080'; hg.fillRect(0, 0, S, S);
+  rg.fillStyle = '#8c8c8c'; rg.fillRect(0, 0, S, S); // roughness ~0.55
+
+  // Asphalt aggregate grain
+  for (let i = 0; i < 14000; i++) {
+    const x = rnd() * S, y = rnd() * S, sz = 1 + rnd() * 2.2;
+    const v = 18 + Math.floor(rnd() * 26);
+    ag.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    ag.fillRect(x, y, sz, sz);
+    const hv = 96 + Math.floor(rnd() * 70);
+    hg.fillStyle = `rgb(${hv},${hv},${hv})`;
+    hg.fillRect(x, y, sz, sz);
+  }
+
+  // Subtle weathered docklands cobble/expansion joints
+  ag.strokeStyle = 'rgba(7,8,11,0.55)'; ag.lineWidth = 2;
+  hg.strokeStyle = '#383838'; hg.lineWidth = 2;
+  for (let y = 0; y < S; y += 64) {
+    ag.beginPath(); ag.moveTo(0, y); ag.lineTo(S, y); ag.stroke();
+    hg.beginPath(); hg.moveTo(0, y); hg.lineTo(S, y); hg.stroke();
+  }
+  for (let x = 0; x < S; x += 128) {
+    ag.beginPath(); ag.moveTo(x, 0); ag.lineTo(x, S); ag.stroke();
+    hg.beginPath(); hg.moveTo(x, 0); hg.lineTo(x, S); hg.stroke();
+  }
+
+  // Faded yellow hazard/lane paint
+  ag.fillStyle = 'rgba(186, 146, 52, 0.24)';
+  ag.fillRect(0, S * 0.48, S, 10);
+  ag.fillRect(0, S * 0.52, S, 5);
+
+  // Mirror-wet puddle patches (very low roughness = dark in roughness map, flat normal)
+  for (let i = 0; i < 7; i++) {
+    const px = rnd() * S, py = rnd() * S, rx = 45 + rnd() * 75, ry = 30 + rnd() * 55;
+    const gradR = rg.createRadialGradient(px, py, rx * 0.15, px, py, rx);
+    gradR.addColorStop(0, 'rgba(12,12,12,0.95)'); // roughness ~0.05 mirror wet
+    gradR.addColorStop(0.65, 'rgba(28,28,28,0.85)');
+    gradR.addColorStop(1, 'rgba(140,140,140,0)');
+    rg.fillStyle = gradR;
+    rg.beginPath(); rg.ellipse(px, py, rx, ry, rnd() * Math.PI, 0, Math.PI * 2); rg.fill();
+
+    // Darken wet tarmac albedo in puddles
+    const gradA = ag.createRadialGradient(px, py, rx * 0.15, px, py, rx);
+    gradA.addColorStop(0, 'rgba(6,8,12,0.52)');
+    gradA.addColorStop(1, 'rgba(6,8,12,0)');
+    ag.fillStyle = gradA;
+    ag.beginPath(); ag.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); ag.fill();
+
+    // Flatten height inside puddles so puddle reflects smoothly
+    const gradH = hg.createRadialGradient(px, py, rx * 0.15, px, py, rx);
+    gradH.addColorStop(0, 'rgba(128,128,128,0.9)');
+    gradH.addColorStop(1, 'rgba(128,128,128,0)');
+    hg.fillStyle = gradH;
+    hg.beginPath(); hg.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); hg.fill();
+  }
+
+  const map = new THREE.CanvasTexture(ac);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(4, 4);
+
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(4, 4);
+
+  const normalMap = heightToNormal(hc, 2.0);
+  normalMap.repeat.set(4, 4);
+
+  return { map, roughnessMap, normalMap };
+}
+
+function createRippleNormalMap() {
+  const S = 256;
+  const [hc, hg] = makeCanvas(S, S);
+  hg.fillStyle = '#808080'; hg.fillRect(0, 0, S, S);
+  // Concentric raindrop ripple rings + subtle wind waves
+  for (let y = 0; y < S; y += 2) {
+    const wave = Math.sin(y * 0.15) * 8;
+    hg.fillStyle = `rgb(${128 + wave},${128 + wave},${128 + wave})`;
+    hg.fillRect(0, y, S, 2);
+  }
+  for (let i = 0; i < 16; i++) {
+    const cx = rnd() * S, cy = rnd() * S, maxR = 14 + rnd() * 24;
+    for (let r = maxR; r > 2; r -= 4) {
+      const a = 0.25 * (1 - r / maxR);
+      hg.strokeStyle = r % 8 === 0 ? `rgba(215,215,215,${a})` : `rgba(55,55,55,${a})`;
+      hg.lineWidth = 2;
+      hg.beginPath(); hg.arc(cx, cy, r, 0, Math.PI * 2); hg.stroke();
+    }
+  }
+  const n = heightToNormal(hc, 1.5);
+  n.wrapS = n.wrapT = THREE.RepeatWrapping;
+  n.repeat.set(2.5, 2.5);
+  return n;
+}
+
+function createContainerPBR(baseHex, labelText) {
+  const W = 512, H = 256;
+  const [ac, ag] = makeCanvas(W, H);
+  const [hc, hg] = makeCanvas(W, H);
+  const [rc, rg] = makeCanvas(W, H);
+
+  ag.fillStyle = baseHex; ag.fillRect(0, 0, W, H);
+  hg.fillStyle = '#808080'; hg.fillRect(0, 0, W, H);
+  rg.fillStyle = '#707070'; rg.fillRect(0, 0, W, H);
+
+  // Corrugated vertical steel ribs
+  for (let x = 0; x < W; x += 16) {
+    ag.fillStyle = 'rgba(0,0,0,0.22)'; ag.fillRect(x, 0, 5, H);
+    ag.fillStyle = 'rgba(255,255,255,0.08)'; ag.fillRect(x + 6, 0, 4, H);
+    hg.fillStyle = '#383838'; hg.fillRect(x, 0, 5, H);
+    hg.fillStyle = '#d4d4d4'; hg.fillRect(x + 6, 0, 6, H);
+  }
+  // Top & bottom frame rails
+  ag.fillStyle = 'rgba(0,0,0,0.38)'; ag.fillRect(0, 0, W, 16); ag.fillRect(0, H - 18, W, 18);
+  hg.fillStyle = '#e5e5e5'; hg.fillRect(0, 0, W, 14); hg.fillRect(0, H - 16, W, 16);
+
+  // Grime, rust streaks, and wet rain streaks
+  for (let i = 0; i < 45; i++) {
+    const rx = rnd() * W, ry = rnd() * H, rw = 6 + rnd() * 24, rh = 18 + rnd() * 70;
+    ag.fillStyle = `rgba(74, 34, 18, ${0.14 + rnd() * 0.22})`;
+    ag.fillRect(rx, ry, rw, rh);
+    rg.fillStyle = `rgba(210, 210, 210, ${0.25 + rnd() * 0.3})`; // rust is rougher
+    rg.fillRect(rx, ry, rw, rh);
+  }
+  // Wet sheen near top & streaks
+  rg.fillStyle = 'rgba(35,35,35,0.45)';
+  rg.fillRect(0, 0, W, 42);
+
+  // Stencil shipping line text
+  ag.save();
+  ag.fillStyle = 'rgba(235, 228, 210, 0.72)';
+  ag.font = '900 36px Impact, "Arial Black", sans-serif';
+  ag.textAlign = 'center';
+  ag.fillText(labelText, W * 0.5, H * 0.52);
+  ag.font = '700 13px monospace';
+  ag.fillStyle = 'rgba(235, 228, 210, 0.5)';
+  ag.fillText('FANG CITY PORT AUTHORITY · 45G1', W * 0.5, H * 0.68);
+  ag.restore();
+
+  const map = new THREE.CanvasTexture(ac);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  const normalMap = heightToNormal(hc, 2.8);
+  return new THREE.MeshStandardMaterial({
+    map, normalMap, roughnessMap,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughness: 0.75, metalness: 0.58, envMapIntensity: 1.35,
+  });
+}
+
+function createBrickWallPBR() {
+  const S = 512;
+  const [ac, ag] = makeCanvas(S, S);
+  const [hc, hg] = makeCanvas(S, S);
+  const [rc, rg] = makeCanvas(S, S);
+
+  ag.fillStyle = '#181414'; ag.fillRect(0, 0, S, S);
+  hg.fillStyle = '#303030'; hg.fillRect(0, 0, S, S);
+  rg.fillStyle = '#c8c8c8'; rg.fillRect(0, 0, S, S);
+
+  const bh = 24, bw = 56;
+  for (let row = 0; row * bh < S; row++) {
+    const off = (row % 2) * (bw / 2);
+    for (let x = -bw; x < S + bw; x += bw) {
+      const r = 46 + Math.floor(rnd() * 28), g = 28 + Math.floor(rnd() * 14), b = 26 + Math.floor(rnd() * 12);
+      ag.fillStyle = `rgb(${r},${g},${b})`;
+      ag.fillRect(x + off + 2, row * bh + 2, bw - 4, bh - 4);
+      const hv = 155 + Math.floor(rnd() * 55);
+      hg.fillStyle = `rgb(${hv},${hv},${hv})`;
+      hg.fillRect(x + off + 2, row * bh + 2, bw - 4, bh - 4);
+    }
+  }
+  // Damp lower wall (glossy wet brick near ground)
+  const damp = rg.createLinearGradient(0, S * 0.5, 0, S);
+  damp.addColorStop(0, 'rgba(200,200,200,0)');
+  damp.addColorStop(1, 'rgba(38,38,38,0.85)');
+  rg.fillStyle = damp; rg.fillRect(0, 0, S, S);
+
+  const map = new THREE.CanvasTexture(ac); map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(3, 1.5);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping; roughnessMap.repeat.set(3, 1.5);
+  const normalMap = heightToNormal(hc, 2.4);
+  normalMap.repeat.set(3, 1.5);
+
+  return new THREE.MeshStandardMaterial({
+    map, normalMap, roughnessMap, roughness: 0.85, metalness: 0.08, envMapIntensity: 1.1
+  });
+}
+
+function createCratePBR() {
+  const S = 256;
+  const [ac, ag] = makeCanvas(S, S);
+  const [hc, hg] = makeCanvas(S, S);
+  ag.fillStyle = '#4a3524'; ag.fillRect(0, 0, S, S);
+  hg.fillStyle = '#909090'; hg.fillRect(0, 0, S, S);
+  for (let y = 0; y < S; y += 32) {
+    ag.fillStyle = `rgba(0,0,0,${0.12 + rnd() * 0.1})`; ag.fillRect(0, y, S, 3);
+    hg.fillStyle = '#404040'; hg.fillRect(0, y, S, 3);
+  }
+  // Diagonal brace & border frame
+  ag.strokeStyle = '#362417'; ag.lineWidth = 20; ag.strokeRect(10, 10, S - 20, S - 20);
+  ag.beginPath(); ag.moveTo(16, 16); ag.lineTo(S - 16, S - 16); ag.stroke();
+  hg.strokeStyle = '#e0e0e0'; hg.lineWidth = 18; hg.strokeRect(10, 10, S - 20, S - 20);
+  hg.beginPath(); hg.moveTo(16, 16); hg.lineTo(S - 16, S - 16); hg.stroke();
+  const map = new THREE.CanvasTexture(ac); map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map, normalMap: heightToNormal(hc, 2.0), roughness: 0.78, metalness: 0.05 });
+}
+
+function createBarrierPBR() {
+  const W = 256, H = 128;
+  const [ac, ag] = makeCanvas(W, H);
+  ag.fillStyle = '#25262a'; ag.fillRect(0, 0, W, H);
+  ag.fillStyle = '#d49a24';
+  for (let x = -H; x < W + H; x += 48) {
+    ag.beginPath();
+    ag.moveTo(x, 0); ag.lineTo(x + 22, 0); ag.lineTo(x + 22 + H * 0.5, H); ag.lineTo(x + H * 0.5, H);
+    ag.closePath(); ag.fill();
+  }
+  // Grime overlay
+  ag.fillStyle = 'rgba(10,10,12,0.34)'; ag.fillRect(0, H * 0.55, W, H * 0.45);
+  const map = new THREE.CanvasTexture(ac); map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.55, metalness: 0.15 });
+}
+
+function createNeonSign(text, colorHex, w = 2.6, h = 0.78) {
+  const [c, g] = makeCanvas(512, 160);
+  g.fillStyle = '#09090d'; g.fillRect(0, 0, 512, 160);
+  g.strokeStyle = colorHex; g.lineWidth = 8;
+  g.shadowColor = colorHex; g.shadowBlur = 18;
+  g.strokeRect(14, 14, 484, 132);
+  g.fillStyle = '#ffffff';
+  g.font = '900 72px Impact, "Arial Black", sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 256, 84);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex, emissive: new THREE.Color(colorHex), emissiveMap: tex,
+    emissiveIntensity: 2.3, roughness: 0.25, metalness: 0.2,
+  });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), mat);
+  return mesh;
+}
+
+// ---------- Ground, Wet Puddles & Tactical Grid ----------
+const tarmac = createWetTarmacPBR();
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(28, 24),
+  new THREE.MeshStandardMaterial({
+    map: tarmac.map, normalMap: tarmac.normalMap, roughnessMap: tarmac.roughnessMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.88, metalness: 0.18, envMapIntensity: 1.55,
+  })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Animated mirror-wet puddle planes with scrolling raindrop ripples
+const rippleNormal1 = createRippleNormalMap();
+const rippleNormal2 = createRippleNormalMap();
+function createPuddleAlphaMap() {
+  const [c, g] = makeCanvas(256, 256);
+  const rg = g.createRadialGradient(128, 128, 22, 128, 128, 126);
+  rg.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  rg.addColorStop(0.52, 'rgba(255,255,255,0.85)');
+  rg.addColorStop(0.80, 'rgba(255,255,255,0.30)');
+  rg.addColorStop(1.0, 'rgba(0,0,0,0.0)');
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+}
+const puddleMat = new THREE.MeshPhysicalMaterial({
+  color: new THREE.Color(0x080c14),
+  roughness: 0.12,
+  metalness: 0.18,
+  clearcoat: 0.85,
+  clearcoatRoughness: 0.13,
+  normalMap: rippleNormal1,
+  normalScale: new THREE.Vector2(0.34, 0.34),
+  alphaMap: createPuddleAlphaMap(),
+  envMapIntensity: 1.55,
+  transparent: true,
+  opacity: 0.76,
+  depthWrite: false,
+});
+const puddles = [];
+[
+  [0.2, 0.014, 0.8, 4.6, 2.8, 0.18],
+  [-3.0, 0.014, -1.6, 3.6, 2.4, -0.35],
+  [3.4, 0.014, -2.0, 3.4, 2.2, 0.4],
+  [-1.6, 0.014, 3.3, 3.8, 2.0, -0.1],
+].forEach(([x, y, z, rx, rz, rot]) => {
+  const geo = new THREE.CircleGeometry(1, 28);
+  const m = new THREE.Mesh(geo, puddleMat);
+  m.rotation.x = -Math.PI / 2;
+  m.rotation.z = rot;
+  m.scale.set(rx * 0.5, rz * 0.5, 1);
+  m.position.set(x, y, z);
+  m.receiveShadow = true;
+  scene.add(m);
+  puddles.push(m);
+});
+
+// Subtle Tactical Grid (10x8 tiles, 1.5m each)
+const TILE = 1.5;
+const gridGroup = new THREE.Group();
+const gridLines = [];
+for (let i = -5; i <= 5; i++) {
+  gridLines.push(i * TILE, 0.02, -4 * TILE, i * TILE, 0.02, 4 * TILE);
+}
+for (let j = -4; j <= 4; j++) {
+  gridLines.push(-5 * TILE, 0.02, j * TILE, 5 * TILE, 0.02, j * TILE);
+}
+const gridGeo = new THREE.BufferGeometry();
+gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridLines, 3));
+const gridMesh = new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: 0x6ea8e8, transparent: true, opacity: 0.15 }));
+gridGroup.add(gridMesh);
+
+// Blue movement range tiles around Rook (-1.5, 0.75)
+const moveTileGeo = new THREE.PlaneGeometry(TILE - 0.09, TILE - 0.09);
+const moveTileMat = new THREE.MeshBasicMaterial({ color: 0x3b8dff, transparent: true, opacity: 0.14, depthWrite: false });
+[[-2, 1], [-1, 1], [0, 1], [-2, 0], [-1, 0], [0, 0], [-1, 2], [0, 2]].forEach(([gx, gz]) => {
+  const m = new THREE.Mesh(moveTileGeo, moveTileMat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set((gx + 0.5) * TILE, 0.022, (gz + 0.5) * TILE);
+  gridGroup.add(m);
+});
+scene.add(gridGroup);
+
+// ---------- Docklands / Neon Alley 3D Props ----------
+const brickMat = createBrickWallPBR();
+const backWall = new THREE.Mesh(new THREE.BoxGeometry(18, 5.4, 0.7), brickMat);
+backWall.position.set(-1.5, 2.7, -6.3);
+backWall.castShadow = true; backWall.receiveShadow = true;
+scene.add(backWall);
+
+// Corrugated Shipping Containers
+const cRed = createContainerPBR('#5a201c', 'MARROW BAY');
+const cTeal = createContainerPBR('#1d3b42', 'GREYWATER');
+const cOlive = createContainerPBR('#2c3926', 'NORDHAVN');
+
+const cont1 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.35, 2.1), cRed);
+cont1.position.set(5.4, 1.18, -3.5);
+cont1.rotation.y = -0.14;
+cont1.castShadow = true; cont1.receiveShadow = true;
+scene.add(cont1);
+
+const cont2 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.35, 2.1), cTeal);
+cont2.position.set(5.5, 3.53, -3.55);
+cont2.rotation.y = -0.10;
+cont2.castShadow = true; cont2.receiveShadow = true;
+scene.add(cont2);
+
+const cont3 = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.35, 2.05), cOlive);
+cont3.position.set(-6.0, 1.18, -2.1);
+cont3.rotation.y = Math.PI * 0.48;
+cont3.castShadow = true; cont3.receiveShadow = true;
+scene.add(cont3);
+
+// Cover Crates, Road Barriers & Explosive Red Barrel
+const crateMat = createCratePBR();
+[
+  [0.0, 0.46, -0.75, 0.92, 0.92, 0.92, 0.08],
+  [0.95, 0.38, -0.82, 0.76, 0.76, 0.76, -0.12],
+  [0.18, 1.25, -0.78, 0.66, 0.66, 0.66, 0.25],
+  [-3.2, 0.44, 1.8, 0.88, 0.88, 0.88, 0.2],
+].forEach(([x, y, z, w, h, d, ry]) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), crateMat);
+  m.position.set(x, y, z); m.rotation.y = ry;
+  m.castShadow = true; m.receiveShadow = true;
+  scene.add(m);
+});
+
+const barrierMat = createBarrierPBR();
+[
+  [-1.6, 0.42, -1.65, 1.9, 0.84, 0.38, 0.06],
+  [2.6, 0.42, 1.55, 1.9, 0.84, 0.38, -0.35],
+].forEach(([x, y, z, w, h, d, ry]) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), barrierMat);
+  m.position.set(x, y, z); m.rotation.y = ry;
+  m.castShadow = true; m.receiveShadow = true;
+  scene.add(m);
+});
+
+// Explosive Red Barrel (glossy painted steel)
+const barrelMat = new THREE.MeshStandardMaterial({ color: 0x9c1c18, roughness: 0.32, metalness: 0.62 });
+const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.94, 18), barrelMat);
+barrel.position.set(2.35, 0.47, -1.55);
+barrel.castShadow = true; barrel.receiveShadow = true;
+scene.add(barrel);
+
+// ---------- Emissive Neon Signs & Sodium Street Lamps ----------
+const signFang = createNeonSign('FANG CITY', '#ff2d68', 3.4, 0.95);
+signFang.position.set(-0.6, 3.65, -5.9);
+scene.add(signFang);
+
+const signPawn = createNeonSign('PAWN', '#26e2ff', 1.9, 0.68);
+signPawn.position.set(-4.3, 2.75, -5.9);
+scene.add(signPawn);
+
+const signOpen = createNeonSign('OPEN', '#ffaa2b', 1.35, 0.52);
+signOpen.position.set(2.4, 2.55, -5.9);
+scene.add(signOpen);
+
+// Street Lamp Posts with Volumetric Light Cones
+const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.45, metalness: 0.78 });
+const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffa63a, emissiveIntensity: 3.4 });
+const coneMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  side: THREE.FrontSide,
+  uniforms: {
+    uColor: { value: new THREE.Color(0xffb45c) },
+    uOpacity: { value: 0.085 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    varying vec3 vNormalView;
+    varying vec3 vViewDir;
+    void main() {
+      vUv = uv;
+      vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+      vNormalView = normalize(normalMatrix * normal);
+      vViewDir = normalize(-mvPos.xyz);
+      gl_Position = projectionMatrix * mvPos;
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 uColor;
+    uniform float uOpacity;
+    varying vec2 vUv;
+    varying vec3 vNormalView;
+    varying vec3 vViewDir;
+    void main() {
+      // Smooth vertical fade: 0 at ground (vUv.y=0), soft peak near lamp, 0 at top cap (vUv.y=1)
+      float vert = smoothstep(0.0, 0.34, vUv.y) * smoothstep(1.0, 0.88, vUv.y) * pow(vUv.y, 1.35);
+      // Soft silhouette/fresnel edge fade so there are zero hard triangle edges
+      float edge = pow(clamp(abs(dot(normalize(vNormalView), normalize(vViewDir))), 0.0, 1.0), 2.3);
+      float a = vert * edge * uOpacity;
+      gl_FragColor = vec4(uColor * a, a);
+    }
+  `,
+});
+
+function addStreetLamp(x, z, armDirX = 1) {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 5.2, 10), poleMat);
+  pole.position.set(0, 2.6, 0); pole.castShadow = true; g.add(pole);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.08), poleMat);
+  arm.position.set(armDirX * 0.5, 5.12, 0); g.add(arm);
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.22), bulbMat);
+  bulb.position.set(armDirX * 0.95, 5.04, 0); g.add(bulb);
+
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 2.85, 5.0, 32, 1, true), coneMat);
+  cone.position.set(armDirX * 0.95, 2.52, 0); g.add(cone);
+
+  const spot = new THREE.SpotLight(0xffa43c, 22, 15, Math.PI * 0.34, 0.65, 1.5);
+  spot.position.set(armDirX * 0.95, 4.95, 0);
+  spot.target.position.set(armDirX * 0.95, 0, 0.2);
+  spot.castShadow = true;
+  spot.shadow.mapSize.set(1024, 1024);
+  spot.shadow.bias = -0.0006;
+  g.add(spot); g.add(spot.target);
+  g.position.set(x, 0, z);
+  scene.add(g);
+  return spot;
+}
+addStreetLamp(-5.2, 0.8, 1);
+addStreetLamp(5.1, -0.6, -1);
+
+// ---------- Multi-Light Noir Rig ----------
+const hemi = new THREE.HemisphereLight(0x4b6a9c, 0x11131a, 0.55);
+scene.add(hemi);
+
+const moon = new THREE.DirectionalLight(0x7aa4e0, 1.45);
+moon.position.set(-8, 14, 9);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.camera.near = 2; moon.shadow.camera.far = 38;
+moon.shadow.camera.left = -12; moon.shadow.camera.right = 12;
+moon.shadow.camera.top = 12; moon.shadow.camera.bottom = -12;
+moon.shadow.bias = -0.0005;
+scene.add(moon);
+
+const neonRedLight = new THREE.PointLight(0xff2a68, 14, 14, 1.5);
+neonRedLight.position.set(-0.6, 3.4, -4.6);
+scene.add(neonRedLight);
+
+const neonCyanLight = new THREE.PointLight(0x28e2ff, 7.5, 11.5, 1.65);
+neonCyanLight.position.set(-4.1, 2.6, -4.6);
+scene.add(neonCyanLight);
+
+const neonAmberLight = new THREE.PointLight(0xffaa33, 9, 10, 1.5);
+neonAmberLight.position.set(2.4, 2.4, -4.8);
+scene.add(neonAmberLight);
+
+const lightningLight = new THREE.DirectionalLight(0xd4e8ff, 0);
+lightningLight.position.set(6, 16, -6);
+scene.add(lightningLight);
+
+// ---------- Real Painted Fang City Figurines (Wartales Close-In Scale) ----------
+const loader = new THREE.TextureLoader();
+const figurines = [];
+const UNIT_SPECS = [
+  { id: 'rook',   name: 'Rook',   img: './assets/actors/rook-fig.webp',   aspect: 0.512, h: 2.38, x: -1.5, z: 0.75, side: 'crew',  active: true },
+  { id: 'sledge', name: 'Sledge', img: './assets/actors/sledge-fig.webp', aspect: 0.663, h: 2.55, x: -3.15, z: -0.55, side: 'crew', active: false },
+  { id: 'hook',   name: 'Hook',   img: './assets/actors/hook-fig.webp',   aspect: 0.583, h: 2.32, x: 1.65, z: -0.35, side: 'rival', active: false },
+  { id: 'ash',    name: 'Ash',    img: './assets/actors/ash-fig.webp',    aspect: 0.443, h: 2.24, x: 3.1,  z: 0.75,  side: 'rival', active: false },
+];
+
+const baseMetalMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.35, metalness: 0.75 });
+const loadedUnits = [];
+
+UNIT_SPECS.forEach((sp, idx) => {
+  const grp = new THREE.Group();
+  grp.position.set(sp.x, 0, sp.z);
+
+  // Dark bevelled tabletop base
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.62, 0.14, 28), baseMetalMat);
+  base.position.y = 0.07;
+  base.castShadow = true; base.receiveShadow = true;
+  grp.add(base);
+
+  // Glowing side / active selection ring on base rim
+  const ringCol = sp.active ? 0xffcb47 : (sp.side === 'crew' ? 0x4ca6ff : 0xe84438);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.58, 0.69, 32),
+    new THREE.MeshBasicMaterial({ color: ringCol, transparent: true, opacity: sp.active ? 0.92 : 0.65, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.028;
+  grp.add(ring);
+
+  // Real painted figurine sprite as PBR-lit alpha-cut standee
+  const tex = loader.load(sp.img, () => { loadedUnits.push(sp.id); });
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const w = sp.h * sp.aspect;
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: tex,
+    emissiveIntensity: 0.38,
+    alphaTest: 0.35,
+    transparent: false,
+    roughness: 0.52,
+    metalness: 0.06,
+    side: THREE.DoubleSide,
+    envMapIntensity: 1.0,
+  });
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(w, sp.h), mat);
+  card.position.y = 0.12 + sp.h * 0.5;
+  card.castShadow = true;
+  card.receiveShadow = true;
+  grp.add(card);
+
+  scene.add(grp);
+  figurines.push({ grp, card, ring, sp, phase: idx * 1.4 });
+});
+
+// ---------- Volumetric Mist, 3D Angled Rain & Ground Splashes ----------
+function makeMistTexture() {
+  const [c, g] = makeCanvas(128, 128);
+  const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+  gr.addColorStop(0, 'rgba(130,158,185,0.22)');
+  gr.addColorStop(0.5, 'rgba(95,120,148,0.09)');
+  gr.addColorStop(1, 'rgba(60,80,105,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+const mistTex = makeMistTexture();
+const mistGroup = new THREE.Group();
+const mistPlanes = [];
+for (let i = 0; i < 12; i++) {
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: mistTex, transparent: true, opacity: 0.24, depthWrite: false
+  }));
+  m.scale.set(5.5 + rnd() * 4.5, 2.2 + rnd() * 1.4, 1);
+  m.position.set((rnd() - 0.5) * 16, 0.8 + rnd() * 1.1, (rnd() - 0.5) * 12);
+  mistGroup.add(m);
+  mistPlanes.push({ m, speed: 0.18 + rnd() * 0.28 });
+}
+scene.add(mistGroup);
+
+// Angled 3D Rain streaks
+const RAIN_N = 900;
+const rainPos = new Float32Array(RAIN_N * 6);
+const rainVel = new Float32Array(RAIN_N);
+for (let i = 0; i < RAIN_N; i++) {
+  const x = (rnd() - 0.5) * 24, y = rnd() * 13, z = (rnd() - 0.5) * 20;
+  rainVel[i] = 15 + rnd() * 9;
+  rainPos[i * 6] = x; rainPos[i * 6 + 1] = y; rainPos[i * 6 + 2] = z;
+  rainPos[i * 6 + 3] = x - 0.22; rainPos[i * 6 + 4] = y - 0.85; rainPos[i * 6 + 5] = z + 0.08;
+}
+const rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rainMat = new THREE.LineBasicMaterial({ color: 0xb8d4f2, transparent: true, opacity: 0.34, depthWrite: false });
+const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+scene.add(rainLines);
+
+// Ground Rain Splash Rings
+const SPLASH_N = 40;
+const splashes = [];
+const splashGeo = new THREE.RingGeometry(0.046, 0.051, 20);
+for (let i = 0; i < SPLASH_N; i++) {
+  const mat = new THREE.MeshBasicMaterial({ color: 0x8bb2da, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+  const m = new THREE.Mesh(splashGeo, mat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set((rnd() - 0.5) * 14, 0.026, (rnd() - 0.5) * 10);
+  scene.add(m);
+  splashes.push({ m, age: rnd(), speed: 1.4 + rnd() * 1.1 });
+}
+
+// ---------- Post-Processing (UnrealBloomPass) ----------
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.48, // strength
+  0.40, // radius
+  0.86  // threshold: only emissive neon & bulbs bloom cleanly without specular blowout
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+// ---------- Interactive Controls ----------
+const WEATHERS = ['storm', 'rain', 'fog'];
+let weatherIdx = 0;
+let bloomOn = true;
+let camPreset = 'close';
+let camTween = null;
+
+function applyWeather(mode) {
+  const btn = document.getElementById('btnWeather');
+  btn.textContent = mode[0].toUpperCase() + mode.slice(1);
+  btn.dataset.mode = mode;
+  if (mode === 'storm') {
+    scene.fog.density = 0.042;
+    rainLines.visible = true; rainMat.opacity = 0.36;
+    mistPlanes.forEach(p => p.m.material.opacity = 0.24);
+  } else if (mode === 'rain') {
+    scene.fog.density = 0.032;
+    rainLines.visible = true; rainMat.opacity = 0.24;
+    mistPlanes.forEach(p => p.m.material.opacity = 0.16);
+    lightningLight.intensity = 0;
+  } else {
+    scene.fog.density = 0.072;
+    rainLines.visible = false;
+    mistPlanes.forEach(p => p.m.material.opacity = 0.42);
+    lightningLight.intensity = 0;
+  }
+}
+
+document.getElementById('btnWeather').addEventListener('click', () => {
+  weatherIdx = (weatherIdx + 1) % WEATHERS.length;
+  applyWeather(WEATHERS[weatherIdx]);
+});
+document.getElementById('btnBloom').addEventListener('click', (e) => {
+  bloomOn = !bloomOn;
+  e.currentTarget.textContent = bloomOn ? 'Bloom: On' : 'Bloom: Off';
+  e.currentTarget.classList.toggle('on', bloomOn);
+});
+document.getElementById('btnCam').addEventListener('click', (e) => {
+  camPreset = camPreset === 'close' ? 'high' : 'close';
+  e.currentTarget.textContent = camPreset === 'close' ? 'Wartales Close' : 'Tactical High';
+  const dst = CAM_PRESETS[camPreset];
+  camTween = {
+    t0: performance.now(), dur: 520,
+    p0: camera.position.clone(), p1: dst.pos.clone(),
+    c0: controls.target.clone(), c1: dst.target.clone(),
+  };
+});
+document.getElementById('btnFold').addEventListener('click', (e) => {
+  const pill = document.getElementById('ctrlPill');
+  const folded = pill.classList.toggle('collapsed');
+  e.currentTarget.textContent = folded ? '⚙' : '✕';
+});
+
+// Expose clean test hook for automated verification
+window.__pbr = {
+  setCam(name) {
+    const dst = CAM_PRESETS[name]; if (!dst) return;
+    camPreset = name;
+    document.getElementById('btnCam').textContent = name === 'close' ? 'Wartales Close' : 'Tactical High';
+    camTween = null;
+    camera.position.copy(dst.pos);
+    controls.target.copy(dst.target);
+    controls.update();
+  },
+  setWeather(mode) { weatherIdx = Math.max(0, WEATHERS.indexOf(mode)); applyWeather(mode); },
+  triggerLightning() { lightningTimer = 0.01; },
+  loadedUnits: () => loadedUnits.slice(),
+};
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+  composer.setSize(w, h);
+});
+
+// ---------- Animation Loop ----------
+let prevT = performance.now();
+let fpsFrames = 0, fpsLast = prevT;
+let lightningTimer = 4.2, lightningFlash = 0;
+
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.05, (now - prevT) / 1000);
+  prevT = now;
+  const t = now / 1000;
+
+  // Smooth camera preset glide
+  if (camTween) {
+    const k = Math.min(1, (now - camTween.t0) / camTween.dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(camTween.p0, camTween.p1, e);
+    controls.target.lerpVectors(camTween.c0, camTween.c1, e);
+    if (k >= 1) camTween = null;
+  }
+  controls.update();
+
+  // Cylindrical billboard on painted figurines + subtle breathing
+  for (const f of figurines) {
+    const dx = camera.position.x - f.grp.position.x;
+    const dz = camera.position.z - f.grp.position.z;
+    f.card.rotation.y = Math.atan2(dx, dz);
+    const breath = 1 + Math.sin(t * 2.3 + f.phase) * 0.012;
+    f.card.scale.set(1, breath, 1);
+    if (f.sp.active) {
+      f.ring.material.opacity = 0.72 + Math.sin(t * 4.2) * 0.22;
+    }
+  }
+
+  // Animated puddle normal ripples
+  rippleNormal1.offset.x = (t * 0.035) % 1;
+  rippleNormal1.offset.y = (t * 0.022) % 1;
+  puddleMat.normalScale.set(
+    0.26 + Math.sin(t * 3.1) * 0.07,
+    0.26 + Math.cos(t * 2.7) * 0.07
+  );
+
+  // Subtle neon flicker
+  const flick = 0.92 + Math.sin(t * 17.3) * 0.04 + (Math.sin(t * 43) > 0.96 ? -0.18 : 0);
+  neonCyanLight.intensity = 7.5 * flick;
+
+  // Drifting volumetric mist
+  for (const p of mistPlanes) {
+    p.m.position.x += p.speed * dt;
+    if (p.m.position.x > 10) p.m.position.x = -10;
+  }
+
+  // Angled 3D rain + ground splashes
+  const mode = WEATHERS[weatherIdx];
+  if (mode !== 'fog') {
+    const windX = mode === 'storm' ? -4.2 : -2.1;
+    const lenMul = mode === 'storm' ? 1.0 : 0.72;
+    const arr = rainGeo.attributes.position.array;
+    for (let i = 0; i < RAIN_N; i++) {
+      const sp = rainVel[i] * (mode === 'storm' ? 1.15 : 0.85);
+      let x = arr[i * 6] + windX * dt;
+      let y = arr[i * 6 + 1] - sp * dt;
+      let z = arr[i * 6 + 2] + 0.6 * dt;
+      if (y < 0) { y = 11 + rnd() * 3; x = (rnd() - 0.5) * 24; z = (rnd() - 0.5) * 20; }
+      arr[i * 6] = x; arr[i * 6 + 1] = y; arr[i * 6 + 2] = z;
+      arr[i * 6 + 3] = x - windX * 0.045 * lenMul;
+      arr[i * 6 + 4] = y + sp * 0.045 * lenMul;
+      arr[i * 6 + 5] = z - 0.03;
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+
+    for (const s of splashes) {
+      s.age += s.speed * dt;
+      if (s.age >= 1) {
+        s.age = 0;
+        s.m.position.set((rnd() - 0.5) * 14, 0.026, (rnd() - 0.5) * 10);
+      }
+      const sc = 0.5 + s.age * 1.45;
+      s.m.scale.set(sc, sc, 1);
+      s.m.material.opacity = Math.sin(s.age * Math.PI) * (1 - s.age * 0.4) * (mode === 'storm' ? 0.30 : 0.18);
+    }
+  } else {
+    for (const s of splashes) s.m.material.opacity = 0;
+  }
+
+  // Periodic thunderstorm lightning flash
+  if (mode === 'storm') {
+    lightningTimer -= dt;
+    if (lightningTimer <= 0) {
+      lightningFlash = 1.0;
+      lightningTimer = 4.8 + rnd() * 4.5;
+    }
+    if (lightningFlash > 0) {
+      lightningFlash = Math.max(0, lightningFlash - dt * 3.4);
+      const pulse = lightningFlash > 0.65 ? lightningFlash : (lightningFlash > 0.4 && lightningFlash < 0.52 ? 0.85 : lightningFlash * 0.5);
+      lightningLight.intensity = pulse * 6.5;
+      scene.background.setRGB(0.027 + pulse * 0.14, 0.039 + pulse * 0.17, 0.063 + pulse * 0.24);
+    } else {
+      lightningLight.intensity = 0;
+      scene.background.setHex(0x070a10);
+    }
+  } else {
+    scene.background.setHex(0x070a10);
+  }
+
+  if (bloomOn) composer.render();
+  else renderer.render(scene, camera);
+
+  // Live FPS badge
+  fpsFrames++;
+  if (now - fpsLast >= 450) {
+    const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+    document.getElementById('fps').textContent = `${fps} FPS`;
+    fpsFrames = 0; fpsLast = now;
+  }
+}
+
+applyWeather('storm');
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
