@@ -403,3 +403,66 @@ export function stopMusic() {
 export function muteButton() {
   return `<button class="muter ${muted ? 'off' : ''}" data-act="toggleMute" title="${muted ? 'Unmute' : 'Mute'}">${uiIco(muted ? 'mute' : 'sound')}</button>`;
 }
+
+// v0.27.0: procedural UK-noir rain ambience + delayed thunder rumble (zero asset files)
+let rainNode = null, rainGain = null;
+export function setRainAmbience(level = 0) {
+  if (!started || muted || level <= 0) {
+    if (rainGain && actx) {
+      try { rainGain.gain.setTargetAtTime(0.0001, actx.currentTime, 0.25); } catch {}
+    }
+    return;
+  }
+  const c = ctx();
+  if (!c || c.state !== 'running') return;
+  if (!rainNode) {
+    const len = Math.floor(c.sampleRate * 2);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      // soft pink-ish hiss with occasional droplet crackle
+      last = 0.86 * last + 0.14 * w;
+      d[i] = last * 0.65 + (Math.random() < 0.0018 ? (Math.random() - 0.5) * 0.45 : 0);
+    }
+    const src = c.createBufferSource();
+    src.buffer = buf; src.loop = true;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 1850; bp.Q.value = 0.7;
+    const g = c.createGain(); g.gain.value = 0.0001;
+    src.connect(bp); bp.connect(g); g.connect(sfxGain);
+    src.start();
+    rainNode = src; rainGain = g;
+  }
+  try {
+    rainGain.gain.setTargetAtTime(Math.min(0.11, level * 0.085), c.currentTime, 0.35);
+  } catch {}
+}
+
+export function playThunder(strength = 0.85) {
+  if (muted || !started) return;
+  const c = ctx(); if (!c || c.state !== 'running') return;
+  const t = c.currentTime + 0.02;
+  const dur = 1.7 + Math.random() * 0.6;
+  const len = Math.floor(c.sampleRate * dur);
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const d = buf.getChannelData(0);
+  let b0 = 0, b1 = 0;
+  for (let i = 0; i < len; i++) {
+    const k = i / len;
+    const w = Math.random() * 2 - 1;
+    b0 = 0.96 * b0 + 0.04 * w;
+    b1 = 0.92 * b1 + 0.08 * b0;
+    const crack = k < 0.12 ? Math.sin(k / 0.12 * Math.PI) * 1.4 : 1;
+    d[i] = b1 * 3.8 * crack * Math.pow(1 - k, 1.35);
+  }
+  const src = c.createBufferSource(); src.buffer = buf;
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(220, t); lp.frequency.exponentialRampToValueAtTime(68, t + dur);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(0.28 * strength, t + 0.08);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+  src.connect(lp); lp.connect(g); g.connect(sfxGain);
+  src.start(t); src.stop(t + dur + 0.05);
+}

@@ -335,15 +335,14 @@ function fitCam(b, cv, focus, userZ) {
   const sw = S.r - S.l, sh = S.b - S.t;
   const B = boxOf(pts);
   const fitZ = Math.min(sw / (B.maxX - B.minX), sh / (B.maxY - B.minY));
-  let z = userZ ? userZ * dpr : Math.max(1.2 * dpr, Math.min(1.55 * dpr, fitZ));
+  // v0.27.0 Wartales-style close-in battle framing: fighters read at ~20-25% of phone landscape height
+  // so faces, coats, weapons, and stances pop immediately while smooth drag/pinch still pans the whole map.
+  let z = userZ ? userZ * dpr : Math.max(2.05 * dpr, Math.min(2.45 * dpr, fitZ));
   const bd = b.map && b.map.backdrop;
   if (bd) {
-    // Painted street: readable fighters, but never zoomed out past the image edges.
     const cover = Math.max(cv.width / bd.w, cv.height / bd.h);
-    // Default: fill the screen width so the street, shopfronts and fighters read clearly.
-    // Zooming out fits the whole painted height (overview); the surround is extended, never black.
     const fitAll = Math.min(cv.width / bd.w, cv.height / bd.h);
-    z = userZ ? Math.max(fitAll, userZ * dpr) : cover;
+    z = userZ ? Math.max(fitAll, userZ * dpr) : cover * 1.50;
   }
   let x = (S.l + S.r) / 2 - ((B.minX + B.maxX) / 2) * z;
   let y = (S.t + S.b) / 2 - ((B.minY + B.maxY) / 2) * z;
@@ -364,7 +363,7 @@ function fitCam(b, cv, focus, userZ) {
     x = clamp(x, S.l - F.minX * z, S.r - F.maxX * z);
     y = clamp(y, S.t - F.minY * z, S.b - F.maxY * z);
   }
-  if (bd && !userZ) y = Math.round((cv.height - bd.h * z) * 0.48);
+  if (bd && !userZ && !focus) y = Math.round((cv.height - bd.h * z) * 0.48);
   return clampBackdropCam(b, cv, { x, y, z });
 }
 // Smooth camera glide to a new framing (turn hand-offs). Cancelled by a manual drag/zoom.
@@ -1561,6 +1560,19 @@ function draw(ctx) {
     u.camKick.y *= 0.62;
     if (Math.abs(u.camKick.x) < 0.3 && Math.abs(u.camKick.y) < 0.3) u.camKick = null;
   }
+  // v0.27.0 living weather: storm state, subtle rain ambience, delayed thunder rumble & gentle idle tremor
+  const storm = Dock.stormState(b.map, now);
+  const isWetMap = Dock.isWet(b.map);
+  if (!u._rainTick || now - u._rainTick > 900) {
+    u._rainTick = now;
+    Audio.setRainAmbience(storm.rain ? 0.9 : storm.storm ? 0.35 : 0);
+  }
+  if (storm.thunderDue && storm.thunderEpoch !== u._lastThunder) {
+    u._lastThunder = storm.thunderEpoch;
+    Audio.playThunder(storm.rain ? 0.85 : 0.55);
+    const holding = !!(u.camHoldUntil && now < u.camHoldUntil);
+    if (!u.busy && !holding) u.shake = Math.max(u.shake || 0, storm.rain ? 2.4 : 1.5);
+  }
   g.setTransform(1, 0, 0, 1, 0, 0);
   {
     // night tint + vignette live in a CSS layer over the canvas: composited, never re-rasterised
@@ -1710,6 +1722,32 @@ function draw(ctx) {
   const occ = occlusionPass(u, b, sprites, sel, actor, now);
   sprites.sort((a, c) => a.depth - c.depth || (a.typ === 'unit' ? 1 : 0) - (c.typ === 'unit' ? 1 : 0));
 
+  // v0.27.0 PBR-style emissive neon puddle sheen on painted wet streets (e.g. Neon Strip)
+  if (b.map.backdrop && isWetMap) {
+    const tSec = now / 1000;
+    const nw = b.map.backdrop.w, nh = b.map.backdrop.h;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const spots = [
+      [nw * 0.22, nh * 0.52, '255,70,165', 95, 22],
+      [nw * 0.46, nh * 0.58, '70,215,255', 110, 24],
+      [nw * 0.72, nh * 0.50, '255,155,75', 95, 22],
+      [nw * 0.84, nh * 0.62, '185,95,255', 85, 20],
+    ];
+    for (let i = 0; i < spots.length; i++) {
+      const [px, py, col, rx, ry] = spots[i];
+      const pul = 0.085 + 0.025 * Math.sin(tSec * 2.1 + i * 1.6) + storm.flash * 0.09;
+      g.fillStyle = `rgba(${col},${pul})`;
+      g.beginPath(); g.ellipse(px * z, py * z, rx * z, ry * z, 0, 0, Math.PI * 2); g.fill();
+      for (let r = 0; r < 3; r++) {
+        const wob = Math.sin(tSec * 3.0 + r * 2.1 + i) * 3.5 * z;
+        g.fillStyle = `rgba(${col},${pul * 0.65})`;
+        g.beginPath(); g.ellipse(px * z + wob, (py + (r - 1) * 9) * z, (rx * 0.55) * z, 2.2 * z, 0, 0, Math.PI * 2); g.fill();
+      }
+    }
+    g.restore();
+  }
+  const mapLights = (Dock.prepMap && !b.map.backdrop) ? (Dock.prepMap(b.map).lights || []) : [];
   const bubQ = [], tagQ = [], barR = [], lateQ = [];
   for (const sp of sprites) {
     if (sp.typ === 'prop') {
@@ -1787,6 +1825,32 @@ function draw(ctx) {
         sqY = 1 - 0.12 * hs * env;
         ox += Math.sin(hAge * 0.20) * 1.9 * psc * env;
       }
+      // v0.27.0 dynamic per-unit PBR rim lighting + wet reflection parameters
+      let rimCol = b.map.backdrop ? (sp.x < (b.map.w || 14) * 0.5 ? '#ff78c8' : '#70dcff') : '#ffb868';
+      let rimAlpha = b.map.backdrop ? 0.20 : 0.16;
+      let rimDir = 1;
+      if (mapLights.length) {
+        let bestD = 999, bestL = null;
+        for (const L of mapLights) {
+          const dd = Math.hypot(L.x - sp.x, L.y - sp.y);
+          if (dd < bestD) { bestD = dd; bestL = L; }
+        }
+        if (bestL && bestD < 8.5) {
+          const lw = toWorld(bestL.x, bestL.y);
+          rimDir = lw.x >= p.x ? 1 : -1;
+          rimCol = bestL.kind === 'fire' ? '#ff8a3a' : bestL.kind === 'neon' ? '#ff70c8' : bestL.kind === 'tube' ? '#9fd0ff' : '#ffc278';
+          rimAlpha = Math.max(0.10, 0.30 * (1 - bestD / 8.5));
+        }
+      }
+      if (storm.flash > 0.08) {
+        rimCol = '#d8ebff';
+        rimAlpha = Math.max(rimAlpha, 0.36 * storm.flash);
+      }
+      if (u.flash && u.flash.muzzle && now < u.flash.until) {
+        rimCol = '#ffd88a';
+        rimAlpha = Math.max(rimAlpha, 0.34);
+      }
+      const envFx = { wet: isWetMap, rimCol, rimAlpha, rimDir, flash: storm.flash };
       let pose;
       if (ox || oy || rot || sqX !== 1 || sqY !== 1) {
         g.save();
@@ -1794,11 +1858,11 @@ function draw(ctx) {
         if (rot) g.rotate(rot);
         if (sqX !== 1 || sqY !== 1) g.scale(sqX, sqY);
         g.translate(-sx, -sy);
-        pose = Actors.drawActor(g, un, sx, sy, psc, now, acting ? 2 : (sel && sel.uid === un.uid) ? 1 : 0);
+        pose = Actors.drawActor(g, un, sx, sy, psc, now, acting ? 2 : (sel && sel.uid === un.uid) ? 1 : 0, envFx);
         g.restore();
         if (pose) { pose.headX += ox; pose.headY += oy; }
       } else {
-        pose = Actors.drawActor(g, un, sx, sy, psc, now, acting ? 2 : (sel && sel.uid === un.uid) ? 1 : 0);
+        pose = Actors.drawActor(g, un, sx, sy, psc, now, acting ? 2 : (sel && sel.uid === un.uid) ? 1 : 0, envFx);
       }
       if (pose) { cx = pose.headX; cy = pose.headY; r = 12 * z; }
     } else {

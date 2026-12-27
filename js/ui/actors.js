@@ -324,7 +324,7 @@ function worldHeight(id) {
   try { sp = (defOf(id) || {}).species || ''; } catch (e) { sp = ''; }
   return SPECIES_H[sp] || 21;
 }
-let UNIT_SCALE = 1.24;
+let UNIT_SCALE = 1.48;
 export function setUnitScale(k) { UNIT_SCALE = k; SCALED.clear(); }
 const SCALED = new Map();
 function scaledDef(id) {
@@ -334,11 +334,11 @@ function scaledDef(id) {
 }
 if (typeof window !== 'undefined') window.__setUnitScale = (k) => setUnitScale(k);
 
-export function drawActor(g, unit, worldX, worldY, z, now, hl = 0) {
+export function drawActor(g, unit, worldX, worldY, z, now, hl = 0, envFx = null) {
   if (!ACTORS[unit.hero]) return null;
   const def = scaledDef(unit.hero);
   const a = ensureAnim(unit);
-  if (isFig()) return drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl);
+  if (isFig()) return drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl, envFx);
   if (Rig.hasRig(unit.hero)) Rig.preloadRigs([unit.hero]);
   if (Rig.hasRig(unit.hero) && Rig.rigReady(unit.hero)) {
     const anchors = Rig.drawRig(g, unit, def, a, worldX, worldY, z, now);
@@ -514,7 +514,7 @@ export const FIGS = {
   mica: { img: 'assets/actors/mica-fig.webp', origin: [0.443, 0.992], gunTip: [0.86, 0.60], head: [0.37, 0.06], h: 1.0 },
 };
 // base in world px: radius across, depth (ellipse), thickness
-const BASE = { rx: 10.8, ry: 4.9, th: 2.9 };
+const BASE = { rx: 11.4, ry: 5.2, th: 3.1 };
 
 function figPose(unit, a, now) {
   const t = a.t, f = a.facing;
@@ -697,7 +697,19 @@ function drawBase(g, z, side, hl, now, flash, theme = 'tarmac') {
   }
 }
 
-function drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl) {
+let SOFT_SHADOW = null;
+function softShadowSprite() {
+  if (SOFT_SHADOW) return SOFT_SHADOW;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const cg = c.getContext('2d');
+  const gr = cg.createRadialGradient(32, 32, 2, 32, 32, 30);
+  gr.addColorStop(0, 'rgba(0,0,0,0.48)');
+  gr.addColorStop(0.55, 'rgba(0,0,0,0.22)');
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  cg.fillStyle = gr; cg.fillRect(0, 0, 64, 64);
+  return (SOFT_SHADOW = c);
+}
+function drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl, envFx) {
   const fig = FIGS[unit.hero];
   const src = fig ? fig.img : def.idle;
   const im = getImg(src);
@@ -710,13 +722,35 @@ function drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl) {
   const th = BASE.th * z;
   const ko = a.clip === 'ko' || unit.hp <= 0;
 
-  // board shadow: stays on the ground, shrinks while the piece is in the air
+  // v0.27.0 PBR-style wet tarmac reflection (soft vertically flipped sprite under feet)
   const air = Math.max(0, pose.lift) / 8;
+  const flip0 = pose.facing * imgFacing;
+  if (envFx && envFx.wet && !ko && im && im.complete && im.naturalWidth && air < 0.85) {
+    const wob = Math.sin((now || 0) * 0.0045 + worldX * 0.07) * 1.1 * z;
+    g.save();
+    g.globalAlpha = (0.21 + (envFx.flash || 0) * 0.12) * (1 - air * 0.6);
+    g.translate(worldX + pose.ox * z + wob, worldY + 1.6 * z);
+    g.scale(flip0, -0.46);
+    g.drawImage(im, -fo[0] * w, -fo[1] * h, w, h);
+    g.restore();
+  }
+  // v0.27.0 2-layer soft directional cast shadow + tight contact AO shadow
+  const shX = worldX + pose.ox * z + (ko ? -pose.facing * h * 0.32 * Math.min(1, Math.abs(pose.rot) / (80 * DEG)) : 0);
+  const shY = worldY + 0.8 * z;
+  const castDir = (envFx && envFx.rimDir) ? -envFx.rimDir : 1;
   g.save();
-  g.fillStyle = `rgba(0,0,0,${0.42 - 0.18 * air})`;
+  // Soft elongated directional cast shadow (pre-cached radial sprite)
+  const cw = ((BASE.rx * 1.9) * z + (ko ? h * 0.35 : h * 0.22)) * (1 - 0.22 * air);
+  const ch = ((BASE.ry * 1.85) * z) * (1 - 0.22 * air);
+  g.globalAlpha = Math.max(0.15, 0.78 - 0.3 * air);
+  g.drawImage(softShadowSprite(), shX + castDir * 4.5 * z - cw, shY + 1.2 * z - ch, cw * 2, ch * 2);
+  // Crisp contact ambient-occlusion shadow directly beneath the base
+  g.globalAlpha = 1;
+  g.fillStyle = `rgba(0,0,0,${0.50 - 0.22 * air})`;
   g.beginPath();
-  g.ellipse(worldX + pose.ox * z + (ko ? -pose.facing * h * 0.32 * Math.min(1, Math.abs(pose.rot) / (80 * DEG)) : 0), worldY + 0.8 * z,
-    (BASE.rx + 1.5) * z * (1 - 0.25 * air) + (ko ? h * 0.28 * Math.min(1, Math.abs(pose.rot) / (80 * DEG)) : 0), (BASE.ry + 1) * z * (1 - 0.25 * air), 0, 0, Math.PI * 2);
+  g.ellipse(shX, shY,
+    (BASE.rx + 1.2) * z * (1 - 0.25 * air) + (ko ? h * 0.26 * Math.min(1, Math.abs(pose.rot) / (80 * DEG)) : 0),
+    (BASE.ry + 0.8) * z * (1 - 0.25 * air), 0, 0, Math.PI * 2);
   g.fill();
   g.restore();
 
@@ -748,6 +782,16 @@ function drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl) {
   g.scale(flipS, 1);
   const oxp = fo[0] * w, oyp = fo[1] * h;
   if (im && im.complete && im.naturalWidth) {
+    // v0.27.0 dynamic per-unit PBR-style directional rim lighting (cached tinted silhouette, additive offset)
+    if (envFx && envFx.rimCol && envFx.rimAlpha > 0.02 && !ko) {
+      const rTint = tinted(im, src, envFx.rimCol);
+      const rShift = (envFx.rimDir || 1) * flipS * Math.max(1.2, 1.45 * z);
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = Math.min(0.42, envFx.rimAlpha);
+      g.drawImage(rTint, -oxp + rShift, -oyp - 0.6 * z, w, h);
+      g.restore();
+    }
     if (ko) g.filter = 'saturate(0.55) brightness(0.8)';
     g.drawImage(im, -oxp, -oyp, w, h);
     g.filter = 'none';

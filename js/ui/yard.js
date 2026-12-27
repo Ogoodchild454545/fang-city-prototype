@@ -1233,51 +1233,141 @@ function paintThemeBackdrop(g, m, z, bd) {
   }
 }
 
-const FOG = { cv: null, step: -1 };
+const FOG = { cv: null, step: -1, key: '' };
+// v0.27.0: shared deterministic storm/wind state (used by weather overlay, wet tarmac, and unit rim light)
+export function stormState(m, now) {
+  const env = (m && m.env) || {};
+  const indoor = isIndoor(m);
+  const rain = !indoor && env.weather === 'rain';
+  const storm = !indoor && (env.weather === 'rain' || (env.time === 'night' && env.weather !== 'fog'));
+  const t = (now || 0) / 1000;
+  // Smooth periodic wind gusts every ~11s
+  const gust = storm ? Math.pow(Math.max(0, Math.sin(t * 0.56) * Math.sin(t * 0.23 + 0.9)), 2) : 0;
+  const wind = (rain ? 0.30 : 0.22) + (rain ? 0.36 : 0.18) * gust;
+  // Periodic double-pulse lightning flash on rainy/stormy night maps (every ~18s, never spammy)
+  let flash = 0, thunderEpoch = -1, thunderDue = false;
+  if (storm && (rain || env.time === 'night')) {
+    const period = rain ? 17.5 : 24.0;
+    const ep = Math.floor(t / period);
+    const local = t - ep * period;
+    const strikeAt = 2.5 + hash(ep, 91) * 4.5;
+    const dt = local - strikeAt;
+    if (dt >= 0 && dt < 0.42) {
+      // Crisp double-pulse sky flash
+      const p1 = dt < 0.11 ? Math.sin((dt / 0.11) * Math.PI) : 0;
+      const p2 = dt > 0.16 && dt < 0.38 ? Math.sin(((dt - 0.16) / 0.22) * Math.PI) * 0.72 : 0;
+      flash = Math.max(p1, p2) * (rain ? 1.0 : 0.65);
+    }
+    if (dt >= 0.55 && dt < 1.15) { thunderEpoch = ep; thunderDue = true; }
+  }
+  return { rain, storm, wind, gust, flash, thunderEpoch, thunderDue };
+}
+
 // Weather and time-of-day overlay in screen space (purely visual).
 export function drawWeather(g, w, h, m, now, cssTint = false) {
   const env = (m && m.env) || {};
   if (LIVE.m === m && LIVE.T) FX.drawOver(g, m, prepMap(m), LIVE.T, LIVE.z, now, w, h);
-  // cssTint: the night tint is a CSS layer *above* the canvas, so the rain is pre-brightened by the
-  // inverse of that tint to land on exactly the colour it had when it was drawn over the tint.
   const tint = env.time === 'night' ? NIGHT_TINT : 0;
   if (tint && !cssTint) { g.fillStyle = 'rgba(4,6,14,0.16)'; g.fillRect(0, 0, w, h); }
-  const rainCol = cssTint && tint ? [175, 195, 225].map((v, i) => Math.min(255, Math.round((v - [4, 6, 14][i] * tint) / (1 - tint)))).join(',') : '175,195,225';
-  if (!isIndoor(m) && (env.weather === 'rain' || env.time === 'night' && env.weather !== 'fog')) {
-    // v0.16: two depths of rain (far: short and faint, near: longer); a light drizzle on dry nights
-    const t = (now || 0) / 1000, heavy = env.weather === 'rain', k = Math.max(1, w / 900);
-    g.save(); g.lineCap = 'round';
-    for (const [n, al, len, sp, lw] of heavy ? [[150, 0.12, 10, 620, 0.8], [70, 0.2, 22, 980, 1.2]] : [[60, 0.07, 9, 560, 0.8], [18, 0.1, 18, 900, 1]]) {
-      g.strokeStyle = `rgba(${rainCol},${al})`; g.lineWidth = lw * k;
-      g.beginPath();
-      for (let i = 0; i < n; i++) {
-        const sx = (hash(i, len, 1) * w + t * 70) % w, sy = (hash(i, len, 2) * h + t * (sp + hash(i, 3) * 260) * k) % h;
-        g.moveTo(sx, sy); g.lineTo(sx - len * 0.28 * k, sy + len * k);
-      }
-      g.stroke();
-    }
-    g.restore();
-  } else if (env.weather === 'fog') {
-    // v0.21: the same drifting banks, painted into a 1/8-size layer a few times a second and drawn with a
-    // single upscale (four near-full-screen blobs a frame made the bayou the slowest map)
-    const t = (now || 0) / 1000;
+  const rainCol = cssTint && tint ? [185, 208, 238].map((v, i) => Math.min(255, Math.round((v - [4, 6, 14][i] * tint) / (1 - tint)))).join(',') : '185,208,238';
+  const st = stormState(m, now);
+  const t = (now || 0) / 1000, k = Math.max(1, w / 900);
+
+  // Rolling layered mist/fog (cached at 1/8 res, <0.2ms/frame) — thick on fog maps, subtle ground mist on rain/night maps
+  if (!isIndoor(m) && (env.weather === 'fog' || st.storm)) {
+    const isFog = env.weather === 'fog';
     const F = FOG.cv || (FOG.cv = document.createElement('canvas'));
     const fw = Math.max(8, Math.ceil(w / 8)), fh = Math.max(8, Math.ceil(h / 8)), step = Math.floor(t * 8);
-    if (F.width !== fw || F.height !== fh || FOG.step !== step) {
-      F.width = fw; F.height = fh; FOG.step = step;
+    const fkey = `${isFog ? 'f' : 'm'}|${fw}x${fh}`;
+    if (F.width !== fw || F.height !== fh || FOG.step !== step || FOG.key !== fkey) {
+      F.width = fw; F.height = fh; FOG.step = step; FOG.key = fkey;
       const fg = F.getContext('2d');
       fg.clearRect(0, 0, fw, fh);
-      fg.fillStyle = 'rgba(60,76,70,0.05)'; fg.fillRect(0, 0, fw, fh);
-      const fs = radialSprite('fog', [[0, 'rgba(110,130,120,0.06)'], [1, 'rgba(110,130,120,0)']]);
-      for (let i = 0; i < 4; i++) {
-        const x = ((hash(i, 7) * fw + t * 1.5 * (i + 1)) % (fw * 1.6)) - fw * 0.3, y = fh * (0.25 + 0.18 * i);
-        const R = fw * 0.45;
-        fg.drawImage(fs, x - R, y - R, R * 2, R * 2);
+      if (isFog) { fg.fillStyle = 'rgba(60,76,70,0.06)'; fg.fillRect(0, 0, fw, fh); }
+      const spBack = radialSprite(isFog ? 'fog' : 'mistB', [[0, isFog ? 'rgba(115,136,128,0.085)' : 'rgba(120,145,175,0.042)'], [1, 'rgba(115,136,128,0)']]);
+      const spFore = radialSprite(isFog ? 'fogF' : 'mistF', [[0, isFog ? 'rgba(140,162,154,0.065)' : 'rgba(155,180,210,0.032)'], [1, 'rgba(140,162,154,0)']]);
+      const drift = 1 + st.gust * 2.2;
+      for (let i = 0; i < (isFog ? 5 : 3); i++) {
+        const x = ((hash(i, 7) * fw + t * (1.6 + i * 0.7) * drift) % (fw * 1.7)) - fw * 0.35;
+        const y = fh * (isFog ? (0.20 + 0.16 * i) : (0.58 + 0.14 * i));
+        const R = fw * (isFog ? 0.46 : 0.42);
+        fg.drawImage(i % 2 ? spFore : spBack, x - R, y - R * 0.75, R * 2, R * 1.5);
       }
     }
     g.save();
     g.imageSmoothingEnabled = true;
     g.drawImage(F, 0, 0, w, h);
+    g.restore();
+  }
+
+  if (st.storm) {
+    const heavy = st.rain;
+    const wind = st.wind;
+    const surge = 1 + st.gust * 0.35;
+    g.save(); g.lineCap = 'round';
+    // v0.27.0: 3-depth wind-angled rain (far mist-streaks, mid streaks, near crisp fast drops)
+    const layers = heavy
+      ? [[130, 0.11, 10, 620, 0.75], [85, 0.19, 20, 960, 1.05], [34, 0.27, 30, 1340, 1.35]]
+      : [[64, 0.08, 10, 580, 0.75], [30, 0.14, 19, 920, 1.05], [12, 0.19, 26, 1220, 1.25]];
+    for (const [n, al, len, sp, lw] of layers) {
+      g.strokeStyle = `rgba(${rainCol},${Math.min(0.45, al * (1 + st.flash * 0.65))})`;
+      g.lineWidth = lw * k;
+      g.beginPath();
+      const dx = -len * wind * k, dy = len * k;
+      for (let i = 0; i < n; i++) {
+        const sx = ((hash(i, len, 1) * w - t * (sp * wind * 0.45 * surge) * k) % w + w) % w;
+        const sy = (hash(i, len, 2) * h + t * (sp * surge + hash(i, 3) * 240) * k) % h;
+        g.moveTo(sx, sy); g.lineTo(sx + dx, sy + dy);
+      }
+      g.stroke();
+    }
+    // Crisp white ground-impact splashes & micro-ripples on painted-backdrop maps (and extra sparkle on iso maps)
+    const nSplashes = heavy ? 28 : 14;
+    g.lineWidth = 0.85 * k;
+    for (let i = 0; i < nSplashes; i++) {
+      const cyc = t * (heavy ? 3.4 : 2.3) + i * 0.41, n = Math.floor(cyc), f = cyc - n;
+      const sx = hash(i, n, 81) * w;
+      const sy = h * (0.28 + hash(i, n, 82) * 0.66);
+      const a = (1 - f) * (heavy ? 0.34 : 0.22) * (1 + st.flash * 0.5);
+      // Expanding splash ring
+      g.strokeStyle = `rgba(215,232,250,${a * 0.7})`;
+      g.beginPath(); g.ellipse(sx, sy, (1.2 + f * 6.5) * k, (0.5 + f * 2.4) * k, 0, 0, Math.PI * 2); g.stroke();
+      // Tiny V-shaped droplet crown in first 35% of impact
+      if (f < 0.35) {
+        const fk = f / 0.35, up = (1 - fk) * 4.5 * k, spx = (1.5 + fk * 3.0) * k;
+        g.strokeStyle = `rgba(235,245,255,${a})`;
+        g.beginPath();
+        g.moveTo(sx - spx, sy - up); g.lineTo(sx, sy); g.lineTo(sx + spx, sy - up * 0.85);
+        g.stroke();
+      }
+    }
+    // Wind-blown street debris (tumbling dark scrap paper / leaves) during gusts
+    if (st.gust > 0.12 || heavy) {
+      const nd = heavy ? 12 : 6;
+      const dAlpha = Math.min(0.55, 0.18 + st.gust * 0.45);
+      for (let i = 0; i < nd; i++) {
+        const spx = (160 + hash(i, 71) * 190) * (0.55 + st.gust * 1.15);
+        const px = ((hash(i, 72) * w - t * spx * k) % (w + 40) + w + 40) % (w + 40) - 20;
+        const py = ((hash(i, 73) * h + Math.sin(t * 2.6 + i * 1.9) * 18 * k + t * 28 * k) % h);
+        const ang = t * (4 + hash(i, 74) * 5) + i;
+        const sz = (1.8 + hash(i, 75) * 2.4) * k;
+        g.save();
+        g.translate(px, py); g.rotate(ang);
+        g.fillStyle = i % 3 === 0 ? `rgba(175,182,190,${dAlpha * 0.7})` : `rgba(22,26,32,${dAlpha})`;
+        g.fillRect(-sz, -sz * 0.45, sz * 2, sz * 0.9);
+        g.restore();
+      }
+    }
+    // Double-pulse lightning sky flash + distant cloud glow
+    if (st.flash > 0.01) {
+      g.globalCompositeOperation = 'lighter';
+      const glow = radialSprite('lflash', [[0, 'rgba(205,228,255,0.42)'], [0.55, 'rgba(150,185,235,0.16)'], [1, 'rgba(120,160,220,0)']]);
+      g.globalAlpha = st.flash;
+      g.drawImage(glow, w * 0.12, -h * 0.35, w * 0.76, h * 0.95);
+      g.globalCompositeOperation = 'source-over';
+      g.fillStyle = `rgba(205,225,255,${st.flash * 0.20})`;
+      g.fillRect(0, 0, w, h);
+    }
     g.restore();
   }
 }
@@ -2027,57 +2117,110 @@ export function isWet(m) { const e = (m && m.env) || {}; return e.weather === 'r
 const WET = new WeakMap();
 function wetPrep(m, p) {
   let w = WET.get(m); if (w) return w;
-  w = { glints: [], drops: [] };
+  w = { glints: [], drops: [], puddles: [] };
   const HARD = new Set(['yard', 'edge', 'asphalt', 'pavement', 'factory', 'door', 'shed']);
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
     const t = m.tiles[y][x];
     if (!HARD.has(t.t) || (t.decor && t.decor !== 'lamp')) continue;
     if (hash(x, y, 41) < 0.42) w.glints.push({ x: x + hash(x, y, 42) - 0.5, y: y + hash(x, y, 43) - 0.5, ph: hash(x, y, 44) * 6.28, sp: 0.6 + hash(x, y, 45) * 1.4, len: 2 + hash(x, y, 46) * 5 });
     if (hash(x, y, 47) < 0.5) w.drops.push({ x, y });
+    if (hash(x, y, 48) < 0.14) w.puddles.push({ x: x + (hash(x, y, 49) - 0.5) * 0.4, y: y + (hash(x, y, 50) - 0.5) * 0.4, rx: 10 + hash(x, y, 51) * 10, ry: 4.5 + hash(x, y, 52) * 4.5 });
   }
   WET.set(m, w);
   return w;
 }
 function drawWet(g, m, z, now, p) {
   if (!isWet(m)) return;
-  const w = wetPrep(m, p), t = now / 1000, rain = m.env && m.env.weather === 'rain' && !isIndoor(m);
-  const glintCol = isIndoor(m) ? '255,215,170' : '190,210,240'; // indoors: warm sheen on a polished floor
+  const w = wetPrep(m, p), t = now / 1000, st = stormState(m, now);
+  const rain = st.storm && !isIndoor(m);
+  const glintCol = isIndoor(m) ? '255,215,170' : '190,215,245';
   g.save();
+  // v0.27.0 PBR-style wet puddle mirror pools with sky/lightning sheen
+  if (!isIndoor(m) && w.puddles.length) {
+    const skyA = 0.16 + st.flash * 0.22;
+    for (const pd of w.puddles) {
+      const c = toWorld(pd.x, pd.y);
+      const px = c.x * z, py = c.y * z, rx = pd.rx * z, ry = pd.ry * z;
+      g.fillStyle = `rgba(${st.flash > 0.05 ? '175,205,245' : '62,88,120'},${skyA})`;
+      g.beginPath(); g.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = `rgba(185,215,245,${0.12 + st.flash * 0.18})`;
+      g.lineWidth = 0.6 * z;
+      g.stroke();
+    }
+  }
   g.globalCompositeOperation = 'lighter';
-  // light reflections: a soft vertical smear under each light, rippling slightly
+  // Mirror-like rippled light reflections + volumetric lamp mist cones & emissive bloom
+  const bloomWarm = radialSprite('blW', [[0, 'rgba(255,210,130,0.28)'], [0.45, 'rgba(255,160,70,0.10)'], [1, 'rgba(255,140,50,0)']]);
+  const bloomNeon = radialSprite('blN', [[0, 'rgba(255,110,190,0.30)'], [0.45, 'rgba(130,220,255,0.12)'], [1, 'rgba(90,180,255,0)']]);
   for (const L of p.lights) {
     if (L.kind === 'wall') continue;
     const col = L.kind === 'lamp' ? '255,175,90' : L.kind === 'fire' ? '255,120,50' : L.kind === 'neon' ? (L.col || '255,80,150') : L.kind === 'tube' ? '170,205,255' : '255,190,120';
     const c = toWorld(L.x + (L.kind === 'lamp' ? 0.3 : 0), L.y + (L.kind === 'lamp' ? 0.05 : 0));
-    const X = c.x * z, Y = c.y * z, len = (L.kind === 'lamp' ? 30 : 20) * z;
-    const a = (L.kind === 'fire' ? 0.13 + 0.03 * Math.sin(t * 9 + L.x) : 0.11) * (rain ? 1.2 : 1);
-    for (let i = 0; i < 5; i++) {
-      const yy = Y + (i / 5) * len, wob = Math.sin(t * 2.2 + i * 1.7 + L.x) * 1.6 * z;
-      const ww = (4.5 - i * 0.6) * z;
-      g.fillStyle = `rgba(${col},${a * (1 - i / 6)})`;
-      g.beginPath(); g.ellipse(X + wob, yy, ww, 1.2 * z, 0, 0, Math.PI * 2); g.fill();
+    const X = c.x * z, Y = c.y * z, len = (L.kind === 'lamp' ? 36 : 24) * z;
+    const a = (L.kind === 'fire' ? 0.17 + 0.04 * Math.sin(t * 9 + L.x) : 0.15) * (rain ? 1.25 : 1);
+    for (let i = 0; i < 6; i++) {
+      const yy = Y + (i / 6) * len, wob = Math.sin(t * 2.6 + i * 1.7 + L.x) * 1.8 * z;
+      const ww = (5.4 - i * 0.65) * z;
+      g.fillStyle = `rgba(${col},${a * (1 - i / 7)})`;
+      g.beginPath(); g.ellipse(X + wob, yy, ww, 1.3 * z, 0, 0, Math.PI * 2); g.fill();
+    }
+    // Volumetric lamp cone + emissive ground bloom
+    if (L.kind === 'lamp' || L.kind === 'fire' || L.kind === 'neon') {
+      const sp = L.kind === 'neon' ? bloomNeon : bloomWarm;
+      const br = (L.kind === 'lamp' ? 34 : 24) * z;
+      g.globalAlpha = L.kind === 'fire' ? (0.75 + 0.2 * Math.sin(t * 10 + L.x)) : 0.72;
+      g.drawImage(sp, X - br, Y - br * 0.55, br * 2, br * 1.1);
+      if (L.kind === 'lamp') {
+        // Soft descending volumetric mist beam
+        const topY = Y - 50 * z;
+        const cg = g.createLinearGradient(X, topY, X, Y + 8 * z);
+        cg.addColorStop(0, 'rgba(255,210,130,0.16)');
+        cg.addColorStop(0.65, 'rgba(255,180,95,0.06)');
+        cg.addColorStop(1, 'rgba(255,170,80,0)');
+        g.fillStyle = cg;
+        g.beginPath();
+        g.moveTo(X - 3 * z, topY); g.lineTo(X + 3 * z, topY);
+        g.lineTo(X + 24 * z, Y + 8 * z); g.lineTo(X - 24 * z, Y + 8 * z);
+        g.closePath(); g.fill();
+      }
+      g.globalAlpha = 1;
     }
   }
   // puddle glints
   g.lineCap = 'round';
-  g.lineWidth = 0.7 * z;
+  g.lineWidth = 0.75 * z;
   for (const q of w.glints) {
     const k = Math.pow(0.5 + 0.5 * Math.sin(t * q.sp + q.ph), 6);
     if (k < 0.08) continue;
     const c = toWorld(q.x, q.y);
-    g.strokeStyle = `rgba(${glintCol},${0.22 * k})`;
+    g.strokeStyle = `rgba(${glintCol},${(0.26 + st.flash * 0.25) * k})`;
     g.beginPath(); g.moveTo((c.x - q.len / 2) * z, c.y * z); g.lineTo((c.x + q.len / 2) * z, c.y * z); g.stroke();
   }
   g.globalCompositeOperation = 'source-over';
-  // splash rings in the rain
+  // v0.27.0: concentric expanding puddle ripples + crisp white rain impact splashes
   if (rain && w.drops.length) {
-    g.lineWidth = 0.5 * z;
-    for (let i = 0; i < 26; i++) {
-      const cyc = t * 1.7 + i * 0.37, n = Math.floor(cyc), f = cyc - n;
+    const nDrops = st.rain ? 34 : 18;
+    for (let i = 0; i < nDrops; i++) {
+      const cyc = t * (st.rain ? 2.1 : 1.5) + i * 0.37, n = Math.floor(cyc), f = cyc - n;
       const d = w.drops[Math.floor(hash(i, n, 51) * w.drops.length)];
       const c = toWorld(d.x + hash(i, n, 52) - 0.5, d.y + hash(i, n, 53) - 0.5);
-      g.strokeStyle = `rgba(200,215,235,${0.35 * (1 - f)})`;
-      g.beginPath(); g.ellipse(c.x * z, c.y * z, (0.6 + f * 3.2) * z, (0.3 + f * 1.5) * z, 0, 0, Math.PI * 2); g.stroke();
+      const cx = c.x * z, cy = c.y * z;
+      const a = (0.42 + st.flash * 0.25) * (1 - f);
+      g.lineWidth = 0.55 * z;
+      g.strokeStyle = `rgba(210,228,248,${a})`;
+      g.beginPath(); g.ellipse(cx, cy, (0.7 + f * 3.8) * z, (0.35 + f * 1.8) * z, 0, 0, Math.PI * 2); g.stroke();
+      // Second concentric inner ring
+      if (f > 0.22) {
+        const f2 = (f - 0.22) / 0.78;
+        g.strokeStyle = `rgba(200,220,245,${0.26 * (1 - f2)})`;
+        g.beginPath(); g.ellipse(cx, cy, (0.4 + f2 * 2.4) * z, (0.2 + f2 * 1.1) * z, 0, 0, Math.PI * 2); g.stroke();
+      }
+      // Crisp micro-splash crown on initial droplet hit
+      if (f < 0.28) {
+        const fk = f / 0.28, up = (1 - fk) * 2.6 * z, spx = (0.8 + fk * 1.6) * z;
+        g.strokeStyle = `rgba(240,248,255,${a * 1.15})`;
+        g.beginPath(); g.moveTo(cx - spx, cy - up); g.lineTo(cx, cy); g.lineTo(cx + spx, cy - up * 0.85); g.stroke();
+      }
     }
   }
   g.restore();
