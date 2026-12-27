@@ -258,7 +258,7 @@ export function panCam(fx, cam, worldX, worldY, cv, opts = {}) {
     toZ: base.z * zoom,
     cvW: cv.width || 0,
     cvH: cv.height || 0,
-    cy: 0.56,
+    cy: opts.cy != null ? opts.cy : 0.45,
   };
 }
 

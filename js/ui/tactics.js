@@ -1515,17 +1515,18 @@ function draw(ctx) {
   Dock.setProjection(b.map);
   clampBackdropCam(b, cv, u.cam);
   const fx0 = Vfx.ensure(u);
+  const now = performance.now();
   {
     const act = T.actingUnit(b);
-    if (act && act.hp > 0 && u.camFor !== act.uid && !fx0.pan) {
+    const holding = !!(u.camHoldUntil && now < u.camHoldUntil);
+    if (act && act.hp > 0 && u.camFor !== act.uid && !fx0.pan && !holding) {
       const first = !u.camFor;
       u.camFor = act.uid;
       if (!first) glideTo(u, fitCam(b, cv, act, u.userZ));
     }
-    if (!fx0.pan) applyGlide(u);
+    if (!fx0.pan && !holding) applyGlide(u);
   }
   const cam = u.cam, z = cam.z;
-  const now = performance.now();
   tickHpJuice(u, b, now);
   let shakeX = 0, shakeY = 0;
   if (u.shake > 0) {
@@ -1537,8 +1538,8 @@ function draw(ctx) {
   if (u.camKick) {
     shakeX += u.camKick.x;
     shakeY += u.camKick.y;
-    u.camKick.x *= 0.72;
-    u.camKick.y *= 0.72;
+    u.camKick.x *= 0.65;
+    u.camKick.y *= 0.65;
     if (Math.abs(u.camKick.x) < 0.3 && Math.abs(u.camKick.y) < 0.3) u.camKick = null;
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1556,6 +1557,7 @@ function draw(ctx) {
   u.lastFx = now;
   Vfx.tick(fx, dt);
   Vfx.applyPan(fx, cam);
+  clampBackdropCam(b, cv, cam);
   const nudge = Vfx.nudgeOffset(fx, cam, cv);
   const offX = cam.x + shakeX + nudge.x, offY = cam.y + shakeY + nudge.y;
   // Static ground layer (v0.18): sky + baked yard + close-zoom detail + scorch marks. While the camera
@@ -2098,7 +2100,7 @@ function loop(ctx) {
   if (b && !u.busy) syncTimer(u, b);
   // v0.24.1 when nothing moves (no walk, fx, numbers, input or camera glide) redraw at ~30 fps instead of 60:
   // the idle breathing and weather still read smoothly, and a phone does half the canvas work
-  const calm = !u.pathAnim && !u.glide && !u.busy && !frozen && !u._hpActive && !u.camKick && !(u.fx && (u.fx.bits.length || u.fx.nudge || u.fx.pan)) && !(u.floats && u.floats.length) && now - (u.lastInput || 0) > 500;
+  const calm = !u.pathAnim && !u.glide && !u.busy && !frozen && !u._hpActive && !u.camKick && !(u.camHoldUntil && now < u.camHoldUntil) && !(u.fx && (u.fx.bits.length || u.fx.nudge || u.fx.pan)) && !(u.floats && u.floats.length) && now - (u.lastInput || 0) > 500;
   if (calm && now - (u.lastDraw || 0) < 30) { raf = requestAnimationFrame(() => loop(ctx)); return; }
   u.lastDraw = now;
   { const t0 = performance.now(); draw(ctx); const dt = performance.now() - t0; // v0.18: draw-time ring buffer for the perf tests
@@ -2512,14 +2514,39 @@ async function playEvents(ctx, events) {
         if (ev.mode === 'maul') { Audio.play('maul'); Vfx.spawnCallout(Vfx.ensure(u), a.x * zz, (a.y - Actors.actorHeight(att.hero) - 22) * zz, 'MAUL', 'crit'); }
         if (SIGNATURE[ev.mode]) { Audio.play(SIGNATURE[ev.mode].sfx); Vfx.spawnCallout(Vfx.ensure(u), a.x * zz, (a.y - Actors.actorHeight(att.hero) - 22) * zz, SIGNATURE[ev.mode].word, 'crit'); }
         say(u, b, ev.uid, 'shoot');
-        const midX = ((a.x + tw.x) / 2) * zz, midY = ((a.y + tw.y) / 2) * zz;
-        Vfx.panCam(Vfx.ensure(u), u.cam, (a.x + tw.x) / 2, (a.y + tw.y) / 2, cv, {
-          zoom: ev.crit ? 1.20 : ev.typ === 'overwatch' ? 1.14 : 1.16,
-          durIn: ev.typ === 'overwatch' ? 200 : 260,
-          hold: 500,
-          durOut: 420,
+        // v0.26.5 Target-safe attack framing: keep the target (and shooter when both fit) cleanly inside
+        // the visible playable safe rect (above the bottom action dock & below top HUD) at any zoom level.
+        const baseZ = (u.fx && u.fx.pan) ? u.fx.pan.fromZ : u.cam.z;
+        const wantZoom = ev.crit ? 1.12 : ev.typ === 'overwatch' ? 1.06 : 1.08;
+        const toZ = baseZ * wantZoom;
+        const safeW = cv.width * 0.72, safeH = cv.height * 0.50;
+        const tH0 = Actors.actorHeight(def.hero);
+        const targetY = tw.y - tH0 * 0.35;
+        const spanX = Math.abs(tw.x - a.x) * toZ;
+        const spanY = Math.abs(targetY - (a.y - tH0 * 0.25)) * toZ;
+        let focusX, focusY;
+        if (spanX <= safeW && spanY <= safeH) {
+          // Both fit comfortably: bias slightly toward the target so the hit is center-stage.
+          focusX = a.x * 0.38 + tw.x * 0.62;
+          focusY = (a.y - tH0 * 0.25) * 0.38 + targetY * 0.62;
+        } else {
+          // Zoomed in or long-range shot: hold cleanly on the target so the hit never moves off-screen!
+          focusX = tw.x;
+          focusY = targetY;
+        }
+        // Final guard: clamp focus so target world point stays strictly inside [15%..85% W, 20%..68% H]
+        const maxDx = (cv.width * 0.32) / toZ;
+        const maxDy = (cv.height * 0.22) / toZ;
+        focusX = Math.max(tw.x - maxDx, Math.min(tw.x + maxDx, focusX));
+        focusY = Math.max(targetY - maxDy, Math.min(targetY + maxDy, focusY));
+        const holdMs = Math.round((ev.ko ? 900 : 680) / Math.max(1, SPEED));
+        Vfx.panCam(Vfx.ensure(u), u.cam, focusX, focusY, cv, {
+          zoom: wantZoom,
+          durIn: Math.round((ev.typ === 'overwatch' ? 170 : 200) / Math.max(1, SPEED)),
+          hold: holdMs,
+          durOut: Math.round(360 / Math.max(1, SPEED)),
+          cy: 0.45,
         });
-        Vfx.nudgeToward(Vfx.ensure(u), midX, midY, ev.crit ? 1.2 : 0.9);
         await wait(melee ? 170 : 110);
         const an = Actors.ensureAnim(att);
         const gx = an.gunX != null ? an.gunX : (a.x * zz);
@@ -2539,12 +2566,13 @@ async function playEvents(ctx, events) {
           });
           Vfx.spawnCasings(u.fx, gx, gy, fac, prof.shells, { z: zz, psc: b.map.backdrop ? Math.min(1.85, Dock.projScale() * 0.78) : 1, shellCol: prof.shellCol, floorY: a.y * zz });
           att._push = { x: -dirX * prof.recoil, y: -dirY * prof.recoil * 0.65, tilt: -fac * (prof.tier === 'shotgun' || prof.tier === 'heavy' ? 0.16 : 0.09), t0: tFire, dur: 190 };
-          u.camKick = { x: -dirX * prof.camKick, y: -dirY * prof.camKick * 0.65 };
+          const maxK = Math.min(prof.camKick, 12); u.camKick = { x: -dirX * maxK, y: -dirY * maxK * 0.65 };
           u.shake = Math.max(u.shake || 0, prof.shake * 0.65);
         }
         await wait(melee ? 20 : 115);
         if (ev.hit) {
           const tHit = performance.now();
+          u.camHoldUntil = Math.max(u.camHoldUntil || 0, tHit + Math.round((ev.ko ? 880 : 620) / Math.max(1, SPEED)));
           u.shake = Math.max(u.shake || 0, melee ? (ev.crit ? 12 : 8) : prof.shake);
           if (melee) Audio.play('hit');
           else Audio.playHitThud(prof.tier, ev.crit, ev.ko);
