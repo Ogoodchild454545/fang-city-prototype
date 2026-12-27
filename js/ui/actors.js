@@ -1,3 +1,4 @@
+export const KO_SPRITES = new Set(['rook', 'sledge', 'hook', 'knack', 'ghound', 'gboar', 'grat']);
 // Cutout-style character animation for every operator and rival in battle.
 // Approach: painted full-body stamps (idle) plus a lightweight JS rig that
 // tweens squash, anticipation, recoil, walk bounce and falls — the same
@@ -721,6 +722,39 @@ function drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl, envFx) {
   const w = im && im.naturalWidth ? h * (im.naturalWidth / im.naturalHeight) : h * 0.45;
   const th = BASE.th * z;
   const ko = a.clip === 'ko' || unit.hp <= 0;
+  // v0.27.8 Bespoke sprawled KO death poses for the 7 Prologue characters (explicit allowlist -> zero 404s)
+  const koIm = (ko && KO_SPRITES.has(unit.hero)) ? getImg(`assets/actors/${unit.hero}-ko.webp`) : null;
+  if (koIm && koIm.complete && koIm.naturalWidth) {
+    const kw = h * 1.18;
+    const kh = kw * (koIm.naturalHeight / koIm.naturalWidth);
+    const cx = worldX + pose.ox * z;
+    const cy = worldY + 2 * z;
+    if (!g.__noShadow) { const dp = g.getTransform().transformPoint(new DOMPoint(worldX, worldY)); a.devX = dp.x; a.devY = dp.y; }
+    g.save();
+    // Subtle dark crimson pool + soft grounded contact shadow beneath the fallen body
+    g.fillStyle = 'rgba(72, 8, 10, 0.56)';
+    g.beginPath();
+    g.ellipse(cx + pose.facing * kw * 0.04, cy + kh * 0.06, kw * 0.34, kh * 0.24, 0.12, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(0, 0, 0, 0.48)';
+    g.beginPath();
+    g.ellipse(cx, cy + kh * 0.08, kw * 0.46, kh * 0.30, 0, 0, Math.PI * 2);
+    g.fill();
+    // Draw bespoke fallen pose unrotated, grounded cleanly on the street
+    g.translate(cx, cy);
+    g.scale(pose.facing < 0 ? -1 : 1, 1);
+    g.filter = 'saturate(0.88) brightness(0.92)';
+    g.drawImage(koIm, -kw * 0.5, -kh * 0.52, kw, kh);
+    g.filter = 'none';
+    if (pose.flash > 0) {
+      const tint = tinted(koIm, `assets/actors/${unit.hero}-ko.webp`, pose.flashCol || '#ffffff');
+      g.globalAlpha = Math.min(1, 0.85 * pose.flash);
+      g.drawImage(tint, -kw * 0.5, -kh * 0.52, kw, kh);
+      g.globalAlpha = 1;
+    }
+    g.restore();
+    return { tip: { x: cx, y: cy }, head: { x: cx, y: cy - 10 * z } };
+  }
 
   // v0.27.0 PBR-style wet tarmac reflection (soft vertically flipped sprite under feet)
   const air = Math.max(0, pose.lift) / 8;
