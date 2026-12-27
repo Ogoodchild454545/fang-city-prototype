@@ -228,11 +228,12 @@ function onFigureBody(b, mx, my) {
   for (const un of b.units) {
     if (un.hp <= 0) continue;
     const p = toWorld(un.x, un.y);
-    const h = Actors.actorHeight(un.hero) * ps;
-    const hw = 10 * ps;
-    if (mx > p.x - hw && mx < p.x + hw && my > p.y - h && my < p.y + 3 * ps) {
-      const d = Math.abs(mx - p.x) + Math.abs(my - (p.y - h * 0.55));
-      if (d < bd) { bd = d; best = { x: un.x, y: un.y, uid: un.uid }; }
+    // v0.27.1: keep hitbox tight around torso/base so larger Wartales figurines never steal taps on adjacent walk tiles
+    const h = Actors.actorHeight(un.hero) * ps * 0.72;
+    const hw = 7 * ps;
+    if (mx > p.x - hw && mx < p.x + hw && my > p.y - h && my < p.y + 2 * ps) {
+      const d = Math.abs(mx - p.x) + Math.abs(my - (p.y - h * 0.45));
+      if (d < bd) { bd = d; best = { x: un.x, y: un.y, uid: un.uid, side: un.side }; }
     }
   }
   return best;
@@ -240,6 +241,7 @@ function onFigureBody(b, mx, my) {
 // v0.26.1 magnetic snap-to-cover on painted-backdrop maps: tapping on or right next to a painted
 // car, barrier, skip, or bus shelter snaps to the nearest reachable cover spot hugging that prop.
 function snapCoverTile(u, b, sel, mx, my, base) {
+  if ((b.drops || []).some((d) => d.x === base.x && d.y === base.y)) return base;
   const reach = cachedReach(u, b, sel).dist;
   if (!reach || !reach.size) return base;
   const coverOf = (x, y) => tileCoverVsFoes(b, sel, x, y);
@@ -267,7 +269,7 @@ function snapCoverTile(u, b, sel, mx, my, base) {
   if (baseOpen && hasCover(base.x, base.y)) return base;
   const [ux, uy] = b.map.backdrop.u, [vx, vy] = b.map.backdrop.v;
   const tileSpan = (Math.hypot(ux, uy) + Math.hypot(vx, vy)) * 0.5;
-  return bestD < tileSpan * 0.72 ? best : base;
+  return bestScore < tileSpan * 0.72 ? best : base;
 }
 
 function pickAt(u, b, sx, sy) {
@@ -276,18 +278,22 @@ function pickAt(u, b, sx, sy) {
   if (T.unitAt(b, base.x, base.y)) return base;
   const cam = u.cam, z = cam.z;
   const mx = (sx - cam.x) / z, my = (sy - cam.y) / z;
-  const body = onFigureBody(b, mx, my);
   const sel = T.actingUnit(b);
   const canMove = !!(sel && sel.side === 'player' && sel.hp > 0 && !u.busy && b.side === 'player'
     && !(u.mode && T.TILE_KINDS.includes(u.mode)) && u.mode !== 'breach');
+  if (canMove && (b.drops || []).some((d) => d.x === base.x && d.y === base.y)) return base;
+  const body = onFigureBody(b, mx, my);
   if (canMove && !body && b.map && b.map.backdrop) {
     const snapped = snapCoverTile(u, b, sel, mx, my, base);
     if (snapped.x !== base.x || snapped.y !== base.y) return snapped;
   }
-  const pending = !!(canMove
-    && T.walkable(b, base.x, base.y, sel.uid)
-    && (u.preview || (cachedReach(u, b, sel).dist || new Map()).has(`${base.x},${base.y}`)));
-  if (pending && !body) return base;
+  const reachSet = canMove ? (cachedReach(u, b, sel).dist || new Map()) : null;
+  const baseWalkable = !!(canMove && T.walkable(b, base.x, base.y, sel.uid) && reachSet.has(`${base.x},${base.y}`));
+  if (baseWalkable) {
+    if (!body) return base;
+    // Walking past allies: prefer the empty blue move tile unless actively using an ally-targeting skill (heal/stim/guard)
+    if (body.side === 'player' && !ALLY_MODES.includes(u.mode)) return base;
+  }
   if (body) return { x: body.x, y: body.y };
   return base;
 }
@@ -909,19 +915,19 @@ let lootImg = null; // loaded on the first loot drop, so the hideout never fetch
 
 function drawDrop(g, d, z, now) {
   const p = toWorld(d.x, d.y);
-  const x = p.x * z, y = (p.y + 6) * z, k = 0.5 + 0.5 * Math.sin(now / 420);
+  const sc = z * (Dock.projScale() > 1 ? 1.55 : 1);
+  const x = p.x * z, y = (p.y + 3) * z, k = 0.5 + 0.5 * Math.sin(now / 420);
   g.save();
-  // soft ground shadow under the stash
-  g.fillStyle = 'rgba(0,0,0,.38)';
-  g.beginPath(); g.ellipse(x, y + 1 * z, 17 * z, 6 * z, 0, 0, Math.PI * 2); g.fill();
-  // pickup marker: a thin gold ring on the ground that breathes slowly, so it reads as lootable
-  g.strokeStyle = `rgba(232,190,92,${0.45 + 0.3 * k})`; g.lineWidth = 1.4 * z;
-  g.beginPath(); g.ellipse(x, y + 1 * z, 19 * z, 7.5 * z, 0, 0, Math.PI * 2); g.stroke();
+  // v0.27.1: compact ground-level loot pouch drawn underneath all fighters so it never hides anyone
+  g.fillStyle = 'rgba(0,0,0,.36)';
+  g.beginPath(); g.ellipse(x, y + 0.6 * sc, 9.5 * sc, 3.6 * sc, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = `rgba(232,190,92,${0.5 + 0.3 * k})`; g.lineWidth = 1.1 * sc;
+  g.beginPath(); g.ellipse(x, y + 0.6 * sc, 10.8 * sc, 4.3 * sc, 0, 0, Math.PI * 2); g.stroke();
   if (!lootImg && typeof Image !== 'undefined') lootImg = preload('assets/props/docklands/loot-drop.webp');
   if (lootImg && lootImg.complete && lootImg.naturalWidth) {
-    const w = 34 * z, h = w * lootImg.naturalHeight / lootImg.naturalWidth;
-    const bob = (k - 0.5) * 0.8 * z;
-    g.drawImage(lootImg, x - w / 2, y - h + 3 * z + bob, w, h);
+    const w = 15 * sc, h = w * lootImg.naturalHeight / lootImg.naturalWidth;
+    const bob = (k - 0.5) * 0.5 * sc;
+    g.drawImage(lootImg, x - w / 2, y - h + 1.8 * sc + bob, w, h);
   } else {
     // until the art loads: a plain dark crate silhouette (no flat bright shapes)
     g.fillStyle = '#2e332c'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 0.8 * z;
@@ -1696,6 +1702,7 @@ function draw(ctx) {
   }
 
   if (pv && sel) drawPathRibbon(g, sel, pv, z, now);
+  for (const d of (b.drops || [])) drawDrop(g, d, z, now);
   const sprites = [];
   for (const c of order) {
     const t = tile(b.map, c.x, c.y);
@@ -1901,8 +1908,8 @@ function draw(ctx) {
     const bw = 20 * bsc, bh = 3.2 * bsc;
     const barY = Actors.hasActor(un.hero) ? cy - 9 * bsc : cy + r + 2 * bsc;
     // HP bar, AP pips, ammo chip, overwatch eye and blast preview are drawn after every prop and
-    // the x-ray pass, so a unit behind a container never loses its bar.
-    lateQ.push(() => { g.save();
+    // the x-ray pass, so a unit behind a container never loses its bar (never drawn for KO'd bodies).
+    if (!dead) lateQ.push(() => { g.save();
     const hst = u.hpAnim && u.hpAnim.get(un.uid);
     const dispHp = hst ? hst.hp : un.hp;
     const trailHp = hst ? hst.trail : un.hp;
@@ -2026,8 +2033,7 @@ function draw(ctx) {
     if (pr && pr.ok && !pr.melee) drawAimLine(g, b, sel, tg, pr, z, now);
   }
   if (u.spot && b.status === 'active') drawSpot(g, u.spot, z, now, T.unitAt(b, u.spot.x, u.spot.y));
-  // v0.24.27 loot is painted after the lesson spotlight so the gold tile tint never washes the art out
-  for (const d of (b.drops || [])) drawDrop(g, d, z, now);
+
   Vfx.draw(g, fx, z);
 
   // Howl: a shock ring out to the ability radius (a Manhattan diamond, exactly the tiles it reaches)
@@ -2286,6 +2292,16 @@ function bindCanvas(ctx) {
   }, { passive: false });
 }
 
+// v0.27.1: pick a melee icon that matches the fighter's weapon/species (hammer for blunt/hoofed like Sledge, blade for knives, claws only for clawed bare-handed fighters)
+const CLAWED_SPECIES = new Set(['Wolf', 'Fox', 'Cat', 'Badger', 'Rat', 'Owl', 'Ferret', 'Bear', 'Hound', 'Hyena']);
+function strikeIconKind(unit) {
+  if (!unit) return 'melee_blunt';
+  const melName = String((unit.mel && unit.mel.name) || '');
+  if (/knife|blade|shiv|dagger|razor|machete/i.test(melName)) return 'melee_blade';
+  if (/hammer|sledge|bat|pipe|crowbar|club|wrench|knuckle|shield|baton|maul/i.test(melName)) return 'melee_blunt';
+  const sp = (defOf(unit.hero) || {}).species || '';
+  return CLAWED_SPECIES.has(sp) ? 'melee' : 'melee_blunt';
+}
 // Tapping a foe with no ability picked: bruisers swing when adjacent (or have no gun), others shoot.
 function defaultMode(sel, foe) {
   const adj = Math.abs(sel.x - foe.x) + Math.abs(sel.y - foe.y) === 1;
@@ -2325,11 +2341,14 @@ function clickTile(ctx, x, y) {
   // v0.19.1 deselect: tapping the selected operator again puts them down (and shows their own buffs)
   const desel = u.deselFor === sel.uid;
   if (!desel && occ && occ.uid === sel.uid && !heal && !(u.modePicked && u.mode && !EXPLICIT_ATTACK.includes(u.mode))) return deselect(ctx, sel.uid);
+  // v0.27.1: fallen rivals drop their ammo/salvage pouch on their own KO tile — let tapping a reachable
+  // pouch tile walk onto it and collect the loot instead of opening the dead rival's inspect panel.
+  const canStepTile = T.walkable(b, x, y, sel.uid) && cachedReach(u, b, sel).dist.has(`${x},${y}`);
   if (desel) {
     // nothing selected: any piece opens its status panel; a reachable tile is a deliberate move, so pick the
     // operator back up and preview it; empty ground just closes the panel
     if (occ && occ.uid === sel.uid) { u.deselFor = null; u.inspect = null; ctx.render(); return; }
-    if (occ || down) { setInspect(ctx, (occ || down).uid); return; }
+    if (occ || (down && !(down.side === 'enemy' && canStepTile))) { setInspect(ctx, (occ || down).uid); return; }
     if (T.walkable(b, x, y, sel.uid) && cachedReach(u, b, sel).dist.has(`${x},${y}`)) {
       u.deselFor = null; u.inspect = null;
       if (u.ptr === 'mouse') return doAct(ctx, { type: 'move', uid: sel.uid, x, y }, { undoable: true });
@@ -2338,7 +2357,7 @@ function clickTile(ctx, x, y) {
     if (u.inspect) { u.inspect = null; ctx.render(); }
     return;
   }
-  if ((occ && occ.side === 'player' && !heal) || (!occ && down && !heal)) { setInspect(ctx, (occ || down).uid); return; }
+  if ((occ && occ.side === 'player' && !heal) || (!occ && down && !heal && !(down.side === 'enemy' && canStepTile))) { setInspect(ctx, (occ || down).uid); return; }
   // Enemy: on touch the first tap inspects and shows the attack button (hit % and damage); a second tap or the
   // button fires. A mouse click fires straight away when the shot is possible (hovering already shows the odds);
   // right-click inspects.
@@ -2444,7 +2463,7 @@ function actionBarHtml(b, u, canAct, actor) {
       if (pr && pr.ok) {
         const band = pr.chance >= 75 ? 'hi' : pr.chance >= 50 ? 'mid' : 'lo';
         const dmg = pr.dmg ? `${pr.dmg[0]}–${pr.dmg[1]} dmg` : '';
-        out.push(`<button class="btn red tabatk" data-act="tconfirm" data-uid="${en.uid}"><span class="tabico">${abilityIcon(ICONS[mode] ? mode : 'shot')}</span><b>${esc(nm)}</b><span class="tabpct ${band}">${pr.chance}%</span><span class="tabdmg">${dmg}</span></button><span class="tabwarn dim">on ${esc(defOf(en.hero).name)}${pr.flanked ? ` · <b class="green">flanked: +${T.FLANK_CRIT}% crit</b>` : ''}</span>${oddsBreakdownHtml(pr, true)}`);
+        out.push(`<button class="btn red tabatk" data-act="tconfirm" data-uid="${en.uid}"><span class="tabico">${abilityIcon(mode === 'melee' ? strikeIconKind(actor) : (ICONS[mode] ? mode : 'shot'))}</span><b>${esc(nm)}</b><span class="tabpct ${band}">${pr.chance}%</span><span class="tabdmg">${dmg}</span></button><span class="tabwarn dim">on ${esc(defOf(en.hero).name)}${pr.flanked ? ` · <b class="green">flanked: +${T.FLANK_CRIT}% crit</b>` : ''}</span>${oddsBreakdownHtml(pr, true)}`);
       } else {
         out.push(`<span class="tabwarn">${esc((pr && pr.reason) || 'Out of reach')}: move closer or pick another target</span>`);
       }
@@ -3838,7 +3857,7 @@ export function render(ctx) {
     const on = u.mode === a.id || u.mode === a.kind || (a.id === 'hunker' && sel.fortify);
     const why = !canAct ? 'Not this operator\u2019s turn' : a.cd ? `Recharging: ${a.cd} turn${a.cd > 1 ? 's' : ''}` : (sel.ap < a.ap ? `Needs ${a.ap} AP` : '');
     return `<button class="tabl ${on ? 'on' : ''} ${why ? 'off' : ''} ${a.cd ? 'cool' : ''} ${glowMode && a.id === glowMode && !on && !why ? 'tglow' : ''}" data-act="${a.act}" data-mode="${a.id}" data-apcost="${a.ap}" title="${esc(a.name + ' \u2014 ' + a.text + (why ? ' (' + why + ')' : ''))}" ${why ? 'disabled' : ''}>
-      <span class="tico">${abilityIcon(a.kind)}${a.count ? `<em>${a.count}</em>` : ''}${a.cd ? `<b class="tcd">${a.cd}</b>` : ''}</span>
+      <span class="tico">${abilityIcon(a.kind === 'melee' ? strikeIconKind(sel) : a.kind)}${a.count ? `<em>${a.count}</em>` : ''}${a.cd ? `<b class="tcd">${a.cd}</b>` : ''}</span>
       <span class="tlbl ${a.name.length > 10 ? 'long' : ''}">${esc(a.name)}</span>
       ${apPips(a.ap, a.ap)}
     </button>`;

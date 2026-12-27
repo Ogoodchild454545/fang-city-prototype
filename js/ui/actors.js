@@ -759,7 +759,7 @@ function drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl, envFx) {
   if (!g.__noShadow) { const dp = T0.transformPoint(new DOMPoint(worldX, worldY)); a.devX = dp.x; a.devY = dp.y; }
   g.save();
   g.setTransform(T0.multiply(M));
-  drawBase(g, z, unit.side, ko ? 0 : hl, now, pose.flash, BASE_THEME[unit.hero] || 'tarmac');
+  if (!ko) drawBase(g, z, unit.side, hl, now, pose.flash, BASE_THEME[unit.hero] || 'tarmac');
   if (unit.paint && unit.paint !== 'standard' && PAINTS[unit.paint] && !ko) {
     g.save();
     g.strokeStyle = PAINTS[unit.paint].rim;
@@ -782,16 +782,6 @@ function drawFigurine(g, unit, def, a, worldX, worldY, z, now, hl, envFx) {
   g.scale(flipS, 1);
   const oxp = fo[0] * w, oyp = fo[1] * h;
   if (im && im.complete && im.naturalWidth) {
-    // v0.27.0 dynamic per-unit PBR-style directional rim lighting (cached tinted silhouette, additive offset)
-    if (envFx && envFx.rimCol && envFx.rimAlpha > 0.02 && !ko) {
-      const rTint = tinted(im, src, envFx.rimCol);
-      const rShift = (envFx.rimDir || 1) * flipS * Math.max(1.2, 1.45 * z);
-      g.save();
-      g.globalCompositeOperation = 'lighter';
-      g.globalAlpha = Math.min(0.42, envFx.rimAlpha);
-      g.drawImage(rTint, -oxp + rShift, -oyp - 0.6 * z, w, h);
-      g.restore();
-    }
     if (ko) g.filter = 'saturate(0.55) brightness(0.8)';
     g.drawImage(im, -oxp, -oyp, w, h);
     g.filter = 'none';

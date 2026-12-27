@@ -8,6 +8,8 @@ export const ICONS = {
   fortify: '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/><path d="M12 7v10M7 12h10"/>',
   heal: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v10M7 12h10"/>',
   melee: '<path d="M5 19L17 4M9 20L20 8M3 14L13 3"/>',
+  melee_blunt: '<rect x="4" y="4" width="9" height="6" rx="1.2" transform="rotate(-38 8.5 7)"/><path d="M10.5 9.5L20 19"/><path d="M4 17l3-1M7 20l1-3"/>',
+  melee_blade: '<path d="M20 4c-4.5 1-8 4.2-10 8.5l1.5 1.5c4.3-2 7.5-5.5 8.5-10z"/><path d="M10 12.5L4 18.5M8.5 10.5l5 5"/>',
   lunge: '<path d="M4 18L18 4M18 4h-7M18 4v7"/><path d="M4 12l4 4"/>',
   dash: '<path d="M4 6l6 6-6 6M12 6l6 6-6 6"/>',
   sprint: '<path d="M3 6l6 6-6 6M10 6l6 6-6 6M17 6l4 6-4 6"/>',

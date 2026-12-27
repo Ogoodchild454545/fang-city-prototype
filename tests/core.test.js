@@ -2193,3 +2193,26 @@ test('v0.24.25 every hideout building has finished art (no tiny placeholder spri
     assert.ok(kb >= (n === 'wall' ? 2.5 : 9), `${n}.webp is only ${kb.toFixed(1)} kB: looks like a placeholder`);
   }
 });
+
+test('v0.27.1 dropped ammo/salvage pouches collect when walking onto or passing through a fallen rival tile', () => {
+  const b = T.startBattle({ map: tutorialMap(), player: ['rook'], enemy: ['slab', 'slab'], seed: 7, label: 'x', kind: 'custom', pvp: false,
+    loadout: { recs: {}, ammo: { rook: 2 }, medkits: {} } });
+  const p = b.units.find((u) => u.side === 'player' && u.hp > 0);
+  const e = b.units.find((u) => u.side === 'enemy' && u.hp > 0);
+  assert.ok(p && e);
+  let mid = null, end = null;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const x1 = p.x + dx, y1 = p.y + dy, x2 = p.x + dx * 2, y2 = p.y + dy * 2;
+    if (T.walkable(b, x1, y1, p.uid) && T.walkable(b, x2, y2, p.uid)) { mid = { x: x1, y: y1 }; end = { x: x2, y: y2 }; break; }
+  }
+  assert.ok(mid && end, 'need 2 open tiles in a row');
+  e.x = mid.x; e.y = mid.y; e.hp = 0; e.ko = 1;
+  T.dropLoot(b, e);
+  assert.equal((b.drops || []).length, 1, 'drop spawned on KO tile');
+  p.ap = 4; p.ammo = 2;
+  const r = T.apply(b, { type: 'move', uid: p.uid, x: end.x, y: end.y });
+  assert.ok(r.ok, 'move through KO/drop tile succeeds');
+  assert.equal((b.drops || []).length, 0, 'drop collected while passing through');
+  assert.ok(p.ammo > 2, 'ammo increased from collected pouch');
+  assert.ok((b.salvage || []).length >= 1, 'salvage recorded from collected pouch');
+});

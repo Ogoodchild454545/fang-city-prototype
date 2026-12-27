@@ -865,6 +865,7 @@ export function apply(b, action) {
       u.x = dest.x; u.y = dest.y; u.moved = 1;
       u.facing = t.x > u.x ? 0 : t.x < u.x ? 2 : t.y > u.y ? 1 : 3;
       events.push({ typ: 'pounce', uid: u.uid, from, to: { ...dest }, target: t.uid });
+      collectDrops(b, u, events);
       log(b, `${nameOf(u)} pounces.`);
     }
     const prev = previewShot(b, u, t, 'pounce');
