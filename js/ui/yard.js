@@ -1401,20 +1401,81 @@ function footprints0(t) {
   return out;
 }
 
-function noiseTile(n = 160) {
+// v0.27.6 cached multi-octave procedural height/noise + directional normal-map relief texture (0ms/frame at runtime).
+const RELIEF_CACHE = new Map();
+function reliefNoiseTile(n = 256, seed = 99, wet = true) {
+  const key = `${n}|${seed}|${wet ? 1 : 0}`;
+  const hit = RELIEF_CACHE.get(key);
+  if (hit) return hit;
   const c = document.createElement('canvas'); c.width = c.height = n;
   const g = c.getContext('2d');
   const im = g.createImageData(n, n);
-  const r = rng(99);
-  for (let i = 0; i < n * n; i++) {
-    const v = r();
-    const k = v < 0.5 ? 0 : 255;
-    im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = k;
-    im.data[i * 4 + 3] = Math.floor(Math.pow(Math.abs(v - 0.5) * 2, 3) * 70);
+  const h = new Float32Array(n * n);
+  // Seamless periodic grid value-noise helper (power-of-two friendly)
+  const valGrid = (sz, k) => {
+    const a = new Float32Array(sz * sz);
+    const rr = rng(seed + k * 7919);
+    for (let i = 0; i < a.length; i++) a[i] = rr();
+    return a;
+  };
+  const sample = (grid, sz, x, y) => {
+    const gx = (x / n) * sz, gy = (y / n) * sz;
+    const x0 = Math.floor(gx) % sz, y0 = Math.floor(gy) % sz;
+    const x1 = (x0 + 1) % sz, y1 = (y0 + 1) % sz;
+    const fx = gx - Math.floor(gx), fy = gy - Math.floor(gy);
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = grid[y0 * sz + x0], b = grid[y0 * sz + x1];
+    const c0 = grid[y1 * sz + x0], d = grid[y1 * sz + x1];
+    return (a + (b - a) * ux) * (1 - uy) + (c0 + (d - c0) * ux) * uy;
+  };
+  const gCoarse = valGrid(8, 1);   // coarse asphalt undulation
+  const gMed = valGrid(32, 2);     // medium gravel / aggregate clumps
+  const gFine = valGrid(128, 3);   // fine micro-pitting
+  const rr = rng(seed + 31337);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const coarse = sample(gCoarse, 8, x, y);
+      const med = sample(gMed, 32, x, y);
+      const fine = sample(gFine, 128, x, y);
+      const pit = rr();
+      // Sharp micro-pits on the lowest 8% of fine noise
+      const crackDip = fine < 0.16 ? -0.35 * (0.16 - fine) / 0.16 : 0;
+      h[y * n + x] = coarse * 0.42 + med * 0.32 + fine * 0.18 + pit * 0.08 + crackDip;
+    }
+  }
+  // Directional relief / Sobel bevel shading lit from street-lamp direction (-0.65, -0.76)
+  const lx = -0.65, ly = -0.76;
+  const d = im.data;
+  for (let y = 0; y < n; y++) {
+    const ym = (y - 1 + n) % n, yp = (y + 1) % n;
+    for (let x = 0; x < n; x++) {
+      const xm = (x - 1 + n) % n, xp = (x + 1) % n;
+      const hx = h[y * n + xp] - h[y * n + xm];
+      const hy = h[yp * n + x] - h[ym * n + x];
+      const slope = hx * lx + hy * ly;
+      const undul = (h[y * n + x] - 0.5) * 0.35;
+      const relief = slope * 4.6 + undul;
+      const idx = (y * n + x) * 4;
+      if (relief >= 0) {
+        // Cool wet specular catch on upward-facing aggregate ridges
+        d[idx] = wet ? 214 : 235;
+        d[idx + 1] = wet ? 228 : 232;
+        d[idx + 2] = wet ? 245 : 224;
+        d[idx + 3] = Math.min(115, Math.floor(Math.pow(Math.min(1, relief), 1.15) * (wet ? 96 : 74)));
+      } else {
+        // Recessed micro-shadow inside pits, cracks, and aggregate troughs
+        d[idx] = 8;
+        d[idx + 1] = 10;
+        d[idx + 2] = 14;
+        d[idx + 3] = Math.min(140, Math.floor(Math.pow(Math.min(1, -relief), 1.1) * 124));
+      }
+    }
   }
   g.putImageData(im, 0, 0);
+  RELIEF_CACHE.set(key, c);
   return c;
 }
+function noiseTile(n = 256) { return reliefNoiseTile(n, 99, true); }
 
 // West canal: the number of leading columns that are water in every row (Docklands: 3).
 // Maps without one get the canal just beyond their west edge, so the yard always sits on a quay.
@@ -1618,8 +1679,8 @@ export function bakeYard(m, region) {
     GT(); g.beginPath(); g.rect(QX, -M - 1, m.w + M - QX, m.h + 2 * M + 2); if (CANAL) g.rect(-M - 1, -M - 1, 1.7, m.h + 2 * M + 2);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clip();
-    const pat = g.createPattern(noiseTile(), 'repeat');
-    g.globalAlpha = 0.55; g.fillStyle = pat; g.fillRect(0, 0, W, H);
+    const pat = g.createPattern(reliefNoiseTile(256, 99 + (THID.charCodeAt(0) || 0), true), 'repeat');
+    g.globalAlpha = 0.72; g.fillStyle = pat; g.fillRect(0, 0, W, H);
     g.restore();
   }
   GT();
@@ -2013,6 +2074,13 @@ function drawPaintedBackdrop(g, m, z) {
       g.restore();
     }
     g.drawImage(im, 0, 0, W, H);
+    // v0.27.6 subtle micro-noise & wet-bump relief pass on painted-backdrop streets
+    g.save();
+    const bdPat = g.createPattern(reliefNoiseTile(256, 137, true), 'repeat');
+    g.globalAlpha = 0.16;
+    g.fillStyle = bdPat;
+    g.fillRect(0, 0, W, H);
+    g.restore();
     if (outside) {
       // Soften the join between the sharp painting and the blurred surround.
       g.save();

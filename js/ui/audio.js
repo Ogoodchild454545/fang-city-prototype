@@ -147,9 +147,19 @@ const SFX = {
   },
   explosion() {
     const t = ctx().currentTime;
-    noiseBurst(t, 0.38, 0.48, 40, 900);
-    osc('sine', 70, t, 0.30, 0.32, sfxGain, 0.002, 28);
-    noiseBurst(t + 0.04, 0.22, 0.22, 180, 2000);
+    // Layer 1: sharp high-frequency transient crack right at detonation
+    noiseBurst(t, 0.048, 0.54, 1800, 6400);
+    osc('square', 420, t, 0.036, 0.16, sfxGain, 0.001, 95);
+    // Layer 2: deep resonant sub-bass boom (~35ms later) + rolling debris tail
+    osc('sine', 82, t + 0.035, 0.46, 0.48, sfxGain, 0.004, 22);
+    noiseBurst(t + 0.035, 0.48, 0.46, 35, 580);
+    noiseBurst(t + 0.08, 0.28, 0.22, 160, 1600);
+  },
+  prime() {
+    const t = ctx().currentTime;
+    // Metallic puncture ping + pressurized fuel hiss
+    osc('triangle', 980, t, 0.06, 0.14, sfxGain, 0.001, 340);
+    noiseBurst(t + 0.02, 0.34, 0.18, 2200, 6800);
   },
   footstep() {
     const t = ctx().currentTime;

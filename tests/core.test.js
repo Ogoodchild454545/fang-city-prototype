@@ -702,6 +702,15 @@ test('docklands: speed queue, explosive barrels, medkit revive, cover is not des
   const dummy = b.units.find((u) => u.uid !== shooter.uid);
   dummy.x = 5; dummy.y = 11; // adjacent to barrel (5,12)
   const hp0 = dummy.hp;
+  // v0.27.6 1-turn barrel fuse: first shot primes the barrel; second shot detonates it early
+  const prime = T.apply(b, { type: 'shootProp', uid: shooter.uid, x: 5, y: 12, mode: 'shot' });
+  assert.ok(prime.ok, prime.reason);
+  assert.ok(prime.events.some((e) => e.typ === 'prime'), 'first shot emits prime event');
+  const primedTile = tile(b.map, 5, 12);
+  assert.equal(primedTile.explosive, 1, 'barrel stays intact while fuse ticks');
+  assert.ok(primedTile.primed && primedTile.primed.turns === 1, 'barrel has 1-turn fuse');
+  assert.equal(dummy.hp, hp0, 'priming does not deal blast damage yet');
+  // Second shot detonates the primed barrel immediately
   const boom = T.apply(b, { type: 'shootProp', uid: shooter.uid, x: 5, y: 12, mode: 'shot' });
   assert.ok(boom.ok, boom.reason);
   const wreck = tile(b.map, 5, 12);
@@ -2126,4 +2135,39 @@ test('v0.27.5 simplified combat bar (max 1 signature special per hero) and 1 sin
   const r2 = IT.equipItem(s, 'rook', 'medkitpro');
   assert.ok(r2.ok && r2.slot === 'utility' && r2.prev === 'molotov', 'First Aid Kit swaps out Molotov in the single Item slot');
   assert.equal(IT.stashCount(s, 'molotov'), 1, 'swapped Molotov returns to stash');
+});
+
+
+test('v0.27.6 primed barrel auto-detonates after next turn finishes and AI flees blast zone', () => {
+  const s = newGame(T0, 21);
+  grantHero(s, 'vesper');
+  s.ammo = 40; s.medkits = 4;
+  s.heroes.squad = ['rook', 'vesper'];
+  const load = L.commitLoadout(s, { squad: ['rook', 'vesper'], ammo: { rook: 8, vesper: 6 }, medkits: { rook: 0, vesper: 2 }, highStakes: false });
+  const b = T.startStreet(s, 8, load);
+  const shooter = b.units.find((u) => u.side === 'player' && (u.ammo || 0) > 0);
+  const rival = b.units.find((u) => u.side === 'enemy');
+  b.acting = shooter.uid; b.side = shooter.side; shooter.ap = 4; shooter.x = 5; shooter.y = 10;
+  rival.x = 5; rival.y = 11; // adjacent to barrel at (5,12)
+  const hp0 = rival.hp;
+  // 1) First shot primes barrel (5,12)
+  const r1 = T.apply(b, { type: 'shootProp', uid: shooter.uid, x: 5, y: 12, mode: 'shot' });
+  assert.ok(r1.ok);
+  assert.ok(tile(b.map, 5, 12).primed, 'barrel is primed');
+  assert.ok(T.primedDangerTiles(b).has('5,11'), 'adjacent tile is flagged as danger');
+  // 2) Ending the shooter's OWN turn keeps the barrel primed so rival gets a turn to move
+  const e1 = T.apply(b, { type: 'endTurn' });
+  assert.ok(e1.ok);
+  assert.equal(tile(b.map, 5, 12).explosive, 1, 'still armed after shooter ends turn');
+  // 3) Put rival up next — AI should choose to move OUT of the primed blast zone
+  b.acting = rival.uid; b.side = rival.side; rival.ap = 4;
+  const aiAct = T.think(b);
+  assert.equal(aiAct.type, 'move', 'AI prioritizes fleeing primed barrel');
+  assert.equal(T.primedDangerTiles(b).has(`${aiAct.x},${aiAct.y}`), false, 'AI flees outside blast radius');
+  // 4) If rival stays put and ends turn, the barrel auto-detonates!
+  const e2 = T.apply(b, { type: 'endTurn' });
+  assert.ok(e2.ok);
+  assert.ok(e2.events.some((e) => e.typ === 'boom'), 'barrel auto-detonates when next turn finishes');
+  assert.equal(tile(b.map, 5, 12).decor, 'barrelWreck');
+  assert.ok(rival.hp < hp0 || rival.hp === 0, 'unit left in blast zone takes damage');
 });

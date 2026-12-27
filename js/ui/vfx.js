@@ -173,50 +173,71 @@ export function spawnSparks(fx, x, y, n = 10) {
 
 export function spawnExplosion(fx, x, y, scale = 1) {
   const now = performance.now();
-  // Bright fireball core first; smoke is staggered so the flash reads.
-  fx.bits.push({ typ: 'flash', x, y, t0: now, life: 380, scale });
-  fx.bits.push({ typ: 'flash', x, y, t0: now, life: 220, scale: scale * 0.62, core: 1 });
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.8;
-    const sp = 0.25 + Math.random() * 0.7;
+  // v0.27.6 Full 6-step @motionbykrit explosion juice:
+  // 1) Anticipation: rapid 140ms swell + bright red ground flash right before detonation
+  fx.bits.push({ typ: 'antic', x, y, t0: now, age: 0, useSim: 1, life: 140, scale });
+  // 2) Impact Frame: crisp 1-frame (~42ms) pure high-contrast B&W starburst silhouette
+  fx.bits.push({ typ: 'impactbw', x, y, t0: now, age: -135, useSim: 1, life: 44, scale });
+  // 3) Fast-grow (80ms) / slow-fade (520ms) fireball + hot core
+  fx.bits.push({ typ: 'fireball', x, y, t0: now, age: -170, useSim: 1, life: 600, scale });
+  fx.bits.push({ typ: 'fireball', x, y, t0: now, age: -170, useSim: 1, life: 360, scale: scale * 0.62, core: 1 });
+  // 4) Expanding isometric ground shockwave ring
+  fx.bits.push({ typ: 'shockring', x, y, t0: now, age: -170, useSim: 1, life: 440, scale });
+  // 5) Peak slow-mo: 0.45x half-speed for ~160ms right at fireball/debris peak
+  fx.slowStart = now + 185;
+  fx.slowUntil = now + 345;
+  // 6a) Voluminous rolling dark-grey smoke clouds that hang & linger (~1.6s) after fireball clears
+  for (let i = 0; i < 14; i++) {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.1;
+    const sp = 0.22 + Math.random() * 0.65;
     fx.bits.push({
       typ: 'smoke',
-      x: x + (Math.random() - 0.5) * 10 * scale,
-      y: y + (Math.random() - 0.5) * 6 * scale,
+      x: x + (Math.random() - 0.5) * 14 * scale,
+      y: y + (Math.random() - 0.5) * 8 * scale,
       vx: Math.cos(a) * sp * scale,
-      vy: -0.35 * scale - Math.random() * 0.6,
-      r: (6 + Math.random() * 8) * scale,
-      grow: 20 * scale,
-      t0: now + 130 + i * 24,
-      life: 780 + Math.random() * 400,
-    });
-  }
-  for (let i = 0; i < 18; i++) {
-    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.8;
-    const sp = 2.0 + Math.random() * 4.2;
-    fx.bits.push({
-      typ: 'debris',
-      x, y,
-      vx: Math.cos(a) * sp * scale,
-      vy: Math.sin(a) * sp * scale - 2.2,
-      rot: Math.random() * Math.PI,
-      rv: (Math.random() - 0.5) * 0.5,
+      vy: -0.32 * scale - Math.random() * 0.55,
+      r: (7 + Math.random() * 9) * scale,
+      grow: 26 * scale,
       t0: now,
-      life: 650 + Math.random() * 400,
-      w: (3 + Math.random() * 6) * scale,
-      h: (2 + Math.random() * 4) * scale,
-      tone: Math.random(),
+      age: -(240 + i * 22),
+      useSim: 1,
+      life: 1450 + Math.random() * 480,
+      heavy: 1,
     });
   }
-  for (let i = 0; i < 12; i++) {
+  // 6b) Curved red/charred barrel chunks ejected in parabolic 3D arcs (z height + ground bounces)
+  for (let i = 0; i < 18; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = (1.6 + Math.random() * 3.4) * scale;
+    fx.bits.push({
+      typ: 'bchunk',
+      x, y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp * 0.52,
+      z: (4 + Math.random() * 10) * scale,
+      vz: (2.8 + Math.random() * 3.8) * scale,
+      rot: Math.random() * Math.PI * 2,
+      rv: (Math.random() - 0.5) * 0.45,
+      t0: now,
+      age: -175,
+      useSim: 1,
+      life: 1050 + Math.random() * 450,
+      w: (4 + Math.random() * 5.5) * scale,
+      h: (2.5 + Math.random() * 3.5) * scale,
+      red: Math.random() < 0.55,
+    });
+  }
+  for (let i = 0; i < 14; i++) {
     const a = Math.random() * Math.PI * 2;
     fx.bits.push({
       typ: 'ember',
       x, y,
-      vx: Math.cos(a) * (0.6 + Math.random() * 1.4) * scale,
-      vy: -1.2 - Math.random() * 2.2,
+      vx: Math.cos(a) * (0.8 + Math.random() * 1.8) * scale,
+      vy: -1.4 - Math.random() * 2.4,
       t0: now,
-      life: 480 + Math.random() * 320,
+      age: -175,
+      useSim: 1,
+      life: 620 + Math.random() * 380,
     });
   }
 }
@@ -312,12 +333,21 @@ export function nudgeOffset(fx, cam, cv) {
 export function tick(fx, dt) {
   if (!fx) return;
   const now = performance.now();
+  // v0.27.6 Peak slow-mo (0.45x for ~160ms right at explosion fireball/debris peak)
+  const slow = fx.slowStart && fx.slowUntil && now >= fx.slowStart && now < fx.slowUntil;
+  const effDt = slow ? dt * 0.45 : dt;
   const left = [];
-  const order = { flareglow: 0, sweep: 1, fbang: 2, hammerarc: 7, slash: 7, reticle: 8, ring: 0, crack: 0, dust: 0, smoke: 0, debris: 1, flash: 2, ember: 3, spark: 4, casing: 5, tracer: 6, bolt: 6, mflash: 6, claw: 7, callout: 8 };
+  const order = { antic: 0, shockring: 0, flareglow: 0, sweep: 1, fbang: 2, hammerarc: 7, slash: 7, reticle: 8, ring: 0, crack: 0, dust: 0, smoke: 1, debris: 2, bchunk: 2, flash: 3, fireball: 3, impactbw: 4, ember: 4, spark: 4, casing: 5, tracer: 6, bolt: 6, mflash: 6, claw: 7, callout: 8 };
   const bits = fx.bits.slice().sort((a, c) => (order[a.typ] ?? 5) - (order[c.typ] ?? 5));
   for (const b of bits) {
-    const age = now - b.t0;
-    if (age < 0) { left.push(b); continue; } // not started (staggered smoke)
+    let age;
+    if (b.useSim) {
+      b.age = (b.age ?? 0) + effDt * 1000;
+      age = b.age;
+    } else {
+      age = now - b.t0;
+    }
+    if (age < 0) { left.push(b); continue; } // not started (staggered smoke/fireball)
     if (age > b.life) {
       if (b.typ === 'casing' && b.persist && !b._persisted) {
         const inv = 1 / (b.z0 || b.zs || 1);
@@ -336,9 +366,32 @@ export function tick(fx, dt) {
         }
       }
     }
+    if (b.typ === 'bchunk') {
+      const k = (b.useSim ? effDt : dt) * 60;
+      b.x += b.vx * k;
+      b.y += b.vy * k;
+      b.z += b.vz * k;
+      b.vz -= 0.28 * k;
+      b.rot += b.rv * k;
+      if (b.z <= 0) {
+        b.z = 0;
+        if (Math.abs(b.vz) > 0.65) {
+          b.vz = -b.vz * 0.46;
+          b.vx *= 0.68;
+          b.vy *= 0.68;
+          b.rv *= 0.55;
+        } else {
+          b.vz = 0;
+          b.vx *= 0.84;
+          b.vy *= 0.84;
+          b.rv *= 0.6;
+        }
+      }
+    }
     if (b.typ === 'casing' || b.typ === 'debris' || b.typ === 'spark' || b.typ === 'ember' || b.typ === 'smoke' || b.typ === 'dust') {
-      b.x += b.vx * dt * 60;
-      b.y += b.vy * dt * 60;
+      const pdt = b.useSim ? effDt : dt;
+      b.x += b.vx * pdt * 60;
+      b.y += b.vy * pdt * 60;
       if (b.typ === 'casing' || b.typ === 'debris') {
         b.vy += 0.22 * dt * 60;
         b.rot += b.rv * dt * 60;
@@ -376,7 +429,7 @@ export function draw(g, fx, z) {
   if (!fx) return;
   const now = performance.now();
   for (const b of fx.bits) {
-    if (now - b.t0 < 0) continue;
+    if (b.useSim ? ((b.age ?? 0) < 0) : (now - b.t0 < 0)) continue;
     if (b.z0 == null) b.z0 = b.zs || z;
     const kz = z / b.z0;
     if (kz !== 1) { g.save(); g.scale(kz, kz); }
@@ -386,7 +439,7 @@ export function draw(g, fx, z) {
 }
 function drawBit(g, b, z, now) {
   {
-    const age = now - b.t0;
+    const age = b.useSim ? (b.age ?? 0) : (now - b.t0);
     const u = Math.max(0, Math.min(1, age / b.life));
     if (b.typ === 'tracer') {
       const head = Math.min(1, age / b.dur);
@@ -439,6 +492,101 @@ function drawBit(g, b, z, now) {
       g.lineTo(b.x - b.vx * b.len * 0.5, b.y - b.vy * b.len * 0.5);
       g.stroke();
       g.restore();
+    } else if (b.typ === 'antic') {
+      // Anticipation: rapid 140ms crimson ground swell & pulsing halo before detonation
+      const sc = b.scale || 1;
+      const swell = 1 + 0.24 * Math.pow(u, 1.5);
+      const rad = 34 * z * sc * swell;
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      const grd = g.createRadialGradient(b.x, b.y, 1, b.x, b.y, rad);
+      grd.addColorStop(0, `rgba(255,90,50,${0.65 * u})`);
+      grd.addColorStop(0.55, `rgba(220,24,20,${0.48 * u})`);
+      grd.addColorStop(1, 'rgba(180,0,0,0)');
+      g.fillStyle = grd;
+      g.beginPath(); g.ellipse(b.x, b.y, rad, rad * 0.52, 0, 0, Math.PI * 2); g.fill();
+      g.restore();
+    } else if (b.typ === 'impactbw') {
+      // 1-frame high-contrast pure black-and-white starburst silhouette right at detonation
+      const sc = b.scale || 1;
+      const R = 56 * z * sc;
+      g.save();
+      g.translate(b.x, b.y);
+      g.fillStyle = '#08080a';
+      g.beginPath(); g.arc(0, 0, R * 0.92, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      const spikes = 12;
+      for (let i = 0; i < spikes * 2; i++) {
+        const ang = (i * Math.PI) / spikes;
+        const rr = (i % 2 === 0 ? R : R * 0.44);
+        const px = Math.cos(ang) * rr, py = Math.sin(ang) * rr * 0.85;
+        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.closePath(); g.fill();
+      g.restore();
+    } else if (b.typ === 'fireball') {
+      // Fast-grow (80ms) -> slow-fade (520ms) fireball
+      const sc = b.scale || 1;
+      const growT = 80 / b.life;
+      const env = u < growT ? Math.pow(u / growT, 0.45) : Math.pow(1 - (u - growT) / (1 - growT), 1.35);
+      const rad = ((b.core ? 18 : 32) + env * (b.core ? 32 : 58)) * z * sc;
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      const grd = g.createRadialGradient(b.x, b.y, 1, b.x, b.y, Math.max(2, rad));
+      if (b.core) {
+        grd.addColorStop(0, `rgba(255,255,240,${1.0 * env})`);
+        grd.addColorStop(0.32, `rgba(255,235,95,${0.95 * env})`);
+        grd.addColorStop(0.68, `rgba(255,140,22,${0.72 * env})`);
+        grd.addColorStop(1, 'rgba(255,60,0,0)');
+      } else {
+        grd.addColorStop(0, `rgba(255,248,200,${0.95 * env})`);
+        grd.addColorStop(0.30, `rgba(255,180,36,${0.86 * env})`);
+        grd.addColorStop(0.62, `rgba(235,76,14,${0.56 * env})`);
+        grd.addColorStop(1, 'rgba(80,10,0,0)');
+      }
+      g.fillStyle = grd;
+      g.beginPath(); g.arc(b.x, b.y, Math.max(2, rad), 0, Math.PI * 2); g.fill();
+      g.restore();
+    } else if (b.typ === 'shockring') {
+      // Translucent bright white/amber isometric ground shockwave ring
+      const sc = b.scale || 1;
+      const ease = 1 - Math.pow(1 - u, 2.6);
+      const rx = (18 + ease * 115) * z * sc;
+      const ry = rx * 0.5;
+      const alpha = (1 - u) * (1 - u * 0.4);
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.strokeStyle = `rgba(255,235,190,${0.85 * alpha})`;
+      g.lineWidth = Math.max(1.2, (5.5 * (1 - u * 0.72)) * z * sc);
+      g.beginPath(); g.ellipse(b.x, b.y, rx, ry, 0, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = `rgba(255,175,90,${0.45 * alpha})`;
+      g.lineWidth = Math.max(1, (10 * (1 - u * 0.7)) * z * sc);
+      g.beginPath(); g.ellipse(b.x, b.y, rx * 0.94, ry * 0.94, 0, 0, Math.PI * 2); g.stroke();
+      g.restore();
+    } else if (b.typ === 'bchunk') {
+      // Curved red/charred barrel chunk bouncing on the floor plane with ground shadow
+      const fade = u < 0.75 ? 1 : (1 - (u - 0.75) / 0.25);
+      const sy = b.y - (b.z || 0) * z;
+      g.save();
+      g.globalAlpha = 0.35 * fade;
+      g.fillStyle = '#070709';
+      g.beginPath(); g.ellipse(b.x, b.y, b.w * z * 0.55, b.h * z * 0.3, 0, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = fade;
+      g.translate(b.x, sy);
+      g.rotate(b.rot);
+      g.fillStyle = b.red ? '#c63628' : '#3a3430';
+      g.beginPath();
+      g.moveTo(-b.w * z * 0.5, -b.h * z * 0.35);
+      g.quadraticCurveTo(0, -b.h * z * 0.9, b.w * z * 0.5, -b.h * z * 0.25);
+      g.lineTo(b.w * z * 0.42, b.h * z * 0.45);
+      g.quadraticCurveTo(0, b.h * z * 0.1, -b.w * z * 0.48, b.h * z * 0.38);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = b.red ? 'rgba(255,190,110,0.5)' : 'rgba(255,140,60,0.35)';
+      g.lineWidth = Math.max(0.8, 0.9 * z);
+      g.stroke();
+      g.restore();
     } else if (b.typ === 'flash') {
       const k = 1 - u;
       const punch = b.core ? (1 - u) * (1 - u) : k;
@@ -464,9 +612,9 @@ function drawBit(g, b, z, now) {
       const fade = u < 0.15 ? u / 0.15 : 1 - (u - 0.15) / 0.85;
       const r = (b.r + b.grow * u) * z;
       g.save();
-      g.fillStyle = `rgba(60,50,42,${0.28 * fade})`;
+      g.fillStyle = b.heavy ? `rgba(34,32,36,${0.44 * fade})` : `rgba(60,50,42,${0.28 * fade})`;
       g.beginPath(); g.arc(b.x, b.y, r, 0, Math.PI * 2); g.fill();
-      g.fillStyle = `rgba(90,80,70,${0.2 * fade})`;
+      g.fillStyle = b.heavy ? `rgba(68,66,72,${0.32 * fade})` : `rgba(90,80,70,${0.2 * fade})`;
       g.beginPath(); g.arc(b.x + r * 0.15, b.y - r * 0.1, r * 0.7, 0, Math.PI * 2); g.fill();
       g.restore();
     } else if (b.typ === 'debris') {

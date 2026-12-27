@@ -2000,11 +2000,66 @@ function draw(ctx) {
     if (sp.typ === 'prop') {
       const p = toWorld(sp.x, sp.y);
       const a = occ.alpha(sp.x, sp.y);
+      const primed = !!(sp.t && sp.t.explosive && sp.t.primed);
       g.save(); g.globalAlpha = a;
       sp.t.__cut = occ.cut(sp.t);
       const ps = Dock.projScale();
-      if (ps !== 1) { g.translate(p.x * z, p.y * z); g.scale(ps, ps); g.translate(-p.x * z, -p.y * z); }
-      Dock.drawProp(g, sp.t, p.x * z, p.y * z, z, now);
+      const px = p.x * z, py = p.y * z;
+      if (primed) {
+        // v0.27.6 Primed barrel anticipation: pulsing crimson ground glow + dashed blast warning ring
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.012);
+        const radX = (46 + pulse * 8) * z * ps;
+        const radY = radX * 0.5;
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        const grd = g.createRadialGradient(px, py, 2 * z, px, py, radX * 1.15);
+        grd.addColorStop(0, `rgba(255,60,36,${0.48 + 0.24 * pulse})`);
+        grd.addColorStop(0.55, `rgba(220,24,20,${0.26 + 0.16 * pulse})`);
+        grd.addColorStop(1, 'rgba(180,0,0,0)');
+        g.fillStyle = grd;
+        g.beginPath(); g.ellipse(px, py, radX * 1.15, radY * 1.15, 0, 0, Math.PI * 2); g.fill();
+        g.restore();
+        g.save();
+        g.strokeStyle = `rgba(255,72,56,${0.62 + 0.32 * pulse})`;
+        g.lineWidth = Math.max(1.5, 2.2 * z);
+        g.setLineDash([6 * z, 4 * z]);
+        g.beginPath(); g.ellipse(px, py, 64 * z * ps, 32 * z * ps, 0, 0, Math.PI * 2); g.stroke();
+        g.restore();
+      }
+      if (ps !== 1 || primed) {
+        const swell = primed ? (1 + 0.11 * (0.5 + 0.5 * Math.sin(now * 0.015))) : 1;
+        g.translate(px, py); g.scale(ps * swell, ps * swell); g.translate(-px, -py);
+      }
+      Dock.drawProp(g, sp.t, px, py, z, now);
+      if (primed) {
+        // Hissing ember sparks + crisp BOOM 1T warning badge
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.015);
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 4; i++) {
+          const ph = ((now * 0.0022 + i * 0.25) % 1);
+          const ex = px + Math.sin(now * 0.008 + i * 2.1) * 9 * z;
+          const ey = py - (18 + ph * 26) * z;
+          g.fillStyle = `rgba(255,${180 + Math.floor(60 * (1 - ph))},60,${(1 - ph) * 0.95})`;
+          g.beginPath(); g.arc(ex, ey, (1.6 + (1 - ph) * 1.2) * z, 0, Math.PI * 2); g.fill();
+        }
+        g.restore();
+        const turns = sp.t.primed.turns || 1;
+        const label = `BOOM ${turns}T`;
+        const by = py - 31 * z;
+        g.save();
+        g.font = `800 ${Math.max(7, Math.round(5.6 * z))}px system-ui, sans-serif`;
+        const tw = g.measureText(label).width + 7 * z;
+        const th = 10.5 * z;
+        g.fillStyle = `rgba(190,22,22,${0.88 + 0.1 * pulse})`;
+        g.strokeStyle = 'rgba(255,210,160,0.85)';
+        g.lineWidth = Math.max(1, 1.1 * z);
+        g.beginPath(); g.roundRect(px - tw * 0.5, by - th * 0.5, tw, th, 4 * z); g.fill(); g.stroke();
+        g.fillStyle = '#fff6ea';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(label, px, by + 0.5 * z);
+        g.restore();
+      }
       g.restore();
       continue;
     }
@@ -3108,8 +3163,17 @@ async function playEvents(ctx, events) {
       u.mode = null; u.modePicked = false;
       await wait(320);
     }
+    if (ev.typ === 'prime') {
+      const fx = Vfx.ensure(u);
+      const p = toWorld(ev.x, ev.y);
+      Vfx.spawnSparks(fx, p.x * u.cam.z, (p.y - 16) * u.cam.z, 10, u.cam.z);
+      Vfx.spawnCallout(fx, p.x * u.cam.z, (p.y - 54) * u.cam.z, 'FUSE · 1T', 'crit');
+      Audio.play('prime');
+      u.shake = Math.max(u.shake || 0, 5);
+      await wait(240);
+    }
     if (ev.typ === 'boom') {
-      u.shake = 14;
+      u.shake = 18;
       u.booms = u.booms || [];
       const spots = ev.spots || [{ x: ev.x, y: ev.y }];
       const fx = Vfx.ensure(u);

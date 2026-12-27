@@ -1169,6 +1169,28 @@ function endUnitTurn(b, timedOut) {
     if (u.marked > 0) { u.marked -= 1; if (!u.marked) u.markEye = 0; }
     if (u.hidden > 0) u.hidden -= 1;
   }
+  // v0.27.6 tick primed explosive barrels at the end of each turn:
+  // the turn the barrel was shot merely arms it; once the NEXT turn finishes, it detonates!
+  if (b.status === 'active' && b.map && b.map.tiles) {
+    const seenBoom = new Set();
+    for (let yy = 0; yy < b.map.h; yy++) {
+      for (let xx = 0; xx < b.map.w; xx++) {
+        const tt = b.map.tiles[yy][xx];
+        if (!tt || !tt.explosive || !tt.primed) continue;
+        if (tt.primed.skipEndOf && u && tt.primed.skipEndOf === u.uid) {
+          tt.primed.skipEndOf = null;
+          continue;
+        }
+        tt.primed.turns = (tt.primed.turns ?? 1) - 1;
+        if (tt.primed.turns <= 0) {
+          b._chargeBonus = tt.primed.bonus || 0;
+          tt.primed = null;
+          explodeTile(b, xx, yy, events, seenBoom);
+          b._chargeBonus = 0;
+        }
+      }
+    }
+  }
   checkEnd(b);
   if (b.status !== 'active') return { ok: true, events, status: b.status };
   return advanceQueue(b, events);
@@ -1235,6 +1257,7 @@ function explodeTile(b, x, y, events, seen) {
     seen.add(s.x + ',' + s.y);
     const was = tt.decor;
     tt.explosive = 0;
+    tt.primed = null;
     const wd = propDef(was);
     if (was === 'barrel') tt.decor = 'barrelWreck';
     else if (wd && wd.wreck && was !== 'van') tt.decor = wd.wreck;
@@ -1303,12 +1326,40 @@ function shootProp(b, u, x, y, mode) {
   if (!spend(u, prev.ap || 2)) return { ok: false, reason: 'Not enough AP' };
   if (!prev.melee && (u.ammo || 0) > 0) u.ammo -= 1;
   u.acted = 1;
+  const t = tile(b.map, x, y);
   const events = [{ typ: 'shot', uid: u.uid, x, y, hit: 1, mode: mode || 'shot', prop: 1 }];
-  log(b, `${nameOf(u)} shoots the ${tile(b.map, x, y)?.decor || 'object'}.`);
-  b._chargeBonus = (u.gear === 'charges') ? 1 : 0;
+  // v0.27.6 1-turn barrel fuse: first shot primes an explosive barrel (explodes after next turn finishes);
+  // shooting an already-primed barrel detonates it early!
+  if (t && t.decor === 'barrel' && !t.primed) {
+    t.primed = { turns: 1, by: u.uid, skipEndOf: u.uid, bonus: (u.gear === 'charges') ? 1 : 0 };
+    log(b, `${nameOf(u)} punctures the barrel — it hisses and glows red (1 turn to blast)!`);
+    events.push({ typ: 'prime', uid: u.uid, x, y, radius: blastRadiusOf(t), turns: 1 });
+    return { ok: true, events, status: b.status };
+  }
+  log(b, `${nameOf(u)} shoots the ${t?.decor || 'object'}.`);
+  b._chargeBonus = (u.gear === 'charges') ? 1 : (t && t.primed ? (t.primed.bonus || 0) : 0);
+  if (t) t.primed = null;
   explodeTile(b, x, y, events, new Set());
   b._chargeBonus = 0;
   return { ok: true, events, status: b.status };
+}
+
+export function primedDangerTiles(b) {
+  const out = new Set();
+  if (!b || !b.map || !b.map.tiles) return out;
+  for (let yy = 0; yy < b.map.h; yy++) {
+    for (let xx = 0; xx < b.map.w; xx++) {
+      const t = b.map.tiles[yy][xx];
+      if (!t || !t.explosive || !t.primed) continue;
+      const r = blastRadiusOf(t);
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.abs(dx) + Math.abs(dy) <= r) out.add(`${xx + dx},${yy + dy}`);
+        }
+      }
+    }
+  }
+  return out;
 }
 
 // kept name so older calls still compile; ends the current operator's go
@@ -1360,6 +1411,7 @@ export function think(b) {
   let best = null, bestScore = -999;
 
   const consider = (action, score) => { if (score > bestScore) { bestScore = score; best = action; } };
+  const danger = primedDangerTiles(b);
 
   for (const u of mine) {
     const defn = defOf(u.hero);
@@ -1420,14 +1472,23 @@ export function think(b) {
           if (o.hp <= 0) continue;
           if (MANH(o.x, o.y, x, y) <= r) { if (o.side === u.side) friendsHit++; else foesHit++; }
         }
-        if (foesHit > friendsHit) consider({ type: 'shootProp', uid: u.uid, x, y, mode: 'shot' }, 30 + foesHit * 18 - friendsHit * 22);
+        if (foesHit > friendsHit) {
+          const baseSc = (t.decor === 'barrel' && !t.primed) ? 20 : (t.primed ? 46 : 30);
+          consider({ type: 'shootProp', uid: u.uid, x, y, mode: 'shot' }, baseSc + foesHit * 18 - friendsHit * 22);
+        }
       }
     }
     const { dist } = reachable(b, u);
     for (const [k, cost] of dist) {
       if (!cost) continue;
       const [x, y] = k.split(',').map(Number);
-      const sc = approachScore(b, u, x, y, foes) - cost * 2;
+      let sc = approachScore(b, u, x, y, foes) - cost * 2;
+      if (danger.size) {
+        const inNow = danger.has(`${u.x},${u.y}`);
+        const inDst = danger.has(`${x},${y}`);
+        if (inNow && !inDst) sc += 220;   // flee primed barrel blast zone!
+        else if (inDst) sc -= 180;        // avoid stepping into primed blast zone
+      }
       consider({ type: 'move', uid: u.uid, x, y }, sc);
     }
     if (u.ap >= OVERWATCH_AP && u.acted === 0 && !u.blinded) consider({ type: 'overwatch', uid: u.uid }, 12);
@@ -1436,7 +1497,7 @@ export function think(b) {
   // makes the straight-line approach look bad), walk the real path toward the nearest foe.
   if (!best || best.type === 'overwatch' || (best.type === 'move' && bestScore < 8)) {
     const u = (best && mine.find((x) => x.uid === best.uid)) || mine[0];
-    if (u && (((u.ammo || 0) <= 0 && defOf(u.hero).weapon.typ !== 'melee') || (u.mel && defOf(u.hero).template))) {
+    if (u && (((u.ammo || 0) <= 0 && defOf(u.hero).weapon.typ !== 'melee') || (u.mel && defOf(u.hero).template) || (b.turn >= 10 && !foes.some((f) => hasLOS(b, u.x, u.y, f.x, f.y))))) {
       const step = closeInStep(b, u, foes);
       if (step) return { type: 'move', uid: u.uid, x: step.x, y: step.y };
     }
