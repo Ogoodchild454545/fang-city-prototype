@@ -136,23 +136,44 @@ function cachedZones(u, b) {
   return u._ow;
 }
 
-// Path ribbon on the board: dark outline + bright core, step dots, arrow head at the end.
+// v0.27.3 Wartales-style smooth curved dotted movement arc + glowing circular isometric landing pad + AP pill.
 function drawPathRibbon(g, sel, pv, z, now) {
+  if (!sel || !pv) return;
   const sc = Dock.projection() ? z * Dock.projScale() * 0.65 : z;
-  const pts = [{ x: sel.x, y: sel.y }, ...pv.path].map((q) => { const w = toWorld(q.x, q.y); return { x: w.x * z, y: w.y * z }; });
-  g.save();
-  g.lineCap = 'round'; g.lineJoin = 'round';
-  const trace = () => { g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y); };
-  g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 5 * sc; trace(); g.stroke();
+  const p0 = toWorld(sel.x, sel.y);
+  const p2 = toWorld(pv.x, pv.y);
+  const x0 = p0.x * z, y0 = p0.y * z;
+  const x2 = p2.x * z, y2 = p2.y * z;
+  const dx = x2 - x0, dy = y2 - y0, len = Math.hypot(dx, dy) || 1;
+  const bend = Math.min(14 * sc, len * 0.16);
+  const cx = (x0 + x2) * 0.5 - (dy / len) * bend * 0.55;
+  const cy = (y0 + y2) * 0.5 + Math.abs(dx / len) * bend * 0.65 + 4 * sc;
+
+  const hasCover = (pv.cover || 0) > 0;
   const danger = pv.threats.length > 0 || (pv.overwatch || []).length > 0;
-  g.strokeStyle = danger ? 'rgba(255,190,90,.95)' : 'rgba(130,232,255,.95)'; g.lineWidth = 2.2 * sc;
-  g.setLineDash([6 * sc, 4 * sc]); g.lineDashOffset = -now / 36; trace(); g.stroke(); g.setLineDash([]);
-  for (let i = 1; i < pts.length - 1; i++) { g.fillStyle = '#f3e7c9'; g.beginPath(); g.arc(pts[i].x, pts[i].y, 1.5 * sc, 0, Math.PI * 2); g.fill(); }
-  const A = pts[pts.length - 2], B = pts[pts.length - 1];
-  const ang = Math.atan2(B.y - A.y, B.x - A.x);
-  g.translate(B.x, B.y); g.rotate(ang);
-  g.fillStyle = danger ? '#ffbe5a' : '#96e6ff';
-  g.beginPath(); g.moveTo(3.5 * sc, 0); g.lineTo(-4.2 * sc, -3.8 * sc); g.lineTo(-4.2 * sc, 3.8 * sc); g.closePath(); g.fill();
+  const ringHex = hasCover ? '#ffd86b' : danger ? '#ffbe5a' : '#8ce2ff';
+  const padRgb = hasCover ? '255, 216, 107' : danger ? '255, 190, 90' : '125, 224, 255';
+
+  g.save();
+  // Glowing isometric circular landing pad (true 2:1 ground-plane ellipse)
+  g.fillStyle = `rgba(${padRgb}, 0.22)`;
+  g.beginPath(); g.ellipse(x2, y2, 11.2 * sc, 5.4 * sc, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = ringHex; g.lineWidth = 1.85 * sc;
+  g.beginPath(); g.ellipse(x2, y2, 11.2 * sc, 5.4 * sc, 0, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = `rgba(${padRgb}, 0.42)`; g.lineWidth = 1.0 * sc;
+  g.beginPath(); g.ellipse(x2, y2, 15.0 * sc, 7.1 * sc, 0, 0, Math.PI * 2); g.stroke();
+
+  // Smooth curved dotted arc from unit's feet to landing pad
+  g.lineCap = 'round';
+  g.strokeStyle = 'rgba(0, 0, 0, 0.45)'; g.lineWidth = 4.4 * sc;
+  g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x2, y2); g.stroke();
+  g.strokeStyle = `rgba(${padRgb}, 0.34)`; g.lineWidth = 4.2 * sc;
+  g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x2, y2); g.stroke();
+  g.strokeStyle = 'rgba(240, 252, 255, 0.96)'; g.lineWidth = 2.0 * sc;
+  g.setLineDash([4.2 * sc, 4.6 * sc]); g.lineDashOffset = -now / 42;
+  g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x2, y2); g.stroke();
+  g.setLineDash([]);
+
   g.restore();
 }
 // Threat lines from each rival who could hit the destination, with their % (or MELEE), drawn late.
@@ -267,8 +288,9 @@ function snapCoverTile(u, b, sel, mx, my, base) {
   // If tapping a walkable open tile very close to a cover spot, gently magnet-snap into cover.
   const baseOpen = T.walkable(b, base.x, base.y, sel.uid) && reach.has(`${base.x},${base.y}`);
   if (baseOpen && hasCover(base.x, base.y)) return base;
-  const [ux, uy] = b.map.backdrop.u, [vx, vy] = b.map.backdrop.v;
-  const tileSpan = (Math.hypot(ux, uy) + Math.hypot(vx, vy)) * 0.5;
+  const tileSpan = b.map.backdrop
+    ? (Math.hypot(b.map.backdrop.u[0], b.map.backdrop.u[1]) + Math.hypot(b.map.backdrop.v[0], b.map.backdrop.v[1])) * 0.5
+    : 22;
   return bestScore < tileSpan * 0.72 ? best : base;
 }
 
@@ -283,7 +305,7 @@ function pickAt(u, b, sx, sy) {
     && !(u.mode && T.TILE_KINDS.includes(u.mode)) && u.mode !== 'breach');
   if (canMove && (b.drops || []).some((d) => d.x === base.x && d.y === base.y)) return base;
   const body = onFigureBody(b, mx, my);
-  if (canMove && !body && b.map && b.map.backdrop) {
+  if (canMove && !body && b.map) {
     const snapped = snapCoverTile(u, b, sel, mx, my, base);
     if (snapped.x !== base.x || snapped.y !== base.y) return snapped;
   }
@@ -501,6 +523,141 @@ function tileCoverVsFoes(b, sel, x, y) {
 // v0.26.3 Gears Tactics style movement perimeter on painted backdrops: hugs exact painted prop edges
 // (zero dead gaps around barriers/vehicles), adds a subtle translucent cyan fill so movement range
 // reads clearly vs impassable props, and rounds open-street reach limits smoothly.
+
+// v0.27.3 Option D: Unified Wartales-style smooth free-movement ring + magnetic cover-snap shields across ALL maps.
+function drawWartalesRange(g, b, reach, sel, pv, z, now) {
+  if (!reach || !sel || !reach.size) return;
+  const m = b.map;
+  const sc = Dock.projection() ? z * Dock.projScale() * 0.65 : z;
+  const toIso = (gx, gy) => {
+    const w = toWorld(gx, gy);
+    return [w.x * z, w.y * z];
+  };
+
+  // Determine the unit's live walking radius from its actual reachable tiles (scales naturally with Heavy 2 / Med 3-4 / Fast 5 & remaining AP)
+  let maxDist = 0;
+  for (const [k] of reach) {
+    const [x, y] = k.split(',').map(Number);
+    const d = Math.hypot(x - sel.x, y - sel.y);
+    if (d > maxDist) maxDist = d;
+  }
+  const R = Math.max(1.15, Math.min((sel.move || 3) + 0.15, maxDist + 0.32));
+  const N = 144;
+  const outerPts = [];
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const gx = Math.max(0.35, Math.min(m.w - 0.65, sel.x + Math.cos(a) * R));
+    const gy = Math.max(0.35, Math.min(m.h - 0.65, sel.y + Math.sin(a) * R));
+    outerPts.push(toIso(gx, gy));
+  }
+
+  // Smooth rounded cutouts for solid obstacle footprints inside the ring so the blue wash hugs around barriers, crates & vehicles
+  const cutouts = [];
+  for (let y = 0; y < m.h; y++) {
+    for (let x = 0; x < m.w; x++) {
+      const t = tile(m, x, y);
+      if (!t || !t.block) continue;
+      if (Math.hypot(x - sel.x, y - sel.y) > R + 0.75) continue;
+      const cpts = [];
+      const pad = 0.46;
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const sx = Math.sign(ca) * Math.pow(Math.abs(ca), 0.72) * pad;
+        const sy = Math.sign(sa) * Math.pow(Math.abs(sa), 0.72) * pad;
+        cpts.push(toIso(x + sx, y + sy));
+      }
+      cutouts.push(cpts);
+    }
+  }
+
+  g.save();
+  g.beginPath();
+  g.moveTo(outerPts[0][0], outerPts[0][1]);
+  for (let i = 1; i < outerPts.length; i++) g.lineTo(outerPts[i][0], outerPts[i][1]);
+  g.closePath();
+  for (const co of cutouts) {
+    g.moveTo(co[0][0], co[0][1]);
+    for (let i = co.length - 1; i >= 0; i--) g.lineTo(co[i][0], co[i][1]);
+    g.closePath();
+  }
+
+  // Subtle translucent blue floor wash (zero diamond grid lines; clearly reads as blue in ground pass)
+  const rw = toWorld(sel.x, sel.y);
+  const radPx = Math.max(28 * sc, R * 30 * sc);
+  const grad = g.createRadialGradient(rw.x * z, rw.y * z, 8 * sc, rw.x * z, rw.y * z, radPx);
+  grad.addColorStop(0, 'rgba(65, 160, 255, 0.06)');
+  grad.addColorStop(0.72, 'rgba(58, 152, 255, 0.12)');
+  grad.addColorStop(1, 'rgba(64, 168, 255, 0.22)');
+  g.fillStyle = grad;
+  g.fill('evenodd');
+
+  // Luminous outer Wartales perimeter ring
+  g.beginPath();
+  g.moveTo(outerPts[0][0], outerPts[0][1]);
+  for (let i = 1; i < outerPts.length; i++) g.lineTo(outerPts[i][0], outerPts[i][1]);
+  g.closePath();
+  g.lineJoin = 'round';
+  g.strokeStyle = 'rgba(48, 152, 255, 0.36)';
+  g.lineWidth = 6.2 * sc;
+  g.stroke();
+  g.strokeStyle = 'rgba(110, 202, 255, 0.92)';
+  g.lineWidth = 1.8 * sc;
+  g.stroke();
+  g.restore();
+
+  // Magnetic cover-snap shields tucked neatly against the safe side of reachable cover props relative to live enemies
+  const foes = b.units.filter((q) => q.side === 'enemy' && q.hp > 0);
+  const drawMiniShield = (cx, cy, level, active) => {
+    const r = (active ? 6.2 : 4.5) * sc;
+    g.save();
+    g.fillStyle = active ? 'rgba(255, 215, 100, 0.34)' : 'rgba(90, 195, 255, 0.22)';
+    g.beginPath();
+    g.ellipse(cx, cy + 3.3 * sc, r * 1.15, r * 0.52, 0, 0, Math.PI * 2);
+    g.fill();
+
+    g.beginPath();
+    g.moveTo(cx, cy - r);
+    g.lineTo(cx + r * 0.84, cy - r * 0.55);
+    g.lineTo(cx + r * 0.72, cy + r * 0.22);
+    g.quadraticCurveTo(cx, cy + r * 0.94, cx, cy + r * 0.94);
+    g.quadraticCurveTo(cx, cy + r * 0.94, cx - r * 0.72, cy + r * 0.22);
+    g.lineTo(cx - r * 0.84, cy - r * 0.55);
+    g.closePath();
+
+    g.fillStyle = active ? 'rgba(26, 20, 12, 0.95)' : 'rgba(11, 19, 27, 0.86)';
+    g.fill();
+    g.lineWidth = (active ? 1.65 : 1.15) * sc;
+    g.strokeStyle = active ? '#ffd86b' : '#8ce2ff';
+    g.stroke();
+
+    g.save();
+    g.clip();
+    g.fillStyle = active ? '#ffd86b' : '#78d8ff';
+    if (level >= 2) g.fillRect(cx - r, cy - r, r * 2, r * 2);
+    else g.fillRect(cx - r, cy - r, r, r * 2);
+    g.restore();
+    g.restore();
+  };
+
+  for (const [k] of reach) {
+    const [x, y] = k.split(',').map(Number);
+    if (x === sel.x && y === sel.y) continue;
+    const isDest = !!(pv && pv.x === x && pv.y === y);
+    let bestDir = null, bestCov = 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nt = tile(m, x + dx, y + dy);
+      if (!nt || !nt.cover) continue;
+      const towardFoe = !foes.length || foes.some((f) => (f.x - x) * dx + (f.y - y) * dy > 0);
+      if (!towardFoe) continue;
+      if (nt.cover > bestCov) { bestCov = nt.cover; bestDir = [dx, dy]; }
+    }
+    if (!bestDir || !bestCov) continue;
+    const wp = toWorld(x + bestDir[0] * 0.34, y + bestDir[1] * 0.34);
+    drawMiniShield(wp.x * z, (wp.y - 3.2) * z, bestCov, isDest);
+  }
+}
+
 function drawBackdropRangeRing(g, b, reach, sel, z, now) {
   const P = Dock.projection();
   if (!P || !reach || !sel) return;
@@ -1656,9 +1813,8 @@ function draw(ctx) {
   Dock.prepMap(b.map);
   Dock.drawYardLive(g, b.map, z, now);
   if (u.fx) Vfx.drawDecals(g, u.fx, z, b.map.backdrop ? Math.min(1.85, Dock.projScale() * 0.78) : 1);
-  if (b.map.backdrop && reach && sel) {
-    drawBackdropRangeRing(g, b, reach, sel, z, now);
-    drawBackdropCoverBadges(g, b, reach, sel, pv, z);
+  if (reach && sel) {
+    drawWartalesRange(g, b, reach, sel, pv, z, now);
   }
   Dock.drawBackdrop(g, b.map, z, now, { blit: false });
   for (const sp of Dock.sceneryOf(b.map)) if (sp.depth < 0) Dock.drawScenery(g, sp, z, now);
@@ -1668,17 +1824,11 @@ function draw(ctx) {
     const sx = c.wx * z, sy = c.wy * z;
     const oz = owz.size ? owz.get(c.k) : null;
     if (oz) drawOwTile(g, sx, sy, z, now, oz.foe.length > 0, oz.mine.length > 0, c.x, c.y, (qx, qy) => { const e = owz.get(`${qx},${qy}`); if (e && e.foe.length) return true; const tt = tile(b.map, qx, qy); return !!(tt && tt.block); });
-    if (!b.map.backdrop && reach && reach.has(c.k) && !t.block && !(sel && sel.x === c.x && sel.y === c.y)) {
-      hexPoly(g, sx, sy, z, 'rgba(70,140,255,0.22)', 'rgba(140,190,255,0.55)');
-    }
+    // v0.27.3: blue diamond grid boxes replaced by unified Wartales free-movement ring (drawWartalesRange).
     if (danger && danger.has(c.k) && !t.block) hexPoly(g, sx, sy, z, 'rgba(255,60,40,0.16)', 'rgba(255,110,90,0.45)');
-    if (pv && pv.x === c.x && pv.y === c.y) {
-      if (b.map.backdrop) drawBackdropDestRing(g, sx, sy, z, pv.threats.length > 0, now);
-      else hexPoly(g, sx, sy, z, pv.threats.length ? 'rgba(255,170,60,0.28)' : 'rgba(120,200,255,0.30)', pv.threats.length ? '#ffbe5a' : '#9fdcff');
-      drawDestCover(g, b, c.x, c.y, sx, sy, z);
-    }
+    // v0.27.3: destination landing ring & cover-snap shield drawn by drawWartalesRange + drawPathRibbon.
     if (sel && u.hover && u.hover.x === c.x && u.hover.y === c.y && !(pv && pv.x === c.x && pv.y === c.y)) {
-      if (!b.map.backdrop) hexPoly(g, sx, sy, z, 'rgba(255,220,120,0.16)', '#f0d060');
+      if (!b.map.backdrop && !u.hover.uid && reach && reach.has(c.k) && !t.block && !(sel.x === c.x && sel.y === c.y)) drawBackdropDestRing(g, sx, sy, z, false, now);
       else if (!u.hover.uid && reach && reach.has(c.k) && !t.block && !(sel.x === c.x && sel.y === c.y)) drawBackdropDestRing(g, sx, sy, z, false, now);
       if (!u.hover.uid && reach && reach.has(c.k) && !t.block && !(sel.x === c.x && sel.y === c.y)) {
         drawDestCover(g, b, c.x, c.y, sx, sy, z);

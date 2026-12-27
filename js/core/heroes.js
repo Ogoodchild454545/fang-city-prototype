@@ -47,7 +47,7 @@ export const HEROES = {
     mood: 'heroic',
     // Bruiser / Fighter: the melee all-rounder. Enough HP to hold the front alone,
     // respectable damage, and his own sustain (Bruiser Grit, Second Wind).
-    hp: 16, ap: 4, move: 5, aim: 66, armor: 0, speed: 8,
+    hp: 16, ap: 4, move: 4, aim: 66, armor: 0, speed: 8,
     // Bare-handed baseline; the real weapons come from his equipment (template.start).
     weapon: { name: 'Fists', dmg: [2, 3], range: 1, typ: 'melee' },
     abilities: [
@@ -94,7 +94,7 @@ export const HEROES = {
     blurb: 'A rhino in a riot plate. Slow to start, impossible to stop.',
     portrait: 'assets/heroes/anvil.webp', thumb: 'assets/heroes/anvil-64.webp',
     mood: 'heroic',
-    hp: 26, ap: 4, move: 3, aim: 60, armor: 1, speed: 4,
+    hp: 26, ap: 4, move: 2, aim: 60, armor: 1, speed: 4,
     weapon: { name: 'Fists', dmg: [3, 4], range: 1, typ: 'melee' },
     abilities: [
       { id: 'melee', name: 'Strike', ap: 2, kind: 'melee', range: 1, melee: true, text: 'Hit with the equipped melee weapon.' },
@@ -135,7 +135,7 @@ export const HEROES = {
     blurb: 'Tiny, fast, and always first around a corner.',
     portrait: 'assets/heroes/pip.webp', thumb: 'assets/heroes/pip-64.webp',
     mood: 'heroic',
-    hp: 8, ap: 5, move: 7, aim: 68, armor: 0, speed: 12,
+    hp: 8, ap: 5, move: 5, aim: 68, armor: 0, speed: 12,
     weapon: { name: 'Holdout pistol', dmg: [2, 4], range: 6, typ: 'pistol' },
     abilities: [
       { id: 'dash', name: 'Dash', ap: 1, kind: 'dash', text: 'Move again this turn with +2 range. Once per turn.' },
@@ -159,7 +159,7 @@ export const HEROES = {
     blurb: 'A rooftop shot. She prefers to stand still and pick her moment.',
     portrait: 'assets/heroes/lumen.webp', thumb: 'assets/heroes/lumen-64.webp',
     mood: 'heroic',
-    hp: 9, ap: 4, move: 4, aim: 82, armor: 0, speed: 7,
+    hp: 9, ap: 4, move: 3, aim: 82, armor: 0, speed: 7,
     weapon: { name: 'Long rifle', dmg: [4, 6], range: 11, typ: 'rifle' },
     abilities: [
       { id: 'aimed', name: 'Aimed Shot', ap: 3, kind: 'aimed', text: '+25% hit. Best when she has not moved.' },
@@ -183,7 +183,7 @@ export const HEROES = {
     blurb: 'Walks into the street first and dares anyone to move him.',
     portrait: 'assets/heroes/brick.webp', thumb: 'assets/heroes/brick-64.webp',
     mood: 'heroic',
-    hp: 16, ap: 4, move: 4, aim: 62, armor: 1, speed: 5,
+    hp: 16, ap: 4, move: 3, aim: 62, armor: 1, speed: 5,
     weapon: { name: 'Heavy SMG', dmg: [3, 4], range: 6, typ: 'smg' },
     abilities: [
       { id: 'suppress', name: 'Suppress', ap: 2, kind: 'suppress', text: 'A pinning burst. Half damage, and the target aims worse until their next turn.' },
@@ -207,7 +207,7 @@ export const HEROES = {
     blurb: 'Keeps the crew standing and makes sharpshooters miss.',
     portrait: 'assets/heroes/vesper.webp', thumb: 'assets/heroes/vesper-64.webp',
     mood: 'heroic',
-    hp: 10, ap: 4, move: 5, aim: 70, armor: 0, speed: 8,
+    hp: 10, ap: 4, move: 4, aim: 70, armor: 0, speed: 8,
     weapon: { name: 'Dart pistol', dmg: [2, 3], range: 7, typ: 'pistol' },
     abilities: [
       { id: 'patch', name: 'Patch Up', ap: 2, kind: 'heal', range: 3, heal: 4, text: 'Restore 4 HP to an ally within 3 tiles.' },
@@ -231,7 +231,7 @@ export const HEROES = {
     blurb: 'Closes the gap and finishes the job with a short-barrel shotgun.',
     portrait: 'assets/heroes/ivory.webp', thumb: 'assets/heroes/ivory-64.webp',
     mood: 'heroic',
-    hp: 11, ap: 4, move: 6, aim: 70, armor: 0, speed: 9,
+    hp: 11, ap: 4, move: 5, aim: 70, armor: 0, speed: 9,
     weapon: { name: 'Street shotgun', dmg: [5, 7], range: 5, typ: 'shotgun' },
     abilities: [
       { id: 'blast', name: 'Point Blank', ap: 2, kind: 'shot', text: 'Shotgun blast. Much more accurate up close.' },
@@ -255,7 +255,7 @@ export const HEROES = {
     blurb: 'Crosses the street in two strides and ends the argument up close.',
     portrait: 'assets/heroes/nile.webp', thumb: 'assets/heroes/nile-64.webp',
     mood: 'heroic',
-    hp: 14, ap: 4, move: 5, aim: 64, armor: 0, speed: 10,
+    hp: 14, ap: 4, move: 3, aim: 64, armor: 0, speed: 10,
     weapon: { name: 'Jaw and hook', dmg: [4, 6], range: 1, typ: 'melee' },
     abilities: [
       { id: 'lunge', name: 'Close In', ap: 2, kind: 'lunge', range: 3, text: 'Move up to 3 tiles toward a foe and strike.' },
@@ -279,7 +279,7 @@ export const HEROES = {
     blurb: 'Flushes crews out from behind cover with lobbed charges and a drum shotgun.',
     portrait: 'assets/heroes/marlow.webp', thumb: 'assets/heroes/marlow-64.webp',
     mood: 'heroic',
-    hp: 18, ap: 3, move: 3, aim: 60, armor: 1, speed: 4,
+    hp: 18, ap: 3, move: 2, aim: 60, armor: 1, speed: 4,
     weapon: { name: 'Drum shotgun', dmg: [5, 8], range: 5, typ: 'shotgun' },
     abilities: [
       { id: 'breach', name: 'Breach Charge', ap: 2, kind: 'breach', range: 4, text: 'Lob a charge up to 4 tiles: 4 damage to everyone next to it and sets off barrels and vans. Cover is not damaged.' },
@@ -308,7 +308,7 @@ export const HEROES = {
     portrait: 'assets/heroes/sledge.webp', thumb: 'assets/heroes/sledge-64.webp',
     mood: 'heroic',
     // Slowest piece on the board and the biggest health pool; he wins fights by breaking cover, not by shooting.
-    hp: 28, ap: 4, move: 3, aim: 58, armor: 0, speed: 4,
+    hp: 28, ap: 4, move: 2, aim: 58, armor: 0, speed: 4,
     weapon: { name: 'Fists', dmg: [3, 4], range: 1, typ: 'melee' },
     abilities: [
       { id: 'melee', name: 'Strike', ap: 2, kind: 'melee', range: 1, melee: true, text: 'Hit with the equipped melee weapon.' },
@@ -351,7 +351,7 @@ export const HEROES = {
     blurb: 'A barn owl marksman who paints targets for the whole crew and lights up the dark.',
     portrait: 'assets/heroes/vigil.webp', thumb: 'assets/heroes/vigil-64.webp',
     mood: 'heroic',
-    hp: 11, ap: 4, move: 4, aim: 76, armor: 0, speed: 6,
+    hp: 11, ap: 4, move: 3, aim: 76, armor: 0, speed: 6,
     weapon: { name: 'Scoped carbine', dmg: [3, 5], range: 9, typ: 'rifle' },
     abilities: [
       { id: 'shot', name: 'Shoot', ap: 2, kind: 'shot', gun: true, text: 'Fire the equipped gun (uses ammo).' },
@@ -391,7 +391,7 @@ export const HEROES = {
     blurb: 'An ex-Helix raccoon technician: flashbangs, comms jammers and tripwires.',
     portrait: 'assets/heroes/jinx.webp', thumb: 'assets/heroes/jinx-64.webp',
     mood: 'heroic',
-    hp: 12, ap: 4, move: 5, aim: 64, armor: 0, speed: 8,
+    hp: 12, ap: 4, move: 4, aim: 64, armor: 0, speed: 8,
     weapon: { name: '9mm pistol', dmg: [2, 4], range: 7, typ: 'pistol' },
     abilities: [
       { id: 'shot', name: 'Shoot', ap: 2, kind: 'shot', gun: true, text: 'Fire the equipped gun (uses ammo).' },
@@ -432,7 +432,7 @@ export const HEROES = {
     blurb: 'A black alley cat who vanishes, walks round the back and puts a knife in the problem.',
     portrait: 'assets/heroes/sable.webp', thumb: 'assets/heroes/sable-64.webp',
     mood: 'heroic',
-    hp: 10, ap: 4, move: 6, aim: 68, armor: 0, speed: 11,
+    hp: 10, ap: 4, move: 5, aim: 68, armor: 0, speed: 11,
     weapon: { name: 'Fists', dmg: [2, 3], range: 1, typ: 'melee' },
     abilities: [
       { id: 'melee', name: 'Strike', ap: 2, kind: 'melee', range: 1, melee: true, text: 'Hit with the equipped melee weapon.' },
@@ -475,7 +475,7 @@ export const HEROES = {
     blurb: 'A canal otter who runs Ice: stims, ammo, a radio and an envelope for every problem.',
     portrait: 'assets/heroes/reed.webp', thumb: 'assets/heroes/reed-64.webp',
     mood: 'heroic',
-    hp: 12, ap: 4, move: 5, aim: 62, armor: 0, speed: 9,
+    hp: 12, ap: 4, move: 4, aim: 62, armor: 0, speed: 9,
     weapon: { name: '9mm pistol', dmg: [2, 4], range: 7, typ: 'pistol' },
     abilities: [
       { id: 'shot', name: 'Shoot', ap: 2, kind: 'shot', gun: true, text: 'Fire the equipped gun (uses ammo).' },
@@ -518,7 +518,7 @@ export const RIVALS = {
   hook: {
     id: 'hook', name: 'Hook', species: 'Fox', role: 'Assault',
     portrait: 'assets/fox.webp', thumb: 'assets/fox.webp',
-    hp: 8, ap: 4, move: 5, aim: 58, armor: 0, speed: 7,
+    hp: 8, ap: 4, move: 4, aim: 58, armor: 0, speed: 7,
     weapon: { name: 'Pistol', dmg: [2, 3], range: 6, typ: 'pistol' },
     abilities: [
       { id: 'shot', name: 'Shot', ap: 2, kind: 'shot', text: '' },
@@ -531,7 +531,7 @@ export const RIVALS = {
   knack: {
     id: 'knack', name: 'Knack', species: 'Rat', role: 'Scout',
     portrait: 'assets/rat.webp', thumb: 'assets/rat.webp',
-    hp: 7, ap: 5, move: 7, aim: 64, armor: 0, speed: 12,
+    hp: 7, ap: 5, move: 5, aim: 64, armor: 0, speed: 12,
     weapon: { name: 'Holdout', dmg: [2, 3], range: 6, typ: 'pistol' },
     abilities: [
       { id: 'shot', name: 'Shot', ap: 2, kind: 'shot', text: '' },
@@ -544,7 +544,7 @@ export const RIVALS = {
   slab: {
     id: 'slab', name: 'Slab', species: 'Badger', role: 'Tank',
     portrait: 'assets/badger.webp', thumb: 'assets/badger.webp',
-    hp: 14, ap: 4, move: 4, aim: 58, armor: 1, speed: 5,
+    hp: 14, ap: 4, move: 3, aim: 58, armor: 1, speed: 5,
     weapon: { name: 'SMG', dmg: [3, 4], range: 6, typ: 'smg' },
     abilities: [
       { id: 'shot', name: 'Shot', ap: 2, kind: 'shot', text: '' },
@@ -557,7 +557,7 @@ export const RIVALS = {
   rill: {
     id: 'rill', name: 'Rill', species: 'Croc', role: 'Tank',
     portrait: 'assets/croc.webp', thumb: 'assets/croc.webp',
-    hp: 13, ap: 4, move: 5, aim: 60, armor: 0, speed: 10,
+    hp: 13, ap: 4, move: 3, aim: 60, armor: 0, speed: 10,
     weapon: { name: 'Hook', dmg: [4, 6], range: 1, typ: 'melee' },
     abilities: [
       { id: 'lunge', name: 'Close In', ap: 2, kind: 'lunge', range: 3, text: '' },
@@ -570,7 +570,7 @@ export const RIVALS = {
   pact: {
     id: 'pact', name: 'Pact', species: 'Snake', role: 'Medic',
     portrait: 'assets/snake.webp', thumb: 'assets/snake.webp',
-    hp: 9, ap: 4, move: 5, aim: 68, armor: 0, speed: 8,
+    hp: 9, ap: 4, move: 4, aim: 68, armor: 0, speed: 8,
     weapon: { name: 'Dart gun', dmg: [2, 3], range: 7, typ: 'pistol' },
     abilities: [
       { id: 'venom', name: 'Venom Round', ap: 2, kind: 'venom', text: '' },
@@ -583,7 +583,7 @@ export const RIVALS = {
   bruno: {
     id: 'bruno', name: 'Bruno', species: 'Bear', role: 'Demolitions',
     portrait: 'assets/bear.webp', thumb: 'assets/bear.webp',
-    hp: 16, ap: 3, move: 3, aim: 58, armor: 1, speed: 4,
+    hp: 16, ap: 3, move: 2, aim: 58, armor: 1, speed: 4,
     weapon: { name: 'Drum gun', dmg: [5, 7], range: 5, typ: 'shotgun' },
     abilities: [
       { id: 'shot', name: 'Shot', ap: 3, kind: 'shot', text: '' },
@@ -596,7 +596,7 @@ export const RIVALS = {
   ash: {
     id: 'ash', name: 'Ash', species: 'Wolf', role: 'Assault',
     portrait: 'assets/wolf.webp', thumb: 'assets/wolf.webp',
-    hp: 11, ap: 4, move: 5, aim: 70, armor: 0, speed: 8,
+    hp: 11, ap: 4, move: 4, aim: 70, armor: 0, speed: 8,
     weapon: { name: 'Carbine', dmg: [3, 5], range: 8, typ: 'rifle' },
     abilities: [
       { id: 'shot', name: 'Snap Shot', ap: 2, kind: 'shot', text: '' },
@@ -609,7 +609,7 @@ export const RIVALS = {
   mica: {
     id: 'mica', name: 'Mica', species: 'Fox', role: 'Sniper',
     portrait: 'assets/fox.webp', thumb: 'assets/fox.webp',
-    hp: 8, ap: 4, move: 4, aim: 80, armor: 0, speed: 7,
+    hp: 8, ap: 4, move: 3, aim: 80, armor: 0, speed: 7,
     weapon: { name: 'Long rifle', dmg: [4, 6], range: 11, typ: 'rifle' },
     abilities: [
       { id: 'aimed', name: 'Aimed Shot', ap: 3, kind: 'aimed', text: '' },
@@ -627,7 +627,7 @@ export const GRUNTS = {
   grat: {
     id: 'grat', name: 'Rat Cutter', species: 'Rat', role: 'Skirmisher', grunt: 1, faction: 'helix',
     portrait: 'assets/actors/grat-thumb.webp', thumb: 'assets/actors/grat-thumb.webp',
-    hp: 6, ap: 5, move: 6, aim: 56, armor: 0, speed: 11,
+    hp: 6, ap: 5, move: 5, aim: 56, armor: 0, speed: 11,
     weapon: { name: 'Holdout', dmg: [2, 3], range: 5, typ: 'pistol' },
     abilities: [
       { id: 'shot', name: 'Shot', ap: 2, kind: 'shot', text: '' },
@@ -640,7 +640,7 @@ export const GRUNTS = {
   gboar: {
     id: 'gboar', name: 'Boar Bruiser', species: 'Boar', role: 'Brute', grunt: 1, faction: 'helix',
     portrait: 'assets/actors/gboar-thumb.webp', thumb: 'assets/actors/gboar-thumb.webp',
-    hp: 12, ap: 4, move: 4, aim: 55, armor: 1, speed: 4,
+    hp: 12, ap: 4, move: 3, aim: 55, armor: 1, speed: 4,
     weapon: { name: 'Club', dmg: [3, 4], range: 1, typ: 'melee' },
     abilities: [
       { id: 'melee', name: 'Club', ap: 2, kind: 'melee', range: 1, melee: true, text: '' },
@@ -653,7 +653,7 @@ export const GRUNTS = {
   ghound: {
     id: 'ghound', name: 'Hound Gunner', species: 'Dog', role: 'Gunner', grunt: 1, faction: 'helix',
     portrait: 'assets/actors/ghound-thumb.webp', thumb: 'assets/actors/ghound-thumb.webp',
-    hp: 7, ap: 4, move: 4, aim: 62, armor: 0, speed: 6,
+    hp: 7, ap: 4, move: 3, aim: 62, armor: 0, speed: 6,
     weapon: { name: 'Carbine', dmg: [2, 4], range: 7, typ: 'rifle' },
     abilities: [
       { id: 'shot', name: 'Shot', ap: 2, kind: 'shot', text: '' },
@@ -670,7 +670,7 @@ export const HELIX_BOSSES = {
   anvilhx: {
     id: 'anvilhx', name: 'Anvil', species: 'Rhino', role: 'Helix commander', boss: 1, faction: 'helix',
     portrait: 'assets/actors/anvilhx-thumb.webp', thumb: 'assets/actors/anvilhx-thumb.webp',
-    hp: 30, ap: 4, move: 3, aim: 64, armor: 2, speed: 4,
+    hp: 30, ap: 4, move: 2, aim: 64, armor: 2, speed: 4,
     weapon: { name: 'Riot shotgun', dmg: [3, 5], range: 5, typ: 'shotgun' },
     abilities: [
       { id: 'shot', name: 'Riot shotgun', ap: 2, kind: 'shot', text: '' },
@@ -749,7 +749,7 @@ export const FUTURE_HEROES = {
   stitch: {
     id: 'stitch', name: 'Stitch', species: 'Hare', role: 'Medic', classId: 'medic', future: 1,
     portrait: 'assets/heroes/stitch.webp', thumb: 'assets/heroes/stitch-64.webp',
-    hp: 13, ap: 4, move: 6, aim: 62, speed: 8, armor: 0,
+    hp: 13, ap: 4, move: 5, aim: 62, speed: 8, armor: 0,
     weapon: { name: 'Snub revolver', dmg: [2, 4], range: 6, typ: 'pistol' },
     abilities: [
       { id: 'shot', name: 'Shoot', ap: 2, kind: 'shot', text: 'Fire the equipped gun (uses ammo).' },
