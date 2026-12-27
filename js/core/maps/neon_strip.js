@@ -95,7 +95,7 @@ export const NEON_STRIP = {
       0,
       88
     ],
-    "spriteScale": 2.3,
+    "spriteScale": 2.35,
     "bakedProps": [
       "sedan",
       "sedan2",

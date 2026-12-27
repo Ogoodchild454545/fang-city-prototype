@@ -324,7 +324,7 @@ function worldHeight(id) {
   try { sp = (defOf(id) || {}).species || ''; } catch (e) { sp = ''; }
   return SPECIES_H[sp] || 21;
 }
-let UNIT_SCALE = 1;
+let UNIT_SCALE = 1.24;
 export function setUnitScale(k) { UNIT_SCALE = k; SCALED.clear(); }
 const SCALED = new Map();
 function scaledDef(id) {
@@ -514,7 +514,7 @@ export const FIGS = {
   mica: { img: 'assets/actors/mica-fig.webp', origin: [0.443, 0.992], gunTip: [0.86, 0.60], head: [0.37, 0.06], h: 1.0 },
 };
 // base in world px: radius across, depth (ellipse), thickness
-const BASE = { rx: 9.5, ry: 4.3, th: 2.6 };
+const BASE = { rx: 10.8, ry: 4.9, th: 2.9 };
 
 function figPose(unit, a, now) {
   const t = a.t, f = a.facing;

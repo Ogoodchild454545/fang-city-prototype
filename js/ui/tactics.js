@@ -223,12 +223,14 @@ function clampBackdropCam(b, cv, cam) {
 // The body box is tight (the 21px figure, not the whole neighbouring diamond) so a tile
 // between you and an adjacent rival can be previewed as a move.
 function onFigureBody(b, mx, my) {
+  const ps = Dock.projScale();
   let best = null, bd = 1e9;
   for (const un of b.units) {
     if (un.hp <= 0) continue;
     const p = toWorld(un.x, un.y);
-    const h = Actors.actorHeight(un.hero);
-    if (mx > p.x - 8 && mx < p.x + 8 && my > p.y - h && my < p.y + 2) {
+    const h = Actors.actorHeight(un.hero) * ps;
+    const hw = 10 * ps;
+    if (mx > p.x - hw && mx < p.x + hw && my > p.y - h && my < p.y + 3 * ps) {
       const d = Math.abs(mx - p.x) + Math.abs(my - (p.y - h * 0.55));
       if (d < bd) { bd = d; best = { x: un.x, y: un.y, uid: un.uid }; }
     }
