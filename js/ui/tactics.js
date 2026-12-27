@@ -2313,7 +2313,7 @@ function defaultMode(sel, foe) {
 function setInspect(ctx, uid) {
   const u = ui(ctx);
   if (u.inspect === uid) return;
-  u.inspect = uid || null; u.preview = null;
+  u.inspect = uid || null; u.inspectCard = false; u.tagTip = null; u.preview = null;
   ctx.render();
 }
 const EXPLICIT_ATTACK = ['shot', 'aimed', 'melee', 'knife', 'roll', 'venom', 'suppress', 'pounce', 'maul', 'lunge', 'smash', 'backstab', 'hamstring', 'mark', 'bribe'];
@@ -2460,18 +2460,19 @@ function actionBarHtml(b, u, canAct, actor) {
       const mode = EXPLICIT_ATTACK.includes(u.mode) ? u.mode : defaultMode(actor, en);
       const pr = T.previewShot(b, actor, en, mode);
       const nm = (defOf(actor.hero).abilities.find((a) => a.id === mode) || {}).name || (mode === 'melee' ? 'Strike' : 'Shoot');
+      const infoBtn = `<button class="btn dim tabinfo ${u.inspectCard ? 'on' : ''}" data-act="toggleInspectCard" aria-label="Target info" title="Target info">i</button>`;
       if (pr && pr.ok) {
         const band = pr.chance >= 75 ? 'hi' : pr.chance >= 50 ? 'mid' : 'lo';
         const dmg = pr.dmg ? `${pr.dmg[0]}–${pr.dmg[1]} dmg` : '';
-        out.push(`<button class="btn red tabatk" data-act="tconfirm" data-uid="${en.uid}"><span class="tabico">${abilityIcon(mode === 'melee' ? strikeIconKind(actor) : (ICONS[mode] ? mode : 'shot'))}</span><b>${esc(nm)}</b><span class="tabpct ${band}">${pr.chance}%</span><span class="tabdmg">${dmg}</span></button><span class="tabwarn dim">on ${esc(defOf(en.hero).name)}${pr.flanked ? ` · <b class="green">flanked: +${T.FLANK_CRIT}% crit</b>` : ''}</span>${oddsBreakdownHtml(pr, true)}`);
+        out.push(`<button class="btn red tabatk" data-act="tconfirm" data-uid="${en.uid}"><span class="tabico">${abilityIcon(mode === 'melee' ? strikeIconKind(actor) : (ICONS[mode] ? mode : 'shot'))}</span><b>${esc(nm)}</b><span class="tabpct ${band}">${pr.chance}%</span>${dmg ? `<span class="tabdmg">· ${dmg}</span>` : ''}</button>${infoBtn}`);
       } else {
-        out.push(`<span class="tabwarn">${esc((pr && pr.reason) || 'Out of reach')}: move closer or pick another target</span>`);
+        out.push(`<span class="tabwarn">${esc((pr && pr.reason) || 'Out of reach')}</span>${infoBtn}`);
       }
     }
   }
-  if (!pv && u.undo && u.undo.uid === actor.uid) out.push(`<button class="btn dim tabundo" data-act="tundo">↶ Undo move</button>`);
+  if (!pv && u.undo && u.undo.uid === actor.uid) out.push(`<button class="btn dim tabundo" data-act="tundo">↶ Undo</button>`);
   if (!out.length) return '';
-  return `<div class="tabar">${out.join('')}</div>`;
+  return `<div class="tabar ${!pv ? 'compact' : ''}">${out.join('')}</div>`;
 }
 
 // The XCOM-style panel for the inspected piece: vitals, every buff and debuff in plain words.
@@ -2506,6 +2507,8 @@ function tagExplain(kind, d, cls, foe) {
 function inspectHtml(b, u) {
   const un = u.inspect && b.units.find((x) => x.uid === u.inspect);
   if (!un) return '';
+  // v0.27.2: keep the big right-hand enemy stats card hidden when aiming unless the player taps the Info (i) button
+  if (un.side === 'enemy' && !u.inspectCard) return '';
   const d = defOf(un.hero), cls = classOf(d);
   const sts = T.statusesOf(b, un);
   const gun = T.gunOf(un), mel = un.mel;
@@ -3004,7 +3007,7 @@ async function doAct(ctx, action, opts = {}) {
   const b = ctx.state.tactics, u = ui(ctx);
   if (!b || u.busy) return null;
   u.busy = 1;
-  u.preview = null;
+  u.preview = null; u.inspectCard = false;
   if (!ctx.fast) ctx.render(); u.undo = null;
   const snap = opts.undoable ? JSON.stringify(b, (k, v) => (k === 'anim' ? undefined : v)) : null;
   if (action && action.type && action.type !== 'move' && action.type !== 'end') {
@@ -3464,11 +3467,11 @@ function lesson1(b, u, a) {
       if (pv) {
         const r = recTile(b, a, f), off = r && (r.x !== u.preview.x || r.y !== u.preview.y);
         const cov = pv.cover >= 2 ? `<b>Full cover</b> against ${nm(f)} there (−40 to hit).` : pv.cover ? `<b>Half cover</b> against ${nm(f)} there (−20 to hit). Cover only works on the side it faces.` : `No cover from ${nm(f)} there` + (off ? ': the glowing tile has some.' : '.');
-        return { id: 'l-preview', lesson: 1, glow: '.tabgo', spot: off ? r : null, html: `The <b>move preview</b>: the route and its cost (<b>${pv.cost} AP</b>). ${cov} Tap <b>Move here</b>.` };
+        return { id: 'l-preview', lesson: 1, glow: '.tabgo', spot: off ? r : null, html: `${pv.cost} AP move (${pv.cover >= 2 ? 'full cover' : pv.cover ? 'half cover' : 'open'}). Tap <b>Move here</b>.` };
       }
     } else if (b.turn === 1 && !a.acted && a.ap >= 1 && L.tiles) {
       const r = recTile(b, a, f);
-      return { id: 'l-tiles2', lesson: 1, spot: r, html: `Tap a blue tile to preview the move. The glowing one is behind cover.` };
+      return { id: 'l-tiles2', lesson: 1, spot: r, html: `Tap a blue tile to move (glowing = cover).` };
     }
   }
   // 4. attacks: Shoot / Strike, the hit %, then Pounce
@@ -3481,14 +3484,14 @@ function lesson1(b, u, a) {
       const pr = T.previewShot(b, a, f, k);
       if (pr && pr.ok) {
         const why = pr.cover ? `${nm(f)}’s cover lowers it: get round its side to flank him.` : `${nm(f)} has no cover from this side: flanked, +${T.FLANK_AIM} to hit and +${T.FLANK_CRIT}% crit.`;
-        return { id: 'l-odds-' + k, lesson: 1, glow: '.tabatk', html: `<b>${pr.chance}%</b> is your <b>hit chance</b>. Aim, cover and range change it; ${why} Tap the red <b>${ATK_NAME[k]}</b> button.` };
+        return { id: 'l-odds-' + k, lesson: 1, glow: '.tabatk', html: `${nm(f)} is ${pr.cover ? 'in cover' : '<b>flanked</b>'}. Tap <b>${ATK_NAME[k]}</b>.` };
       }
     }
-    if (mode === k && u.modePicked) return { id: 'l-aim-' + k, lesson: 1, spot: { x: f.x, y: f.y }, html: `Now tap <b>${nm(f)}</b> to aim at him and see your odds.` };
+    if (mode === k && u.modePicked) return { id: 'l-aim-' + k, lesson: 1, spot: { x: f.x, y: f.y }, html: `Tap <b>${nm(f)}</b> to aim.` };
     const what = k === 'shot' ? `<b>Shoot</b> (2 AP) fires ${nm(a)}’s revolver from range. Uses a bullet.`
       : k === 'melee' ? `He’s right next to you. <b>Strike</b> (2 AP) hits with ${nm(a)}’s melee weapon, and each hit heals him 1 HP.`
         : `<b>Pounce</b> (2 AP) is ready. ${PLAIN.pounce}`;
-    return { id: 'l-atk-' + k, lesson: 1, glow: `.tabl[data-mode="${k}"]`, html: `${what} Tap <b>${ATK_NAME[k]}</b>.` };
+    return { id: 'l-atk-' + k, lesson: 1, glow: `.tabl[data-mode="${k}"]`, html: `Tap <b>${ATK_NAME[k]}</b> (${k === 'shot' ? '2 AP, ranged' : k === 'melee' ? '2 AP, melee' : '2 AP, leap'}).` };
   }
   // 4b. rival out of Pounce reach on a later turn: walk to a glowing tile first (one that flanks him if possible)
   if (b.turn > 1 && !L['atk-pounce'] && !a.acted && a.ap >= 3 && !T.cooldownLeft(a, 'pounce') && !(u.preview)) {
@@ -3501,7 +3504,7 @@ function lesson1(b, u, a) {
       const sc = (pr.flanked ? 30 : 0) + pr.chance - d * 5;
       if (sc > bs) { bs = sc; best = { x, y, fl: pr.flanked }; }
     }
-    if (best) return { id: 'l-close', lesson: 1, spot: { x: best.x, y: best.y }, html: `${nm(f)} is out of <b>Pounce</b> reach (4 tiles). Walk to the glowing tile${best.fl ? `: it’s round his side, so he’s <b>flanked</b> (no cover, +${T.FLANK_AIM} to hit, +${T.FLANK_CRIT}% crit)` : ''}.` };
+    if (best) return { id: 'l-close', lesson: 1, spot: { x: best.x, y: best.y }, html: `Move to the glowing tile to get in <b>Pounce</b> range.` };
   }
   if (u.preview && b.turn > 1 && !L['atk-pounce'] && !a.acted && !a.moved) {
     const pv = movePreview(u, b, a, u.preview.x, u.preview.y);
@@ -3509,7 +3512,7 @@ function lesson1(b, u, a) {
   }
   // 5. End turn
   if (!L.end && (a.ap <= 0 || (a.ap < 2 && (a.moved || a.acted)))) {
-    return { id: 'l-end', lesson: 1, glow: '[data-act="endTacticsTurn"]', html: `${a.ap > 0 ? `${a.ap} AP left: not enough to attack.` : 'Out of AP.'} Tap <b>End turn</b>. Leftover AP is lost, and the next piece in the turn order goes.` };
+    return { id: 'l-end', lesson: 1, glow: '[data-act="endTacticsTurn"]', html: `Out of AP. Tap <b>End turn</b>.` };
   }
   return null;
 }
@@ -3559,7 +3562,7 @@ export const ADV_STEPS = [
       if (f) { const pr = T.previewShot(b, a, f, EXPLICIT_ATTACK.includes(u.mode) ? u.mode : defaultMode(a, f)); if (pr && pr.ok && pr.flanked && !pr.melee) return true; }
       return !!((pvOf(b, u, a) || {}).threats || []).some((t) => t.flank && !t.melee);
     },
-    html: ({ b, u }) => { const f = u.inspect && b.units.find((q) => q.uid === u.inspect && q.side === 'enemy'); return f ? `<b>Flanked:</b> nothing between Rook and ${nm(f)}, so no cover: <b>+${T.FLANK_AIM}</b> to hit. Flanking also gives <b>+${T.FLANK_CRIT}% crit</b>: get round the side of their cover.` : '<b>Flanked:</b> a rival has no cover between him and that tile, so he gets <b>+10</b> to hit Rook there. Keep cover between you.'; } },
+    html: ({ b, u }) => { const f = u.inspect && b.units.find((q) => q.uid === u.inspect && q.side === 'enemy'); return f ? `<b>${nm(f)} is flanked</b> (+${T.FLANK_AIM} aim, +${T.FLANK_CRIT}% crit).` : '<b>Flanked tile:</b> stay behind cover.'; } },
   { id: 'adv-status',
     when: ({ b }) => b.intro === 2 && b.units.some((q) => q.hp > 0 && T.statusesOf(b, q).some((s) => DEBUFFS.includes(s.id))),
     spot: ({ b }) => { const q = b.units.find((x) => x.hp > 0 && T.statusesOf(b, x).some((s) => DEBUFFS.includes(s.id))); return q ? { x: q.x, y: q.y } : null; },
@@ -3590,7 +3593,7 @@ export const ADV_STEPS = [
   { id: 'loot-drop',
     when: ({ b }) => (b.drops || []).length,
     spot: ({ b }) => { const d = (b.drops || [])[0]; return d ? { x: d.x, y: d.y } : null; },
-    html: () => 'A fallen rival dropped <b>ammo</b> and <b>salvage</b>. Walk onto the pouch to pick them up.' },
+    html: () => 'Walk onto the pouch to grab <b>ammo &amp; salvage</b>.' },
 ];
 
 function battleHint(b, u, actor) {
@@ -3614,18 +3617,20 @@ function newSkillHint(b, u, a) {
     if (STARTER_SKILLS.includes(ab.id) || BASIC.includes(ab.kind) && STARTER_SKILLS.includes(ab.kind)) continue;
     const id = 'skill-' + ab.id;
     if (seen[id] || off[id] || ab.gear || T.cooldownLeft(a, ab.id) > 0 || a.ap < (ab.ap || 0)) continue;
-    return { id, once: true, glow: `.tabl[data-mode="${ab.id}"]`, html: `New skill: <b>${esc(ab.name)}</b> (${ab.ap} AP). ${esc(shortText(plainOf(ab)))}. Tap it to see how it works.` };
+    return { id, once: true, glow: `.tabl[data-mode="${ab.id}"]`, html: `New skill: <b>${esc(ab.name)}</b> (${ab.ap} AP).` };
   }
   if ((a.medkits || 0) > 0 && a.ap >= 2 && !seen['skill-medkit'] && !off['skill-medkit']) {
-    return { id: 'skill-medkit', once: true, glow: '.tabl[data-mode="medkit"]', html: `New kit: <b>Medkit</b> (2 AP). Heals ${nm(a)} or an ally next to him. Tap it to see how it works.` };
+    return { id: 'skill-medkit', once: true, glow: '.tabl[data-mode="medkit"]', html: `<b>Medkit</b> (2 AP) heals an ally.` };
   }
   return null;
 }
 
 // which tip shows now: the docks lesson in Mission 1 and the Street lesson keep their teaching tips; every later
 // fight only shows the Mission 2 notes / once-only new-mechanic notes and a once-only callout for a new skill
+// v0.27.2: floating combat tutorial tips only appear in the first 3 missions (Prologue 1-3 / tutorial).
+const inFirstThreeMissions = (b) => !!(b && (b.tutorial || b.intro === 1 || b.intro === 2 || b.intro === 3 || /^Prologue [123]\/5/.test(b.label || '')));
 function pickHint(b, u, actor) {
-  if (u.touring) return null;
+  if (u.touring || !inFirstThreeMissions(b)) return null;
   if (b.intro === 1) return lesson1(b, u, actor) || coach(b, u);
   if (b.tutorial) return battleHint(b, u, actor) || coach(b, u);
   if (b.pvp || b.status !== 'active' || !actor || actor.side !== 'player' || b.side !== 'player' || u.busy) return null;
@@ -3969,8 +3974,14 @@ export const actions = {
     const u = ui(ctx); if (!u.sel) return;
     doAct(ctx, { type: 'hunker', uid: u.sel });
   },
-  endTacticsTurn(ctx) { ui(ctx).inspect = null; doAct(ctx, { type: 'endTurn' }); },
-  closeInspect(ctx) { const u = ui(ctx); u.inspect = null; u.tagTip = null; ctx.render(); },
+  endTacticsTurn(ctx) { const u = ui(ctx); u.inspect = null; u.inspectCard = false; doAct(ctx, { type: 'endTurn' }); },
+  toggleInspectCard(ctx) { const u = ui(ctx); u.inspectCard = !u.inspectCard; u.tagTip = null; ctx.render(); },
+  closeInspect(ctx) {
+    const u = ui(ctx), b = ctx.state.tactics;
+    const un = b && u.inspect && b.units.find((x) => x.uid === u.inspect);
+    if (un && un.side === 'enemy' && u.inspectCard) { u.inspectCard = false; u.tagTip = null; ctx.render(); return; }
+    u.inspect = null; u.inspectCard = false; u.tagTip = null; ctx.render();
+  },
   tinfoTag(ctx, el) { const u = ui(ctx), t = el.dataset.tag; u.tagTip = u.tagTip === t ? null : t; ctx.render(); },
   dismissHint(ctx, el) {
     const u = ui(ctx);
