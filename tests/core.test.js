@@ -2216,3 +2216,31 @@ test('v0.27.1 dropped ammo/salvage pouches collect when walking onto or passing 
   assert.ok(p.ammo > 2, 'ammo increased from collected pouch');
   assert.ok((b.salvage || []).length >= 1, 'salvage recorded from collected pouch');
 });
+
+test('v0.27.4 directional red Overwatch cone costs 3 AP and only fires inside narrow forward cone', () => {
+  const b = T.startBattle({ map: tutorialMap(), player: ['rook'], enemy: ['hook', 'slab'], seed: 41 });
+  const r = b.units.find((u) => u.side === 'player');
+  const h = b.units.find((u) => u.side === 'enemy' && u.hero === 'hook');
+  // 1. Costs 3 AP: 2 AP fails, 3 AP succeeds
+  r.ap = 2; b.acting = r.uid; b.side = 'player';
+  assert.ok(!T.apply(b, { type: 'overwatch', uid: r.uid, dir: 0 }).ok, 'Overwatch must fail with only 2 AP');
+  r.ap = 3;
+  const setRes = T.apply(b, { type: 'overwatch', uid: r.uid, dir: 0 });
+  assert.ok(setRes.ok, 'Overwatch succeeds with 3 AP');
+  assert.strictEqual(r.ap, 0, 'Overwatch spends 3 AP');
+  assert.strictEqual(r.overwatch, true);
+
+  // 2. Directional cone check: Hook watches straight EAST (dir = 0) from (6, 9), Rook walks WEST of Hook -> NO trigger
+  r.overwatch = false; r.ap = 4; r.x = 3; r.y = 9;
+  h.x = 6; h.y = 9; h.overwatch = true; h.overwatchDir = 0; h.ammo = 6;
+  const safeMove = T.apply(b, { type: 'move', uid: r.uid, x: 4, y: 9 });
+  assert.ok(safeMove.ok, 'flanking outside cone succeeds');
+  assert.strictEqual((safeMove.events || []).filter((e) => e.typ === 'overwatch' || (e.typ === 'shot' && e.mode === 'overwatch')).length, 0, 'stepping behind/outside cone must NOT trigger Overwatch');
+  assert.strictEqual(h.overwatch, true, 'Overwatch stays armed when flanked outside cone');
+
+  // 3. Now Hook watches WEST (dir = Math.PI) toward Rook -> stepping inside cone DOES trigger Overwatch
+  h.overwatchDir = Math.PI; r.ap = 4;
+  const hitMove = T.apply(b, { type: 'move', uid: r.uid, x: 5, y: 9 });
+  assert.ok(hitMove.ok);
+  assert.strictEqual((hitMove.events || []).filter((e) => e.typ === 'overwatch' || (e.typ === 'shot' && e.mode === 'overwatch')).length, 1, 'stepping inside narrow cone triggers Overwatch');
+});

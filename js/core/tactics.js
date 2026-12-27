@@ -179,6 +179,40 @@ export function previewUtil(b, att, def, mode) {
   return { ...base, ok: true, chance: 100, reason: '' };
 }
 
+
+// v0.27.4: Overwatch is a narrow one-directional watch cone (±26° = 52° total) costing 3 AP.
+export const OVERWATCH_AP = 3;
+export const OVERWATCH_HALF_ANGLE = (26 * Math.PI) / 180;
+
+export function defaultOverwatchAngle(b, u) {
+  const foes = (b.units || []).filter((q) => q.hp > 0 && q.side !== u.side && !q.hidden);
+  if (foes.length) {
+    let best = foes[0], bd = Infinity;
+    for (const f of foes) {
+      const d = Math.hypot(f.x - u.x, f.y - u.y);
+      if (d < bd) { bd = d; best = f; }
+    }
+    return Math.atan2(best.y - u.y, best.x - u.x);
+  }
+  return u.side === 'enemy' ? Math.PI : 0;
+}
+
+export function inOverwatchCone(b, watcher, tx, ty) {
+  if (!watcher || watcher.hp <= 0 || !watcher.overwatch || watcher.blinded) return false;
+  const gun = gunOf(watcher);
+  if (!gun || (watcher.ammo || 0) <= 0) return false;
+  const dx = tx - watcher.x, dy = ty - watcher.y;
+  if (dx === 0 && dy === 0) return false;
+  const R = gun.range + (watcher.rangeBonus || 0);
+  if (Math.abs(dx) + Math.abs(dy) > R) return false;
+  const dir = watcher.overwatchDir != null ? watcher.overwatchDir : defaultOverwatchAngle(b, watcher);
+  let diff = Math.atan2(dy, dx) - dir;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  if (Math.abs(diff) > OVERWATCH_HALF_ANGLE + 0.02) return false;
+  return hasLOS(b, watcher.x, watcher.y, tx, ty);
+}
+
 export function previewShot(b, att, def, mode = 'shot') {
   if (!att || !def || att.hp <= 0 || def.hp <= 0) return null;
   if (UTIL_FOE.includes(mode)) return previewUtil(b, att, def, mode);
@@ -353,7 +387,7 @@ function freshUnit(hero, side, x, y, uid, opts = {}) {
     speed: st.speed, init: 0, classId: d.classId || '',
     ammo: opts.ammo == null ? (side === 'enemy' ? 8 : 0) : opts.ammo,
     medkits: opts.medkits || 0, bandages: side === 'player' ? opts.bandages || 0 : 0, kills: 0, paint: opts.paint || 'standard',
-    overwatch: false, moved: 0, acted: 0, fired: 0, lastFired: 0,
+    overwatch: false, overwatchDir: null, moved: 0, acted: 0, fired: 0, lastFired: 0,
     suppressed: 0, fortify: 0, venom: 0, dashUsed: 0, rollUsed: 0, sprint: 0,
     ko: 0, facing: side === 'player' ? 0 : 2,
     // v0.19 statuses (Blinded, Marked, Exposed, Hidden, Slowed, Jammed, Paid off, Stimmed, guard links)
@@ -494,16 +528,16 @@ function stepMove(b, u, path) {
       u.hp -= dmg; u.slowed = 2; // tripped on their own turn: limps through the next one too
       log(b, `${nameOf(u)} hits a tripwire (-${dmg}).`);
       const ev = { typ: 'trap', uid: u.uid, x: u.x, y: u.y, dmg, by: tr.uid, halted: 1 };
-      if (u.hp <= 0) { u.ko = 1; u.overwatch = false; ev.ko = 1; onKo(b, u); log(b, `${nameOf(u)} is down.`); checkEnd(b); }
+      if (u.hp <= 0) { u.ko = 1; u.overwatch = false; u.overwatchDir = null; ev.ko = 1; onKo(b, u); log(b, `${nameOf(u)} is down.`); checkEnd(b); }
       events.push(ev);
       return events;
     }
-    // overwatch reactions from enemies who can see this tile (Hidden pieces slip past; Blinded can't watch)
-    const ows = u.hidden ? [] : b.units.filter((o) => o.hp > 0 && o.side !== u.side && o.overwatch && !o.blinded);
+    // v0.27.4: overwatch reactions only trigger inside the watcher's narrow directional cone + LOS
+    const ows = u.hidden ? [] : b.units.filter((o) => o.hp > 0 && o.side !== u.side && o.overwatch && !o.blinded && inOverwatchCone(b, o, u.x, u.y));
     for (const o of ows) {
       const prev = previewShot(b, o, u, 'overwatch');
       if (prev && prev.ok) {
-        o.overwatch = false;
+        o.overwatch = false; o.overwatchDir = null;
         const ev = resolveHit(b, o, u, 'overwatch', prev);
         events.push({ typ: 'overwatch', uid: o.uid, target: u.uid, ...ev });
         if (u.hp <= 0) return events;
@@ -882,10 +916,15 @@ export function apply(b, action) {
 
   if (action.type === 'overwatch') {
     if (u.blinded) return { ok: false, reason: 'Blinded: cannot set Overwatch' };
-    if (!spend(u, 2)) return { ok: false, reason: 'Not enough AP' };
-    u.overwatch = true; u.acted = 1;
-    log(b, `${nameOf(u)} watches the street.`);
-    return { ok: true, events: [{ typ: 'overwatch', uid: u.uid }], status: b.status };
+    if (!spend(u, OVERWATCH_AP)) return { ok: false, reason: 'Not enough AP' };
+    const dir = Number.isFinite(action.dir)
+      ? action.dir
+      : (action.x != null && action.y != null && (action.x !== u.x || action.y !== u.y))
+        ? Math.atan2(action.y - u.y, action.x - u.x)
+        : defaultOverwatchAngle(b, u);
+    u.overwatch = true; u.overwatchDir = dir; u.acted = 1;
+    log(b, `${nameOf(u)} watches a narrow lane.`);
+    return { ok: true, events: [{ typ: 'overwatch', uid: u.uid, dir }], status: b.status };
   }
 
   if (action.type === 'dash') {
@@ -1057,7 +1096,7 @@ function startUnitTurn(b, u) {
   u.ap = u.maxAp;
   u.moved = 0; u.acted = 0; u.dashUsed = 0; u.rollUsed = 0; u.sprint = 0;
   u.move = (u.baseMove || d.move);
-  u.overwatch = false;
+  u.overwatch = false; u.overwatchDir = null;
   u.fortify = 0; u.brace = 0;
   // v0.19: the guard steps off, stims and radio calls land, a hamstrung or tripped piece limps
   if (u.guarding) { const g = b.units.find((o) => o.uid === u.guarding); if (g && g.guardedBy === u.uid) g.guardedBy = null; u.guarding = null; }
@@ -1391,7 +1430,7 @@ export function think(b) {
       const sc = approachScore(b, u, x, y, foes) - cost * 2;
       consider({ type: 'move', uid: u.uid, x, y }, sc);
     }
-    if (u.ap >= 2 && u.acted === 0 && !u.blinded) consider({ type: 'overwatch', uid: u.uid }, 12);
+    if (u.ap >= OVERWATCH_AP && u.acted === 0 && !u.blinded) consider({ type: 'overwatch', uid: u.uid }, 12);
   }
   // An operator with no rounds left can only win up close. If nothing better came up (e.g. a fence
   // makes the straight-line approach look bad), walk the real path toward the nearest foe.
@@ -1406,7 +1445,7 @@ export function think(b) {
   // Don't wander for a tiny score; if the best is a weak shuffle, overwatch or end.
   if (best.type === 'move' && bestScore < 8) {
     const u = mine.find((x) => x.uid === best.uid);
-    if (u && u.ap >= 2 && !u.blinded) return { type: 'overwatch', uid: u.uid };
+    if (u && u.ap >= OVERWATCH_AP && !u.blinded) return { type: 'overwatch', uid: u.uid };
     return { type: 'endTurn' };
   }
   return best;

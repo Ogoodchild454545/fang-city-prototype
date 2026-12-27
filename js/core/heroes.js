@@ -163,7 +163,7 @@ export const HEROES = {
     weapon: { name: 'Long rifle', dmg: [4, 6], range: 11, typ: 'rifle' },
     abilities: [
       { id: 'aimed', name: 'Aimed Shot', ap: 3, kind: 'aimed', text: '+25% hit. Best when she has not moved.' },
-      { id: 'overwatch', name: 'Overwatch', ap: 2, kind: 'overwatch', text: 'Shoot the first foe who moves in range.' },
+      { id: 'overwatch', name: 'Overwatch', ap: 3, kind: 'overwatch', text: 'Watch a narrow cone; shoot the first foe who moves into it.' },
     ],
     passive: { id: 'cold', name: 'Cold Eye', text: '+15% crit if Lumen has not moved this turn.' },
     classId: 'sniper',
@@ -522,7 +522,7 @@ export const RIVALS = {
     weapon: { name: 'Pistol', dmg: [2, 3], range: 6, typ: 'pistol' },
     abilities: [
       { id: 'shot', name: 'Shot', ap: 2, kind: 'shot', text: '' },
-      { id: 'overwatch', name: 'Overwatch', ap: 2, kind: 'overwatch', text: '' },
+      { id: 'overwatch', name: 'Overwatch', ap: 3, kind: 'overwatch', text: '' },
     ],
     classId: 'assault',
     passive: { id: 'none', name: '', text: '' },
@@ -600,7 +600,7 @@ export const RIVALS = {
     weapon: { name: 'Carbine', dmg: [3, 5], range: 8, typ: 'rifle' },
     abilities: [
       { id: 'shot', name: 'Snap Shot', ap: 2, kind: 'shot', text: '' },
-      { id: 'overwatch', name: 'Overwatch', ap: 2, kind: 'overwatch', text: '' },
+      { id: 'overwatch', name: 'Overwatch', ap: 3, kind: 'overwatch', text: '' },
     ],
     classId: 'assault',
     passive: { id: 'pack', name: 'Pack Sense', text: '+15% hit with a nearby ally.' },
@@ -613,7 +613,7 @@ export const RIVALS = {
     weapon: { name: 'Long rifle', dmg: [4, 6], range: 11, typ: 'rifle' },
     abilities: [
       { id: 'aimed', name: 'Aimed Shot', ap: 3, kind: 'aimed', text: '' },
-      { id: 'overwatch', name: 'Overwatch', ap: 2, kind: 'overwatch', text: '' },
+      { id: 'overwatch', name: 'Overwatch', ap: 3, kind: 'overwatch', text: '' },
     ],
     classId: 'sniper',
     passive: { id: 'cold', name: 'Cold Eye', text: '+15% crit if she has not moved.' },
@@ -657,7 +657,7 @@ export const GRUNTS = {
     weapon: { name: 'Carbine', dmg: [2, 4], range: 7, typ: 'rifle' },
     abilities: [
       { id: 'shot', name: 'Shot', ap: 2, kind: 'shot', text: '' },
-      { id: 'overwatch', name: 'Overwatch', ap: 2, kind: 'overwatch', text: '' },
+      { id: 'overwatch', name: 'Overwatch', ap: 3, kind: 'overwatch', text: '' },
     ],
     classId: 'sniper',
     passive: { id: 'none', name: '', text: '' },
@@ -676,7 +676,7 @@ export const HELIX_BOSSES = {
       { id: 'shot', name: 'Riot shotgun', ap: 2, kind: 'shot', text: '' },
       { id: 'melee', name: 'Horn Strike', ap: 2, kind: 'melee', range: 1, melee: true, text: '' },
       { id: 'pounce', name: 'Gore Charge', ap: 2, kind: 'pounce', range: 4, cd: 3, aim: 5, dmgAdd: 2, melee: true, text: '' },
-      { id: 'overwatch', name: 'Overwatch', ap: 2, kind: 'overwatch', text: '' },
+      { id: 'overwatch', name: 'Overwatch', ap: 3, kind: 'overwatch', text: '' },
     ],
     classId: 'tank',
     passive: { id: 'none', name: '', text: '' },

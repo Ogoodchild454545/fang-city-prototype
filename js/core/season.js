@@ -1,6 +1,6 @@
 // v0.24.0 Seasons. Season 1 is a 5-mission prologue: missions 1-2 are the intro fights (js/ui/intro.js),
 // 3-5 are built here, each teaching one new thing and harder each time. Later seasons hold 10 missions each.
-import { startBattle, packFromState, gunOf } from './tactics.js';
+import { startBattle, packFromState, gunOf, defaultOverwatchAngle } from './tactics.js';
 import { opMap } from './ops.js';
 import { grantHero } from './heroes.js';
 import { TAUGHT_BY, buildLock } from './prologue-locks.js';
@@ -80,7 +80,7 @@ export function startMission(s, n, seed) {
   for (const u of b.units) if (u.side === 'player' && !s.heroes.owned[u.hero]) u.lent = 1;
   // Helix sets traps: guns that start the fight on Overwatch
   let ow = m.ow || 0;
-  for (const u of b.units) if (ow > 0 && u.side === 'enemy' && u.hero !== m.boss && gunOf(u)) { u.overwatch = true; ow--; }
+  for (const u of b.units) if (ow > 0 && u.side === 'enemy' && u.hero !== m.boss && gunOf(u)) { u.overwatch = true; u.overwatchDir = defaultOverwatchAngle(b, u); ow--; }
   return b;
 }
 

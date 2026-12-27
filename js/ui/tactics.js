@@ -110,17 +110,15 @@ function MANH(ax, ay, bx, by) { return Math.abs(ax - bx) + Math.abs(ay - by); }
 export function overwatchZones(b) {
   const out = new Map();
   for (const o of b.units) {
-    if (o.hp <= 0 || !o.overwatch) continue;
+    if (o.hp <= 0 || !o.overwatch || o.blinded) continue;
     const gun = T.gunOf(o);
     if (!gun || (o.ammo || 0) <= 0) continue;
     const R = gun.range + (o.rangeBonus || 0);
     for (let y = Math.max(0, o.y - R); y <= Math.min(b.map.h - 1, o.y + R); y++) {
       for (let x = Math.max(0, o.x - R); x <= Math.min(b.map.w - 1, o.x + R); x++) {
-        const d = MANH(o.x, o.y, x, y);
-        if (d < 1 || d > R) continue;
         const t = tile(b.map, x, y);
         if (!t || t.block) continue;
-        if (!T.hasLOS(b, o.x, o.y, x, y)) continue;
+        if (!T.inOverwatchCone(b, o, x, y)) continue;
         const k = `${x},${y}`;
         let e = out.get(k); if (!e) { e = { foe: [], mine: [] }; out.set(k, e); }
         (o.side === 'enemy' ? e.foe : e.mine).push(o.uid);
@@ -131,7 +129,7 @@ export function overwatchZones(b) {
 }
 function cachedZones(u, b) {
   let key = boardKey(b);
-  for (const o of b.units) if (o.overwatch) key += '|ow' + o.uid + (o.ammo || 0);
+  for (const o of b.units) if (o.overwatch) key += '|ow' + o.uid + (o.ammo || 0) + ':' + Math.round((o.overwatchDir || 0) * 100);
   if (u._owKey !== key) { u._owKey = key; u._ow = overwatchZones(b); }
   return u._ow;
 }
@@ -655,6 +653,97 @@ function drawWartalesRange(g, b, reach, sel, pv, z, now) {
     if (!bestDir || !bestCov) continue;
     const wp = toWorld(x + bestDir[0] * 0.34, y + bestDir[1] * 0.34);
     drawMiniShield(wp.x * z, (wp.y - 3.2) * z, bestCov, isDest);
+  }
+}
+
+
+// v0.27.4: Narrow one-directional RED Overwatch cones in true isometric ground-plane perspective (replaces jagged yellow tiles).
+function drawOneOwCone(g, b, watcher, dir, R, isEnemy, isPreview, z, now) {
+  const m = b.map;
+  const sc = Dock.projection() ? z * Dock.projScale() * 0.65 : z;
+  const half = T.OVERWATCH_HALF_ANGLE;
+  const rays = 36;
+  const oW = toWorld(watcher.x, watcher.y);
+  const ox = oW.x * z, oy = oW.y * z;
+  const tips = [];
+
+  for (let i = 0; i <= rays; i++) {
+    const a = dir - half + (i / rays) * (half * 2);
+    const ca = Math.cos(a), sa = Math.sin(a);
+    let dist = 0;
+    const step = 0.14;
+    while (dist < R) {
+      const nd = Math.min(R, dist + step);
+      const gx = watcher.x + ca * nd;
+      const gy = watcher.y + sa * nd;
+      const tx = Math.round(gx), ty = Math.round(gy);
+      if (tx < 0 || ty < 0 || tx >= m.w || ty >= m.h) break;
+      if (tx !== watcher.x || ty !== watcher.y) {
+        const t = tile(m, tx, ty);
+        if (!t || t.block) break;
+      }
+      dist = nd;
+    }
+    const tw = toWorld(watcher.x + ca * dist, watcher.y + sa * dist);
+    tips.push([tw.x * z, tw.y * z]);
+  }
+  if (tips.length < 2) return;
+
+  const pulse = 0.5 + 0.5 * Math.sin(now / 480);
+  const farTip = tips[Math.floor(tips.length / 2)];
+  const radPx = Math.max(24 * sc, Math.hypot(farTip[0] - ox, farTip[1] - oy));
+
+  g.save();
+  g.beginPath();
+  g.moveTo(ox, oy);
+  for (const [px, py] of tips) g.lineTo(px, py);
+  g.closePath();
+
+  const grad = g.createRadialGradient(ox, oy, 4 * sc, ox, oy, radPx);
+  if (isEnemy) {
+    grad.addColorStop(0, `rgba(235, 38, 38, ${0.30 + 0.05 * pulse})`);
+    grad.addColorStop(0.65, `rgba(220, 32, 32, ${0.18 + 0.04 * pulse})`);
+    grad.addColorStop(1, 'rgba(200, 24, 24, 0.08)');
+  } else {
+    grad.addColorStop(0, isPreview ? 'rgba(255, 82, 62, 0.30)' : 'rgba(240, 72, 58, 0.24)');
+    grad.addColorStop(0.65, isPreview ? 'rgba(235, 62, 48, 0.18)' : 'rgba(225, 58, 48, 0.14)');
+    grad.addColorStop(1, 'rgba(210, 42, 38, 0.06)');
+  }
+  g.fillStyle = grad;
+  g.fill();
+
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.strokeStyle = isEnemy ? 'rgba(255, 48, 42, 0.28)' : 'rgba(255, 95, 72, 0.28)';
+  g.lineWidth = 4.8 * sc;
+  g.stroke();
+
+  g.strokeStyle = isEnemy
+    ? `rgba(255, 74, 64, ${0.78 + 0.14 * pulse})`
+    : (isPreview ? 'rgba(255, 118, 92, 0.92)' : 'rgba(255, 92, 76, 0.84)');
+  g.lineWidth = (isPreview ? 1.85 : 1.55) * sc;
+  if (isPreview) g.setLineDash([4.5 * sc, 3.5 * sc]);
+  g.stroke();
+  g.setLineDash([]);
+  g.restore();
+}
+
+function drawOverwatchCones(g, b, u, sel, z, now) {
+  for (const o of b.units) {
+    if (o.hp <= 0 || !o.overwatch || o.blinded) continue;
+    const gun = T.gunOf(o);
+    if (!gun || (o.ammo || 0) <= 0) continue;
+    const R = Math.min(gun.range + (o.rangeBonus || 0), 6.2);
+    const dir = o.overwatchDir != null ? o.overwatchDir : T.defaultOverwatchAngle(b, o);
+    drawOneOwCone(g, b, o, dir, R, o.side === 'enemy', false, z, now);
+  }
+  if (sel && sel.side === 'player' && u.mode === 'overwatch' && b.side === 'player' && !u.busy) {
+    const gun = T.gunOf(sel);
+    if (gun && (sel.ammo || 0) > 0) {
+      const R = Math.min(gun.range + (sel.rangeBonus || 0), 6.2);
+      const dir = Number.isFinite(u.owDir) ? u.owDir : T.defaultOverwatchAngle(b, sel);
+      drawOneOwCone(g, b, sel, dir, R, false, true, z, now);
+    }
   }
 }
 
@@ -1568,7 +1657,7 @@ function drawApPips(g, cx, y, z, cur, max, cost) {
 
 function modeApCost(mode, def) {
   if (!mode) return 0;
-  if (mode === 'aimed') return 3;
+  if (mode === 'aimed' || mode === 'overwatch') return 3;
   if (mode === 'hunker' || mode === 'fortify') return 1;
   if (mode === 'medkit' || mode === 'bandage') return 2;
   if (mode === 'overwatch' || mode === 'dash' || mode === 'sprint') return 2;
@@ -1813,6 +1902,7 @@ function draw(ctx) {
   Dock.prepMap(b.map);
   Dock.drawYardLive(g, b.map, z, now);
   if (u.fx) Vfx.drawDecals(g, u.fx, z, b.map.backdrop ? Math.min(1.85, Dock.projScale() * 0.78) : 1);
+  drawOverwatchCones(g, b, u, sel, z, now);
   if (reach && sel) {
     drawWartalesRange(g, b, reach, sel, pv, z, now);
   }
@@ -1823,7 +1913,7 @@ function draw(ctx) {
     const t = tile(b.map, c.x, c.y);
     const sx = c.wx * z, sy = c.wy * z;
     const oz = owz.size ? owz.get(c.k) : null;
-    if (oz) drawOwTile(g, sx, sy, z, now, oz.foe.length > 0, oz.mine.length > 0, c.x, c.y, (qx, qy) => { const e = owz.get(`${qx},${qy}`); if (e && e.foe.length) return true; const tt = tile(b.map, qx, qy); return !!(tt && tt.block); });
+    // v0.27.4: jagged yellow tile overwatch outline replaced by smooth red directional cones (drawOverwatchCones).
     // v0.27.3: blue diamond grid boxes replaced by unified Wartales free-movement ring (drawWartalesRange).
     if (danger && danger.has(c.k) && !t.block) hexPoly(g, sx, sy, z, 'rgba(255,60,40,0.16)', 'rgba(255,110,90,0.45)');
     // v0.27.3: destination landing ring & cover-snap shield drawn by drawWartalesRange + drawPathRibbon.
@@ -2473,6 +2563,14 @@ const MELEE_MODES = ['melee', 'knife', 'lunge', 'roll', 'pounce', 'maul', 'smash
 
 function clickTile(ctx, x, y) {
   const b = ctx.state.tactics, u = ui(ctx);
+  if (b && u.mode === 'overwatch' && !u.busy) {
+    const sel = T.actingUnit(b);
+    if (sel && sel.side === 'player' && (x !== sel.x || y !== sel.y)) {
+      u.owDir = Math.atan2(y - sel.y, x - sel.x);
+      ctx.render();
+      return;
+    }
+  }
   if (!b || b.status !== 'active') return;
   const occ = T.unitAt(b, x, y);
   const down = koAt(b, x, y);
@@ -2596,7 +2694,9 @@ function actionBarHtml(b, u, canAct, actor) {
   if (!canAct || !actor) return '';
   const out = [];
   const pv = u.preview ? movePreview(u, b, actor, u.preview.x, u.preview.y) : null;
-  if (pv) {
+  if (u.mode === 'overwatch') {
+    out.push(`<button class="btn red tabatk" data-act="confirmOverwatch"><span class="tabico">${abilityIcon('overwatch')}</span><b>Overwatch</b><span class="tabdmg">· 3 AP</span></button><button class="btn dim tabx" data-act="cancelOverwatch" aria-label="Cancel">✕</button>`);
+  } else if (pv) {
     const flank = pv.threats.filter((t) => t.flank).length;
     const owN = (pv.overwatch || []).map((id) => b.units.find((q) => q.uid === id)).filter(Boolean);
     const owWarn = owN.length ? `<span class="tabwarn ow">◉ Walks into Overwatch (${owN.map((q) => esc(defOf(q.hero).name)).join(', ')})</span>` : '';
@@ -3884,7 +3984,7 @@ export const STATUS_ICON = {
   rallied: { d: 'M5 14l7-7 7 7M5 20l7-7 7 7', col: '#e0c15a' },
   braced: { d: 'M12 3l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z', col: '#6aa0e0' },
   hunkered: { d: 'M12 3l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6zM8 12l3 3 5-6', col: '#6aa0e0' },
-  overwatch: { d: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 110 6 3 3 0 010-6', col: '#e0c15a' },
+  overwatch: { d: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 110 6 3 3 0 010-6', col: '#ff5248' },
   sprint: { d: 'M4 6l6 6-6 6M12 6l6 6-6 6', col: '#7ad08a' },
   bulwark: { d: 'M4 4h16v7c0 5-4 8-8 10-4-2-8-5-8-10zM12 8v9M8 12h8', col: '#9ab0c8' },
   stubborn: { d: 'M7 20V9l5-5 5 5v11M7 13h10', col: '#b49a7a' },
@@ -4112,12 +4212,19 @@ export function mount(ctx, el) {
 export const actions = {
   tmode(ctx, el) {
     const mode = el.dataset.mode;
-    const inst = ['overwatch', 'dash', 'sprint', 'fortify', 'hunker', 'secondwind', 'howl', 'brace', 'taunt', 'cleave', 'yell', 'jam', 'hide', 'comms'];
+    const inst = ['dash', 'sprint', 'fortify', 'hunker', 'secondwind', 'howl', 'brace', 'taunt', 'cleave', 'yell', 'jam', 'hide', 'comms'];
     const u = ui(ctx);
     if (!u.sel) return;
     if (inst.includes(mode)) return doAct(ctx, { type: mode, uid: u.sel });
     if (mode === 'medkit' && u.mode === 'medkit') return doAct(ctx, { type: 'medkit', uid: u.sel, target: u.sel });
     if (mode === 'bandage' && u.mode === 'bandage') return doAct(ctx, { type: 'bandage', uid: u.sel, target: u.sel });
+    if (mode === 'overwatch') {
+      const b = ctx.state.tactics, sel = b && b.units.find((x) => x.uid === u.sel);
+      if (u.mode === 'overwatch') { u.mode = null; u.owDir = null; ctx.render(); return; }
+      u.mode = 'overwatch'; u.preview = null; u.inspect = null; u.inspectCard = false;
+      u.owDir = sel ? T.defaultOverwatchAngle(b, sel) : 0;
+      ctx.render(); return;
+    }
     u.mode = mode; u.modePicked = true; ctx.render();
   },
   doHunker(ctx) {
@@ -4151,6 +4258,15 @@ export const actions = {
   },
   tmoveCancel(ctx) { ui(ctx).preview = null; ctx.render(); },
   tundo(ctx) { undoMove(ctx); },
+  confirmOverwatch(ctx) {
+    const u = ui(ctx), b = ctx.state.tactics;
+    const sel = b && b.units.find((x) => x.uid === u.sel);
+    if (!sel) return;
+    const dir = Number.isFinite(u.owDir) ? u.owDir : T.defaultOverwatchAngle(b, sel);
+    u.mode = null; u.owDir = null;
+    doAct(ctx, { type: 'overwatch', uid: sel.uid, dir });
+  },
+  cancelOverwatch(ctx) { const u = ui(ctx); u.mode = null; u.owDir = null; ctx.render(); },
   tspeed(ctx) { setSpeed(SPEED === 2 ? 1 : 2); ctx.toast(`Battle speed ${SPEED}×`); ctx.render(); },
   retryFight(ctx, el) {
     const kind = el.dataset.rkind, rid = el.dataset.rid;
