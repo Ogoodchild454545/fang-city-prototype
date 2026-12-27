@@ -18,7 +18,7 @@ import { abilityIcon } from './abicons.js';
 // v0.11: painted item icons (assets/items/{id}.webp), framed by rarity. No emoji for items.
 export const itemImg = (id, cls = '') => `<img decoding="async" class="iimg ${cls}" src="${itemIcon(id)}" alt="" draggable="false" loading="lazy">`;
 // Empty slots show a faded silhouette of a typical piece for that slot.
-const GHOST = { primary: 'carbine', melee: 'tyreiron', head: 'flatcap', jacket: 'hoodie', body: 'gilet', gloves: 'fingerless', boots: 'workboots', acc1: 'watch', acc2: 'ring', utility: 'pipebomb', consumable: 'dressings', trinket: 'dice' };
+const GHOST = { primary: 'carbine', melee: 'tyreiron', head: 'flatcap', jacket: 'hoodie', body: 'gilet', gloves: 'fingerless', boots: 'workboots', acc1: 'watch', acc2: 'ring', utility: 'pipebomb', trinket: 'dice' };
 const icoOf = (id) => itemImg(id);
 
 function cs(ctx) {
@@ -231,7 +231,7 @@ export function render(ctx) {
   const rec = s.heroes.owned[c.hero], d = HEROES[c.hero];
   const lv = rec.lv || 1, need = xpToNext(lv);
   const pct = need ? Math.min(100, ((rec.xp || 0) / need) * 100) : 100;
-  const L = SLOTS.filter((x) => ['head', 'jacket', 'body', 'gloves', 'boots', 'consumable'].includes(x.id));
+  const L = SLOTS.filter((x) => ['head', 'jacket', 'body', 'gloves', 'boots'].includes(x.id));
   const R = SLOTS.filter((x) => ['primary', 'melee', 'acc1', 'acc2', 'utility', 'trinket'].includes(x.id));
   const owned = Object.keys(s.heroes.owned);
   return `<div class="charscr">

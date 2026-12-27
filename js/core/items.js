@@ -19,8 +19,8 @@ export const SLOTS = [
   { id: 'boots', name: 'Legs / boots', short: 'Boots', kind: 'boots', ico: '🥾' },
   { id: 'acc1', name: 'Accessory', short: 'Accessory', kind: 'acc', ico: '⌚' },
   { id: 'acc2', name: 'Accessory', short: 'Accessory', kind: 'acc', ico: '💍' },
-  { id: 'utility', name: 'Utility / grenade', short: 'Utility', kind: 'utility', ico: '💣' },
-  { id: 'consumable', name: 'Consumables', short: 'Kit', kind: 'consumable', ico: '🩹' },
+  // v0.27.5: one single combat Item slot (choose Grenade / Petrol Bomb OR First Aid Kit)
+  { id: 'utility', name: 'Item (Grenade / Kit)', short: 'Item', kind: 'utility', ico: '🎒' },
   { id: 'trinket', name: 'Trinket / charm', short: 'Charm', kind: 'trinket', ico: '🎲' },
 ];
 export const SLOT_IDS = SLOTS.map((s) => s.id);
@@ -107,8 +107,8 @@ export const ITEMS = {
   pipebomb: { name: 'Pipe Bomb', slot: 'utility', q: 'street', charges: 1, text: 'One throw per fight: blast around a tile, sets off barrels and cars.' },
   bandolier: { name: 'Bandolier', slot: 'utility', q: 'worn', carry: 3, text: '+3 rounds carried into a fight.' },
   // --- consumables ---
-  dressings: { name: 'Bandage Roll', slot: 'consumable', q: 'worn', medCarry: 1, text: 'Carry one more medkit into a fight.' },
-  painkillers: { name: 'Painkillers', slot: 'consumable', q: 'street', hp: 2, text: 'Take the edge off. +2 HP.' },
+  dressings: { name: 'Bandage Roll', slot: 'utility', q: 'worn', medCarry: 1, text: 'Carry one more medkit into a fight.' },
+  painkillers: { name: 'Painkillers', slot: 'utility', q: 'street', hp: 2, text: 'Take the edge off. +2 HP.' },
   // --- trinkets ---
   dice: { name: 'Lucky Dice', slot: 'trinket', q: 'worn', crit: 3, text: 'Loaded, obviously.' },
   photo: { name: 'Family Photo', slot: 'trinket', q: 'street', hp: 2, text: 'Something worth getting home to.' },
@@ -138,7 +138,7 @@ export const ITEMS = {
   goldwatch: { name: 'Kingpin\'s Gold Watch', slot: 'acc', q: 'legend', crit: 6, aim: 4, dodge: 4, hp: 2, src: 'reward', text: 'Time is money. This is both.' },
   smoke: { name: 'Smoke Grenade', slot: 'utility', q: 'tuned', dodge: 8, bp: 1, text: 'Pull, throw, vanish.' },
   molotov: { name: 'Molotov', slot: 'utility', q: 'street', charges: 1, crit: 2, text: 'Rag, bottle, bad intentions.' },
-  medkitpro: { name: 'Combat Med Kit', slot: 'consumable', q: 'custom', medCarry: 2, hp: 1, bp: 1, text: 'Stolen from a field hospital. Fully stocked.' },
+  medkitpro: { name: 'Combat Med Kit', slot: 'utility', q: 'custom', medCarry: 2, hp: 1, bp: 1, text: 'Stolen from a field hospital. Fully stocked.' },
 };
 for (const id of ['pumpgun', 'stabvest', 'machete', 'helmet', 'trench']) ITEMS[id].bp = 1;
 // v0.23.2: anything built in the Workshop is Common. Better pieces get a Common "workshop" copy with
@@ -357,7 +357,7 @@ export function rollCrateLoot(s, kind) {
 // ---------- v0.10 slot unlocks + Best gear ----------
 // Four slots are open at the start; the rest open with the operator's level (or the player's
 // account level, whichever is higher), so every slot is open by level 10.
-export const SLOT_UNLOCK = { melee: 1, primary: 1, jacket: 1, boots: 1, gloves: 2, head: 2, consumable: 3, body: 4, acc1: 6, utility: 7, acc2: 8, trinket: 10 };
+export const SLOT_UNLOCK = { melee: 1, primary: 1, jacket: 1, boots: 1, gloves: 2, head: 2, utility: 3, body: 4, acc1: 6, acc2: 8, trinket: 10 };
 // v0.20.2: crews started through the new intro (s.slotsByHero) open slots with the operator's OWN level only, so a
 // level 1 Rook has just his weapons, jacket and boots. Older saves keep the old rule (never re-locks their kit).
 export const slotLevel = (s, heroId) => s.slotsByHero ? ((s.heroes.owned[heroId] || {}).lv || 1) : Math.max((s.heroes.owned[heroId] || {}).lv || 1, (s.player && s.player.lv) || 1);

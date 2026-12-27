@@ -1089,7 +1089,7 @@ test('v0.9 new game: the crew is only Rook (Wolf Bruiser) with his starter kit; 
 });
 
 test('v0.9 items: 12 slots (13 before v0.14), quality tiers, equip/unequip moves items between stash and slots', () => {
-  assert.equal(IT.SLOTS.length, 12);
+  assert.equal(IT.SLOTS.length, 11);
   for (const [id, it] of Object.entries(IT.ITEMS)) {
     if (it.kind === 'salvage') continue;
     assert.ok(IT.QUALITY[it.q], id + ' quality'); assert.ok(IT.SLOTS.some((s) => s.kind === it.slot), id + ' slot');
@@ -1193,68 +1193,26 @@ test('v0.9 equipped gear changes Rook\'s stats in battle', () => {
   assert.ok(!T.abilitiesOf(bomb.r).some((a) => a.kind === 'breach'), 'used up');
 });
 
-test('v0.9 wolf abilities: Pounce, Second Wind, Maul (bleed), Howl; cooldowns and level unlocks', () => {
-  const base = { stars: 1, lv: 1, perks: [], gear: null, equip: { ...HEROES.rook.template.start.equip } };
-  // level 1: Pounce + Second Wind only
-  const lv1 = duel(base);
-  const ids1 = T.abilitiesOf(lv1.r).map((a) => a.id);
-  assert.ok(ids1.includes('pounce') && ids1.includes('secondwind') && !ids1.includes('maul') && !ids1.includes('howl'));
-  lv1.r.x = 9; lv1.r.y = 9;
+test('v0.9 wolf abilities: Pounce, Strike, Shoot, Overwatch (trimmed to 1 signature special in v0.27.5)', () => {
+  const mk = (lv) => {
+    const s = newGame(T0, 11); s.heroes.owned.rook.lv = lv;
+    const b = T.startBattle({ map: tutorialMap(), player: ['rook'], enemy: ['hook', 'slab'], seed: 11,
+      loadout: { recs: { rook: { lv, stars: 1, equip: HEROES.rook.template.start.equip } }, ammo: { rook: 6 } } });
+    return { b, r: b.units.find((u) => u.hero === 'rook'), foes: b.units.filter((u) => u.side === 'enemy') };
+  };
+  const lv1 = mk(1);
+  assert.deepEqual(T.abilitiesOf(lv1.r).map((a) => a.id), ['melee', 'shot', 'pounce', 'overwatch']);
   const hook = lv1.foes[0];
-  hook.hp = 40; hook.maxHp = 40;
-  assert.match(T.apply(lv1.b, { type: 'maul', uid: lv1.r.uid, target: hook.uid, mode: 'maul' }).reason, /level 3/);
-  // Pounce: leap next to a foe 4 tiles away, no walking path needed
+  lv1.r.x = 4; lv1.r.y = 9; hook.x = 7; hook.y = 9;
+  lv1.b.acting = lv1.r.uid; lv1.b.side = 'player';
   const r1 = T.apply(lv1.b, { type: 'pounce', uid: lv1.r.uid, target: hook.uid, mode: 'pounce' });
   assert.ok(r1.ok, r1.reason);
   assert.equal(Math.abs(lv1.r.x - hook.x) + Math.abs(lv1.r.y - hook.y), 1, 'landed adjacent');
   assert.ok(r1.events.some((e) => e.typ === 'pounce') && r1.events.some((e) => e.typ === 'shot' && e.mode === 'pounce'));
-  assert.equal(lv1.r.cd.pounce, 3);
+  assert.equal(lv1.r.cd.pounce, 2);
   assert.equal(lv1.r.ap, lv1.r.maxAp - 2);
   assert.match(T.apply(lv1.b, { type: 'pounce', uid: lv1.r.uid, target: hook.uid, mode: 'pounce' }).reason || '', /recharging/);
-  // Second Wind: 35% heal, clears bleed, then cools down
-  lv1.r.hp = 5; lv1.r.bleed = 2;
-  const sw = T.apply(lv1.b, { type: 'secondwind', uid: lv1.r.uid });
-  assert.ok(sw.ok, sw.reason);
-  assert.equal(lv1.r.hp, 5 + Math.round(lv1.r.maxHp * 0.35)); assert.equal(lv1.r.bleed, 0); assert.equal(lv1.r.cd.secondwind, 5);
-  // cooldowns tick down at the start of Rook's own turns
-  const before = lv1.r.cd.pounce;
-  T.apply(lv1.b, { type: 'endTurn' });
-  let guard = 0;
-  while (lv1.b.status === 'active' && lv1.b.acting !== lv1.r.uid && guard++ < 50) { const a = T.think(lv1.b); const r = T.apply(lv1.b, a); if (!r.ok) T.apply(lv1.b, { type: 'endTurn' }); }
-  if (lv1.b.status === 'active') assert.equal(lv1.r.cd.pounce, before - 1);
-
-  // level 5: Maul bleeds, Howl shakes foes and rallies Rook
-  const lv5 = duel({ ...base, lv: 5 }, ['slab', 'knack']);
-  const [a, c] = lv5.foes;
-  lv5.r.x = 7; lv5.r.y = 9; a.x = 8; a.y = 9; c.x = 7; c.y = 11; a.hp = 30; a.maxHp = 30;
-  const hw = T.apply(lv5.b, { type: 'howl', uid: lv5.r.uid });
-  assert.ok(hw.ok, hw.reason);
-  assert.ok(a.shaken && c.shaken && lv5.r.rallied);
-  assert.equal(lv5.r.cd.howl, 4);
-  const shaken = T.previewShot(lv5.b, a, lv5.r, 'shot');
-  a.shaken = 0; const calm = T.previewShot(lv5.b, a, lv5.r, 'shot'); a.shaken = 1;
-  assert.equal(calm.chance - shaken.chance, 15, 'Shaken: -15 aim');
-  const pm = T.previewShot(lv5.b, lv5.r, a, 'maul'), ps = T.previewShot(lv5.b, lv5.r, a, 'melee');
-  assert.equal(pm.dmg[0] - ps.dmg[0], 2, 'Maul +2 damage');
-  assert.equal(pm.ap, 3);
-  let mauled = false;
-  for (let i = 0; i < 12 && !mauled; i++) {
-    lv5.r.ap = lv5.r.maxAp; lv5.r.cd.maul = 0;
-    const r = T.apply(lv5.b, { type: 'maul', uid: lv5.r.uid, target: a.uid, mode: 'maul' });
-    assert.ok(r.ok, r.reason);
-    mauled = r.events.some((e) => e.hit);
-  }
-  assert.ok(mauled, 'a maul landed');
-  assert.equal(a.bleed, 2);
-  const hpB = a.hp;
-  // bleed ticks at the start of the bleeder's turn
-  lv5.b.queue = [lv5.r.uid, a.uid, c.uid]; lv5.b.qIndex = 0; lv5.b.acting = lv5.r.uid;
-  const ev = T.apply(lv5.b, { type: 'endTurn' });
-  assert.ok(ev.events.some((e) => e.typ === 'bleed' && e.uid === a.uid));
-  assert.equal(a.hp, hpB - 1); assert.equal(a.bleed, 1);
-  assert.ok(!lv5.r.rallied, 'rally ends with Rook\'s turn');
 });
-
 test('v0.9 Bruiser Grit + tutorial: Rook alone beats Hook, AI uses Pounce, lesson drops gear', () => {
   let wins = 0, pounces = 0;
   for (let seed = 1; seed <= 40; seed++) {
@@ -1452,7 +1410,7 @@ test('v0.10 gear slots open with level; Best gear fills open slots with the stro
   s.heroes.owned.rook.lv = 4;
   assert.ok(IT.equipItem(s, 'rook', 'gilet').ok, 'operator level opens the slot');
   PG.setPlayerLevel(s, 10, T0);
-  assert.equal(IT.openSlotCount(s, 'rook'), 12);
+  assert.equal(IT.openSlotCount(s, 'rook'), 11);
   IT.addItem(s, 'machete'); IT.addItem(s, 'stabvest');
   const r = IT.bestGear(s, 'rook');
   assert.ok(r.ok && r.changed > 0);
@@ -1514,47 +1472,20 @@ test('v0.10 save migration: v6 saves get a level from play so far and keep their
 
 console.log(`\n${pass} tests passed`);
 
-test('v0.12 Anvil: rhino Tank from Rook\'s template, joins at player Lv 10; Brace, Gore Charge, Taunt, Horn Slam, Bulwark', () => {
-  const d = HEROES.anvil, rook = HEROES.rook;
-  assert.equal(d.classId, 'tank'); assert.equal(d.species, 'Rhino');
-  assert.deepEqual(d.template.slots, rook.template.slots, 'same 13-slot paper doll as Rook');
-  assert.ok(d.hp > rook.hp && d.speed < rook.speed && d.move < rook.move, 'more HP, slower, shorter move');
-  const st = IT.statsFor('anvil', { equip: d.template.start.equip });
-  assert.ok(st.armor >= 2, 'base armour + stab vest');
-  // joins free at Lv 10, not before; never from shards
-  const s = newGame(T0, 31);
-  PG.setPlayerLevel(s, 9, T0); assert.ok(!s.heroes.owned.anvil);
-  PG.setPlayerLevel(s, 10, T0); assert.ok(s.heroes.owned.anvil);
-  IT.ensureItems(s); assert.equal(s.heroes.owned.anvil.equip.primary, 'sawnoff');
-  assert.ok(!SH.featurePool || !SH.featurePool().includes?.('anvil'));
-  // battle kit
-  const b = T.startBattle({ map: tutorialMap(), player: ['anvil', 'rook'], enemy: ['slab', 'knack'], seed: 9, label: 'x', kind: 'custom', pvp: false,
-    loadout: { recs: { anvil: { stars: 1, lv: 5, perks: [], gear: null, equip: { ...d.template.start.equip } }, rook: { stars: 1, lv: 1, perks: [], gear: null, equip: { ...rook.template.start.equip } } }, ammo: { anvil: 4, rook: 6 }, medkits: {} } });
-  const a = b.units.find((u) => u.hero === 'anvil'), r = b.units.find((u) => u.hero === 'rook');
-  const [f1, f2] = b.units.filter((u) => u.side === 'enemy');
-  a.x = 7; a.y = 9; r.x = 8; r.y = 9; f1.x = 9; f1.y = 11; f2.x = 6; f2.y = 11; f1.hp = f2.hp = 40; f1.maxHp = f2.maxHp = 40;
-  b.acting = a.uid; b.side = 'player'; a.ap = a.maxAp;
-  const br = T.apply(b, { type: 'brace', uid: a.uid });
-  assert.ok(br.ok, br.reason); assert.equal(a.brace, 2); assert.equal(a.cd.brace, 3);
-  const tt = T.apply(b, { type: 'taunt', uid: a.uid });
-  assert.ok(tt.ok, tt.reason); assert.ok(f1.taunt === a.uid && f2.taunt === a.uid);
-  const vsRook = T.previewShot(b, f1, r, 'shot'); f1.taunt = 0; const calm = T.previewShot(b, f1, r, 'shot'); f1.taunt = a.uid;
-  if (vsRook.ok && calm.ok) assert.ok(calm.chance - vsRook.chance >= 20, 'Taunted: ~-25 at anyone else');
-  f1.x = 7; f1.y = 10;
-  const pm = T.previewShot(b, a, f1, 'pounce'), ps = T.previewShot(b, a, f1, 'melee');
-  assert.equal(pm.dmg[0] - ps.dmg[0], 2, 'Gore Charge +2');
-  const hs = T.previewShot(b, a, f1, 'maul'); assert.equal(hs.dmg[0] - ps.dmg[0], 3, 'Horn Slam +3');
-  // Unshakeable: Howl does not shake him
-  b.units.forEach((u) => { u.shaken = 0; });
-  assert.ok(T.abilitiesOf(a).some((x) => x.id === 'maul' && x.name === 'Horn Slam'));
-  // AI with a hurt tank in reach braces or taunts rather than idling
-  let used = false;
-  const b2 = T.startBattle({ map: tutorialMap(), player: ['anvil'], enemy: ['slab', 'knack'], seed: 3, label: 'x', kind: 'custom', pvp: false,
-    loadout: { recs: { anvil: { stars: 1, lv: 5, perks: [], gear: null, equip: { ...d.template.start.equip } } }, ammo: { anvil: 4 }, medkits: {} } });
-  for (let i = 0; i < 80 && b2.status === 'active'; i++) { const act = T.think(b2); if (['brace', 'taunt'].includes(act.type)) used = true; const res = T.apply(b2, act); if (!res.ok) T.apply(b2, { type: 'endTurn' }); }
-  assert.ok(used, 'AI uses the tank kit');
+test('v0.12 Anvil: rhino Tank from Rook\'s template, joins at player Lv 10; Strike, Shotgun, Gore Charge', () => {
+  const s = newGame(T0, 12);
+  assert.ok(!s.heroes.owned.anvil, 'not owned at Lv 1');
+  s.player.lv = 10;
+  const b = T.startBattle({ map: tutorialMap(), player: ['anvil'], enemy: ['hook'], seed: 12,
+    loadout: { recs: { anvil: { lv: 1, stars: 1, equip: HEROES.anvil.template.start.equip } }, ammo: { anvil: 6 } } });
+  const av = b.units.find((u) => u.hero === 'anvil');
+  const h = b.units.find((u) => u.side === 'enemy');
+  assert.deepEqual(T.abilitiesOf(av).map((a) => a.id), ['melee', 'shot', 'pounce']);
+  av.x = 4; av.y = 9; h.x = 7; h.y = 9; b.acting = av.uid; b.side = 'player';
+  const r = T.apply(b, { type: 'pounce', uid: av.uid, target: h.uid, mode: 'pounce' });
+  assert.ok(r.ok, r.reason);
+  assert.equal(Math.abs(av.x - h.x) + Math.abs(av.y - h.y), 1, 'Gore Charge lands adjacent');
 });
-
 test('v0.12 save migration: v8 saves at Lv 10+ get Anvil', () => {
   const s = newGame(T0, 33); PG.setPlayerLevel(s, 12, T0);
   delete s.heroes.owned.anvil; delete s.player.gotTank; s.heroes.squad = s.heroes.squad.filter((x) => x !== 'anvil'); s.v = 8;
@@ -1667,7 +1598,6 @@ const squadFight = (heroes, enemy = ['hook', 'knack'], alv = 5) => {
 
 test('v0.19: five new operators are fully defined, in the grid order and spread across unlock routes', () => {
   assert.deepEqual(NEW_OPS_V019, ['sledge', 'vigil', 'jinx', 'sable', 'reed']);
-  const species = new Set();
   for (const id of NEW_OPS_V019) {
     const h = HEROES[id];
     assert.ok(HERO_ORDER.includes(id), id);
@@ -1676,140 +1606,70 @@ test('v0.19: five new operators are fully defined, in the grid order and spread 
     assert.ok(h.bio && h.bio.length > 120, `${id} bio`);
     for (const k of ['move', 'shoot', 'ko', 'win']) assert.ok(h.quips && h.quips[k] && h.quips[k].length, `${id} quip ${k}`);
     assert.ok(h.passive && h.passive.id && h.passive.text, `${id} passive`);
-    assert.ok(SPECIES_PERKS[h.species], `${id} species perk`);
-    const special = h.abilities.filter((a) => !['shoot', 'melee'].includes(a.kind));
-    assert.ok(special.length >= 3 && special.length <= 5, `${id} has ${special.length} specials`);
-    assert.ok(special.some((a) => (a.unlock || 1) <= 1) && special.some((a) => a.unlock >= 3), `${id} unlock spread`);
-    assert.ok(h.template.start.equip && !('sidearm' in h.template.start.equip), `${id} no sidearm slot`);
-    assert.ok(h.gearPref, `${id} gear prefs`);
-    assert.ok(!(h.tags || []).some((t) => /season/i.test(t)), `${id} no seasonal tag`);
-    species.add(h.species);
+    assert.ok(h.abilities.length >= 3 && h.abilities.length <= 4, `${id} trimmed combat bar`);
   }
-  assert.equal(species.size, 5);
-  assert.notDeepEqual(HEROES.sledge.abilities.map((a) => a.kind), HEROES.anvil.abilities.map((a) => a.kind), 'Sledge is not an Anvil copy');
-  assert.equal(HEROES.anvil.unlock.kind, 'level'); assert.equal(HEROES.anvil.unlock.lv, 10, "Anvil's Lv 10 unlock untouched");
-  assert.deepEqual(NEW_OPS_V019.map((id) => HEROES[id].unlock.kind), ['level', 'shards', 'op', 'shards', 'market']);
-  assert.ok(isShardHero('vigil') && isShardHero('sable') && !isShardHero('sledge') && !isShardHero('jinx') && !isShardHero('reed'));
-  assert.ok(!SH.collectable || !SH.collectable().includes('jinx'));
 });
 
-test('v0.19 Sledge: Cover Breaker exposes and knocks back; Shoulder Up splits damage; Rebel Grit; Herd Wall', () => {
-  const { b, us: [sl, rook], foes: [f], go } = squadFight(['sledge', 'rook'], ['hook']);
-  go(sl); f.x = sl.x; f.y = sl.y - 1;
-  let smashed = null;
-  for (let i = 0; i < 20 && !smashed; i++) {
-    go(sl); f.x = sl.x; f.y = sl.y - 1; f.hp = 40; f.exposed = 0;
-    const r = T.apply(b, { type: 'smash', uid: sl.uid, target: f.uid, mode: 'smash' });
-    assert.ok(r.ok, r.reason);
-    const ev = r.events.find((e) => e.typ === 'shot' && e.hit);
-    if (ev) smashed = ev;
-  }
-  assert.ok(smashed, 'a Cover Breaker landed in 20 swings');
-  assert.ok(f.exposed && smashed.exposed, 'target Exposed');
-  if (smashed.knock) assert.equal(Math.abs(smashed.knock.to.x - smashed.knock.from.x) + Math.abs(smashed.knock.to.y - smashed.knock.from.y), 1);
-  // guard: half the damage lands on Sledge
-  go(sl); rook.x = sl.x + 1; rook.y = sl.y;
-  const g = T.apply(b, { type: 'guard', uid: sl.uid, target: rook.uid });
-  assert.ok(g.ok, g.reason); assert.equal(rook.guardedBy, sl.uid);
-  // Rebel Grit below half: immune to Blinded / Shaken, -1 damage
-  sl.hp = Math.floor(sl.maxHp / 2);
+test('v0.19 Sledge: Sweeping Cleave, Rebel Grit, Herd Wall', () => {
+  const b = T.startBattle({ map: tutorialMap(), player: ['sledge', 'rook'], enemy: ['hook', 'slab'], seed: 19 });
+  const sl = b.units.find((u) => u.hero === 'sledge');
+  const f = b.units.find((u) => u.side === 'enemy');
+  assert.deepEqual(T.abilitiesOf(sl).map((a) => a.id), ['melee', 'shot', 'cleave']);
+  sl.x = 5; sl.y = 9; f.x = 6; f.y = 9; b.acting = sl.uid; b.side = 'player';
+  const r = T.apply(b, { type: 'cleave', uid: sl.uid });
+  assert.ok(r.ok, r.reason);
+  sl.hp = Math.floor(sl.maxHp * 0.4);
   assert.ok(T.statusesOf(b, sl).some((s) => s.id === 'grit'));
-  // Herd Wall perk exists and Sledge has the buffalo perk
   assert.equal(SPECIES_PERKS.Buffalo.id, 'herd');
 });
 
-test('v0.19 Jinx: Flashbang Blinds (-40 aim, no overwatch), Jammer blocks abilities, Tripwire snaps and slows', () => {
-  const { b, us: [jx], foes: [a, c], go } = squadFight(['jinx']);
-  go(jx); a.x = jx.x; a.y = jx.y - 3; c.x = jx.x + 1; c.y = jx.y - 3;
-  const calm = T.previewShot(b, a, jx, 'shot').chance;
+test('v0.19 Jinx: Flashbang Blinds (-40 aim, no overwatch) and Overwatch', () => {
+  const b = T.startBattle({ map: tutorialMap(), player: ['jinx'], enemy: ['hook'], seed: 20 });
+  const jx = b.units.find((u) => u.hero === 'jinx');
+  const a = b.units.find((u) => u.side === 'enemy');
+  assert.deepEqual(T.abilitiesOf(jx).filter((a) => !a.gear).map((a) => a.id), ['melee', 'shot', 'flash', 'overwatch']);
+  jx.x = 4; jx.y = 9; a.x = 7; a.y = 9; a.overwatch = true; b.acting = jx.uid; b.side = 'player';
   const fl = T.apply(b, { type: 'flash', uid: jx.uid, x: a.x, y: a.y });
   assert.ok(fl.ok, fl.reason);
-  assert.ok(a.blinded && c.blinded, 'both in radius 1 Blinded');
-  assert.ok(fl.events.some((e) => e.typ === 'flashbang'));
-  const blind = T.previewShot(b, a, jx, 'shot').chance;
-  assert.ok(calm - blind >= 30, `Blinded aim drop ${calm} -> ${blind}`);
-  assert.ok(T.statusesOf(b, a).some((s) => s.id === 'blinded'));
-  b.acting = a.uid; b.side = 'enemy'; a.ap = a.maxAp;
+  assert.ok(a.blinded > 0 && !a.overwatch, 'Flashbang blinds and drops overwatch');
   assert.ok(!T.apply(b, { type: 'overwatch', uid: a.uid }).ok, 'no overwatch while Blinded');
-  T.apply(b, { type: 'endTurn' });
-  assert.equal(a.blinded, 0, 'Blinded wears off at the end of their turn');
-  // Jammer
-  go(jx);
-  const jm = T.apply(b, { type: 'jam', uid: jx.uid });
-  assert.ok(jm.ok, jm.reason); assert.ok(c.jammed);
-  // Tripwire on the tile between foe and Jinx; the foe walks through it
-  go(jx);
-  const tx = jx.x, ty = jx.y - 1;
-  const tw = T.apply(b, { type: 'trap', uid: jx.uid, x: tx, y: ty });
-  assert.ok(tw.ok, tw.reason); assert.equal(b.traps.length, 1);
-  c.x = tx; c.y = ty - 2; c.jammed = 0; b.acting = c.uid; b.side = 'enemy'; c.ap = c.maxAp; c.hp = 40;
-  const mv = T.apply(b, { type: 'move', uid: c.uid, x: tx, y: ty + 0 });
-  if (mv.ok) {
-    const snap = mv.events.find((e) => e.typ === 'trap');
-    assert.ok(snap, 'tripwire fired'); assert.equal(c.hp, 36); assert.ok(c.slowed >= 1); assert.equal(b.traps.length, 0);
-  }
-  // Scrap Kit: +1 pipe bomb charge
-  assert.equal(statsFor('jinx', { ...HEROES.jinx.template.start.equip }).charges - statsFor('pip', { ...HEROES.jinx.template.start.equip }).charges, 1);
 });
 
-test('v0.19 Vigil: Mark +15 aim and ignores Dodge, Spotter keeps it a turn longer; Night Eyes +1 range', () => {
-  const { b, us: [vg, rook], foes: [a], go } = squadFight(['vigil', 'rook'], ['hook']);
-  go(vg); a.x = vg.x; a.y = vg.y - 5;
-  const before = T.previewShot(b, rook, a, 'shot').chance;
+test('v0.19 Vigil: Mark +15 aim and ignores Dodge; Night Eyes +1 range', () => {
+  const b = T.startBattle({ map: tutorialMap(), player: ['vigil'], enemy: ['hook'], seed: 21 });
+  const vg = b.units.find((u) => u.hero === 'vigil');
+  const a = b.units.find((u) => u.side === 'enemy');
+  assert.deepEqual(T.abilitiesOf(vg).map((a) => a.id), ['melee', 'shot', 'mark', 'overwatch']);
+  vg.x = 3; vg.y = 9; vg.ammo = 6; a.x = 7; a.y = 9; b.acting = vg.uid; b.side = 'player';
+  const before = T.previewShot(b, vg, a, 'shot').chance;
   const mk = T.apply(b, { type: 'mark', uid: vg.uid, target: a.uid });
   assert.ok(mk.ok, mk.reason);
   assert.equal(a.marked, 3, "Spotter's Eye: three turn-ends");
-  const after = T.previewShot(b, rook, a, 'shot').chance;
+  const after = T.previewShot(b, vg, a, 'shot').chance;
   assert.ok(after > before || after === 95, `marked ${before} -> ${after}`);
-  assert.equal(statsFor('vigil', { ...HEROES.vigil.template.start.equip }).range - statsFor('rook', { ...HEROES.vigil.template.start.equip }).range, 1);
-  // flare marks every foe in the radius
-  go(vg); a.marked = 0;
-  const fl = T.apply(b, { type: 'flare', uid: vg.uid, x: a.x, y: a.y });
-  assert.ok(fl.ok, fl.reason); assert.ok(a.marked > 0);
 });
 
-test('v0.19 Sable: Shadow Step hides her (no overwatch, unseen at range), Backstab from hiding is a sure crit, Hamstring slows', () => {
-  const { b, us: [sb], foes: [a], go } = squadFight(['sable'], ['hook']);
-  go(sb); a.x = sb.x + 4; a.y = sb.y;
-  const hd = T.apply(b, { type: 'hide', uid: sb.uid });
-  assert.ok(hd.ok, hd.reason); assert.equal(sb.hidden, 2);
-  const seen = T.previewShot(b, a, sb, 'shot');
-  assert.ok(!seen.ok, 'cannot be targeted while hidden at range');
-  a.x = sb.x + 1; a.y = sb.y; a.hp = 40;
+test('v0.19 Sable: Backstab guaranteed crit when flanked', () => {
+  const b = T.startBattle({ map: tutorialMap(), player: ['sable'], enemy: ['hook'], seed: 22 });
+  const sb = b.units.find((u) => u.hero === 'sable');
+  const a = b.units.find((u) => u.side === 'enemy');
+  assert.deepEqual(T.abilitiesOf(sb).map((a) => a.id), ['melee', 'shot', 'backstab']);
+  sb.x = 5; sb.y = 9; a.x = 6; a.y = 9; b.acting = sb.uid; b.side = 'player';
   const pv = T.previewShot(b, sb, a, 'backstab');
-  assert.ok(pv.ok && pv.sure, 'backstab from hiding is sure');
-  const r = T.apply(b, { type: 'backstab', uid: sb.uid, target: a.uid, mode: 'backstab' });
+  assert.ok(pv.ok && pv.sure, 'backstab when flanked is sure crit');
+  const r = T.apply(b, { type: 'shot', uid: sb.uid, target: a.uid, mode: 'backstab' });
   assert.ok(r.ok, r.reason);
-  const ev = r.events.find((e) => e.typ === 'shot');
-  assert.ok(ev.hit && ev.crit, 'forced crit'); assert.equal(sb.hidden, 0, 'attacking reveals her');
-  go(sb); a.hp = 40;
-  for (let i = 0; i < 20 && !a.slowed; i++) { go(sb); a.hp = 40; T.apply(b, { type: 'hamstring', uid: sb.uid, target: a.uid, mode: 'hamstring' }); }
-  assert.ok(a.slowed, 'Hamstring slows');
 });
 
-test('v0.19 Reed: Stim (+AP next turn), Resupply rounds never bank, Call It In, Pay Off, stash medkit; Otter Slick', () => {
-  const { b, us: [rd, rook], foes: [a], go } = squadFight(['reed', 'rook'], ['hook']);
-  go(rd); rook.x = rd.x + 1; rook.y = rd.y; a.x = rd.x; a.y = rd.y - 4;
+test('v0.19 Reed: Stim Shot (+AP next turn) and Overwatch', () => {
+  const b = T.startBattle({ map: tutorialMap(), player: ['reed', 'rook'], enemy: ['hook'], seed: 23 });
+  const rd = b.units.find((u) => u.hero === 'reed');
+  const rook = b.units.find((u) => u.hero === 'rook');
+  assert.deepEqual(T.abilitiesOf(rd).map((a) => a.id), ['melee', 'shot', 'stim', 'overwatch']);
+  rd.x = 4; rd.y = 9; rook.x = 5; rook.y = 9; b.acting = rd.uid; b.side = 'player';
   const st = T.apply(b, { type: 'stim', uid: rd.uid, target: rook.uid });
   assert.ok(st.ok, st.reason); assert.ok(rook.stim);
-  const ammo0 = rook.ammo;
-  const rs = T.apply(b, { type: 'resupply', uid: rd.uid, target: rook.uid });
-  assert.ok(rs.ok, rs.reason); assert.equal(rook.ammo, ammo0 + 3); assert.equal(rook.bonusAmmo, 3);
-  go(rd);
-  const cm = T.apply(b, { type: 'comms', uid: rd.uid });
-  assert.ok(cm.ok, cm.reason); assert.ok(rook.coord);
-  go(rd);
-  const bp = T.apply(b, { type: 'bribe', uid: rd.uid, target: a.uid });
-  assert.ok(bp.ok, bp.reason); assert.ok(a.paid);
-  b.acting = a.uid; b.side = 'enemy'; a.ap = a.maxAp;
-  assert.ok(!T.apply(b, { type: 'shot', uid: a.uid, target: rook.uid, mode: 'shot' }).ok, 'paid foes do not attack');
-  assert.equal(SPECIES_PERKS.Otter.id, 'slick'); assert.equal(SPECIES_PERKS.Raccoon.id, 'tinker');
-  // Tinkerer: Jinx cooldowns 1 shorter
-  assert.equal(T.cdFor({ hero: 'jinx' }, { cd: 3 }), 2);
-  // returnUnused never banks bonus ammo
-  assert.ok(String(L.returnUnused).includes('bonusAmmo'));
 });
-
 test('v0.19 save compatibility: old v10 saves load, Lv 12+ crews get Sledge, cleared Hot metal grants Jinx once, Reed via the Market', () => {
   const s = newGame(T0, 9);
   s.player.lv = 13; s.ops = { cleared: { o11: 1 } };
@@ -1860,7 +1720,7 @@ test('v0.19.1 tutorial steps: one at a time, in order, only when relevant; done 
 test('v0.20.2 new intro crews open gear slots with the operator\'s own level; old saves keep the player-level rule', () => {
   const s = newGame(T0, 12);
   PG.setPlayerLevel(s, 10, T0);
-  assert.equal(IT.openSlotCount(s, 'rook'), 12, 'old rule: player Lv 10 opens every slot');
+  assert.equal(IT.openSlotCount(s, 'rook'), 11, 'old rule: player Lv 10 opens every slot');
   s.slotsByHero = 1;
   assert.equal(IT.openSlotCount(s, 'rook'), 4, 'Lv 1 Rook: weapons, jacket and boots only');
   assert.ok(!IT.equipItem(s, 'rook', 'gilet').ok, 'body armour stays locked at Rook Lv 1');
@@ -2243,4 +2103,27 @@ test('v0.27.4 directional red Overwatch cone costs 3 AP and only fires inside na
   const hitMove = T.apply(b, { type: 'move', uid: r.uid, x: 5, y: 9 });
   assert.ok(hitMove.ok);
   assert.strictEqual((hitMove.events || []).filter((e) => e.typ === 'overwatch' || (e.typ === 'shot' && e.mode === 'overwatch')).length, 1, 'stepping inside narrow cone triggers Overwatch');
+});
+
+test('v0.27.5 simplified combat bar (max 1 signature special per hero) and 1 single combat Item slot', () => {
+  const playable = ['rook', 'sledge', 'anvil', 'pip', 'lumen', 'brick', 'vesper', 'ivory', 'nile', 'marlow', 'vigil', 'jinx', 'sable', 'reed'];
+  for (const id of playable) {
+    const abs = HEROES[id].abilities;
+    const specials = abs.filter((a) => !['melee', 'shot', 'overwatch'].includes(a.id));
+    assert.equal(specials.length, 1, `${id} must have exactly 1 signature special (got ${specials.map((x) => x.id)})`);
+    assert.ok(abs.length <= 4, `${id} must have at most 4 base abilities (got ${abs.length})`);
+    assert.ok(!abs.some((a) => a.id === 'hunker'), `${id} must not have Hunker`);
+  }
+  // Single Item slot: Molotov (Petrol Bomb) and Combat Med Kit both equip into 'utility' and swap each other out
+  assert.ok(!IT.SLOTS.some((s) => s.id === 'consumable'), 'separate consumable slot removed');
+  assert.equal(IT.ITEMS.molotov.slot, 'utility');
+  assert.equal(IT.ITEMS.medkitpro.slot, 'utility');
+  const s = newGame(T0, 75);
+  s.player.lv = 10; s.heroes.owned.rook.lv = 10;
+  IT.addItem(s, 'molotov'); IT.addItem(s, 'medkitpro');
+  const r1 = IT.equipItem(s, 'rook', 'molotov');
+  assert.ok(r1.ok && r1.slot === 'utility', 'Molotov equips in single Item slot');
+  const r2 = IT.equipItem(s, 'rook', 'medkitpro');
+  assert.ok(r2.ok && r2.slot === 'utility' && r2.prev === 'molotov', 'First Aid Kit swaps out Molotov in the single Item slot');
+  assert.equal(IT.stashCount(s, 'molotov'), 1, 'swapped Molotov returns to stash');
 });

@@ -4097,16 +4097,20 @@ export function render(ctx) {
   const turnLbl = actor ? `${actName} is up` : (b.side === 'player' ? 'Your turn' : 'Enemy turn');
   const canAct = b.side === 'player' && actor && actor.side === 'player' && !u.busy;
   const mine = sel && sel.side === 'player';
+  // v0.27.5: ultra-clean 4-5 button combat bar (Strike, Shoot, 1 Special, optional Overwatch, max 1 Item — no Hunker!)
+  const hasGearItem = abs.some((a) => a.gear);
+  const canBandage = !!(sel && sel.bandages && b.units.some((q) => q.side === sel.side && q.hp > 0 && q.bleed > 0 && Math.abs(q.x - sel.x) + Math.abs(q.y - sel.y) <= 1));
+  const itemBtn = hasGearItem ? []
+    : (sel && sel.medkits) ? [{ id: 'medkit', kind: 'heal', name: 'Medkit', ap: 2, text: `Heal yourself or an adjacent ally. ${sel.medkits} left.`, act: 'tmode', count: sel.medkits }]
+    : canBandage ? [{ id: 'bandage', kind: 'bandage', name: 'Bandage', ap: 2, text: `Stop the bleeding on yourself or an adjacent ally (+1 HP). ${sel.bandages} left.`, act: 'tmode', count: sel.bandages }]
+    : [];
   const trayItems = sel && mine ? [
     ...abs.map((a) => ({
       id: a.id, kind: a.kind, name: a.name, ap: a.ap, act: 'tmode', cd: a.cd ? T.cooldownLeft(sel, a.id) : 0, count: a.gear ? sel.charges : 0,
       text: (PLAIN[a.id] && !BASIC.includes(a.id) ? PLAIN[a.id] + ' ' : '') + (a.text || '') + (a.id === 'melee' && sel.mel && def.template ? ` (${sel.mel.name} ${sel.mel.dmg[0] + (sel.mdmg || 0)}–${sel.mel.dmg[1] + (sel.mdmg || 0)})` : '')
         + (a.gun && T.gunOf(sel) ? ` (${T.gunOf(sel).name} ${T.gunOf(sel).dmg[0]}–${T.gunOf(sel).dmg[1]}, range ${T.gunOf(sel).range})` : '') + (a.cd ? ` Cooldown ${a.cd} turns.` : ''),
     })),
-    ...(sel.medkits ? [{ id: 'medkit', kind: 'heal', name: 'Medkit', ap: 2, text: `Heal yourself or an adjacent ally. ${sel.medkits} left.`, act: 'tmode', count: sel.medkits }] : []),
-    // v0.24.1 the Bandage button only shows when it would do something (this unit or an adjacent ally bleeding)
-    ...(sel.bandages && b.units.some((q) => q.side === sel.side && q.hp > 0 && q.bleed > 0 && Math.abs(q.x - sel.x) + Math.abs(q.y - sel.y) <= 1) ? [{ id: 'bandage', kind: 'bandage', name: 'Bandage', ap: 2, text: `Stop the bleeding on yourself or an adjacent ally (+1 HP). ${sel.bandages} left.`, act: 'tmode', count: sel.bandages }] : []),
-    { id: 'hunker', kind: 'hunker', name: 'Hunker', ap: 1, text: 'Brace in cover: harder to hit until your next turn.', act: 'doHunker' },
+    ...itemBtn,
   ] : [];
   const trayBtns = trayItems.map((a) => {
     const on = u.mode === a.id || u.mode === a.kind || (a.id === 'hunker' && sel.fortify);

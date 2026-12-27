@@ -292,10 +292,10 @@ export function previewShot(b, att, def, mode = 'shot') {
   // costs the extra -20 too (it used to be skipped).
   if (def.fortify && cover < 2) { cover += 1; chance -= 20; push('Fortify', -20); }
   chance = Math.max(5, Math.min(95, Math.round(chance)));
-  let [d0, d1] = melee
-    ? (defn.abilities.find((a) => a.id === mode && a.dmg)?.dmg || w.dmg)
-    : w.dmg;
+  const abArr = defn.abilities.find((a) => a.id === mode && Array.isArray(a.dmg))?.dmg;
+  let [d0, d1] = melee ? (abArr || w.dmg) : w.dmg;
   if (abl && abl.dmgAdd) { d0 += abl.dmgAdd; d1 += abl.dmgAdd; }
+  if (abl && typeof abl.dmg === 'number') { d0 += abl.dmg; d1 += abl.dmg; }
   if (mode === 'suppress') { d0 = Math.max(1, Math.floor(d0 / 2)); d1 = Math.max(1, Math.floor(d1 / 2)); }
   d0 += mu.dmg; d1 += mu.dmg;
   if (melee && att.mdmg) { d0 += att.mdmg; d1 += att.mdmg; }
