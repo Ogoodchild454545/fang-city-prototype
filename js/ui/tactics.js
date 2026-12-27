@@ -2572,6 +2572,21 @@ function bindCanvas(ctx) {
       pinch.d = d;
       return;
     }
+    const bNow = ctx.state.tactics;
+    if (bNow && u.mode === 'overwatch' && !u.busy && bNow.side === 'player') {
+      const selOw = T.actingUnit(bNow);
+      if (selOw && selOw.side === 'player' && (drag || e.pointerType === 'mouse')) {
+        const rectOw = cv.getBoundingClientRect(), dprOw = tDpr();
+        const wx = ((e.clientX - rectOw.left) * dprOw - u.cam.x) / u.cam.z;
+        const wy = ((e.clientY - rectOw.top) * dprOw - u.cam.y) / u.cam.z;
+        const gPt = Dock.fromWorld(wx, wy);
+        if (Math.hypot(gPt.x - selOw.x, gPt.y - selOw.y) > 0.15) {
+          u.owDir = Math.atan2(gPt.y - selOw.y, gPt.x - selOw.x);
+          if (drag && last) last.moved = 1;
+        }
+        return;
+      }
+    }
     if (drag && last) {
       const dx = e.clientX - last.x, dy = e.clientY - last.y;
       if (Math.abs(dx) + Math.abs(dy) > 3) {
@@ -2596,7 +2611,21 @@ function bindCanvas(ctx) {
     if (was.moved) return;
     const rect = cv.getBoundingClientRect();
     const dpr = tDpr();
-    const p = pickAt(u, ctx.state.tactics, (e.clientX - rect.left) * dpr, (e.clientY - rect.top) * dpr);
+    const bUp = ctx.state.tactics;
+    if (bUp && u.mode === 'overwatch' && !u.busy && bUp.side === 'player') {
+      const selOw = T.actingUnit(bUp);
+      if (selOw && selOw.side === 'player') {
+        const wx = ((e.clientX - rect.left) * dpr - u.cam.x) / u.cam.z;
+        const wy = ((e.clientY - rect.top) * dpr - u.cam.y) / u.cam.z;
+        const gPt = Dock.fromWorld(wx, wy);
+        if (Math.hypot(gPt.x - selOw.x, gPt.y - selOw.y) > 0.15) {
+          u.owDir = Math.atan2(gPt.y - selOw.y, gPt.x - selOw.x);
+          ctx.render();
+          return;
+        }
+      }
+    }
+    const p = pickAt(u, bUp, (e.clientX - rect.left) * dpr, (e.clientY - rect.top) * dpr);
     clickTile(ctx, p.x, p.y);
   };
   cv.addEventListener('pointerup', up);
@@ -2651,6 +2680,19 @@ function clickTile(ctx, x, y) {
   if (!b || b.status !== 'active') return;
   const occ = T.unitAt(b, x, y);
   const down = koAt(b, x, y);
+  // v0.27.9 Double-tap (or double-click) ANY unit on the board to pop open their stats & buffs card
+  const tapUnit = occ || down;
+  const tapNow = Date.now();
+  if (tapUnit && u._lastTap && u._lastTap.uid === tapUnit.uid && tapNow - u._lastTap.t < 420) {
+    u._lastTap = null;
+    u.inspect = tapUnit.uid;
+    u.inspectCard = true;
+    u.tagTip = null;
+    u.preview = null;
+    ctx.render();
+    return;
+  }
+  u._lastTap = tapUnit ? { uid: tapUnit.uid, t: tapNow } : null;
   const myTurn = !u.busy && b.side === 'player';
   const sel = T.actingUnit(b);
   const canAct = myTurn && sel && sel.side === 'player' && sel.hp > 0;
@@ -2772,7 +2814,7 @@ function actionBarHtml(b, u, canAct, actor) {
   const out = [];
   const pv = u.preview ? movePreview(u, b, actor, u.preview.x, u.preview.y) : null;
   if (u.mode === 'overwatch') {
-    out.push(`<button class="btn red tabatk" data-act="confirmOverwatch"><span class="tabico">${abilityIcon('overwatch')}</span><b>Overwatch</b><span class="tabdmg">· 3 AP</span></button><button class="btn dim tabx" data-act="cancelOverwatch" aria-label="Cancel">✕</button>`);
+    out.push(`<button class="btn red tabatk" data-act="confirmOverwatch"><span class="tabico">${abilityIcon('overwatch')}</span><b>Set Overwatch</b><span class="tabdmg">· 3 AP</span></button><span class="tabwarn" style="color:#ffd8d8">Drag to aim 360°</span><button class="btn dim tabx" data-act="cancelOverwatch" aria-label="Cancel">✕</button>`);
   } else if (pv) {
     const flank = pv.threats.filter((t) => t.flank).length;
     const owN = (pv.overwatch || []).map((id) => b.units.find((q) => q.uid === id)).filter(Boolean);
@@ -4240,10 +4282,10 @@ export function render(ctx) {
     ${hint && hside && hint.lesson ? `<div class="thint lsn ${hside}" data-id="${esc(hint.id)}" role="status"><span>${hint.html}</span></div>` : hint && hside ? `<button class="thint ${hside}" data-act="dismissHint" data-id="${esc(hint.id)}" ${hint.once ? 'data-once="1"' : ''} aria-label="Hint, tap to dismiss"><span>${hint.html}</span><i aria-hidden="true">✕</i></button>` : ''}
     ${desel ? `<div class="tdock desel"><button class="btn tselect" data-act="tselect"><img loading="lazy" decoding="async" src="${defOf(actor.hero).thumb || defOf(actor.hero).portrait}" alt=""><span><b>${esc(defOf(actor.hero).name)}</b> is up · tap to select</span></button><span class="tiny dim">Tap any piece to see its buffs and debuffs</span></div>` : sel ? `
     <div class="tdock">
-      <div class="thero ${sel.side === 'enemy' ? 'foe' : ''}">
+      <div class="thero ${sel.side === 'enemy' ? 'foe' : ''}" data-act="inspectSelf" title="Tap for full stats, weapons & buffs" style="cursor:pointer">
         <img loading="lazy" decoding="async" class="tport" src="${smPort(def.portrait)}" alt="">
         <div class="tinfo">
-          ${canAct && sel.uid === actor.uid ? '<button class="tdesel" data-act="tdeselect" aria-label="Deselect" title="Deselect: look around the board">✕</button>' : ''}<div class="tuname">${esc(def.name)} <span class="tcls">${esc(def.roleTag || (cls && cls.name) || def.role)} · ${esc(def.species)}</span></div>
+          ${canAct && sel.uid === actor.uid ? '<button class="tdesel" data-act="tdeselect" aria-label="Deselect" title="Deselect: look around the board">✕</button>' : ''}<div class="tuname">${esc(def.name)} <span class="tcls">${esc(def.roleTag || (cls && cls.name) || def.role)} · ${esc(def.species)}</span> <span class="tabinfo ${u.inspect === sel.uid ? 'on' : ''}" style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;font-size:10px;font-weight:800;border:1px solid rgba(255,255,255,0.35);margin-left:4px;vertical-align:middle">i</span></div>
           <div class="thp"><b class="trail" style="width:${Math.max(0, Math.round(100 * sel.hp / sel.maxHp))}%"></b><i class="${hpStateClass(sel.hp / (sel.maxHp || 1))}" style="width:${Math.max(0, Math.round(100 * sel.hp / sel.maxHp))}%"></i><span>${sel.hp}/${sel.maxHp}</span></div>
           <div class="tstats"><span class="taplbl" title="Action Points: spent on moving, attacks and abilities">AP ${sel.ap}/${sel.maxAp}</span>${apPips(sel.ap, sel.maxAp, 'big')}${sel.hp > 0 ? (() => { const c = coverLine(b, sel, true); return `<span class="tcov ${c.split(' ')[0].toLowerCase()}" title="Cover against the rivals who can see him (worst side)">${c}</span>`; })() : ''}<span>Mv ${sel.move}</span><span>Spd ${sel.speed || def.speed}</span><span>${ico('ammo')} ${sel.ammo || 0}</span>${sel.medkits ? `<span>${ico('medkits')} ${sel.medkits}</span>` : ''}${sel.overwatch ? '<span class="tow">OW</span>' : ''}${sel.bleed ? `<span class="tst bleed">Bleed ${sel.bleed}</span>` : ''}${sel.shaken ? '<span class="tst shaken">Shaken</span>' : ''}${sel.rallied ? '<span class="tst rallied">Rallied</span>' : ''}${sel.dodge ? `<span title="Dodge">Dg ${sel.dodge}%</span>` : ''}</div>
         </div>
@@ -4323,6 +4365,16 @@ export const actions = {
   },
   endTacticsTurn(ctx) { const u = ui(ctx); u.inspect = null; u.inspectCard = false; doAct(ctx, { type: 'endTurn' }); },
   toggleInspectCard(ctx) { const u = ui(ctx); u.inspectCard = !u.inspectCard; u.tagTip = null; ctx.render(); },
+  inspectSelf(ctx) {
+    const b = ctx.state.tactics, u = ui(ctx);
+    if (!b) return;
+    const sel = (u.sel && b.units.find((x) => x.uid === u.sel)) || T.actingUnit(b);
+    if (!sel) return;
+    if (u.inspect === sel.uid && u.inspectCard) { u.inspect = null; u.inspectCard = false; }
+    else { u.inspect = sel.uid; u.inspectCard = true; }
+    u.tagTip = null;
+    ctx.render();
+  },
   closeInspect(ctx) {
     const u = ui(ctx), b = ctx.state.tactics;
     const un = b && u.inspect && b.units.find((x) => x.uid === u.inspect);

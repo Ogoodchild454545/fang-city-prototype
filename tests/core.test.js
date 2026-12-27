@@ -2204,3 +2204,42 @@ test('v0.27.7 8-way diagonal movement works around enemies without wall corner-c
   const zeroReach = T.reachable(b, sledge);
   assert.equal(zeroReach.dist.size, 1, '0 AP leaves only starting tile reachable');
 });
+
+
+test('v0.27.9 enemies never start with Overwatch and Overwatch triggers on shoot or melee attack inside cone', () => {
+  const s = newGame(T0, 21);
+  s.ammo = 40; s.medkits = 4;
+  const load = L.commitLoadout(s, { squad: ['rook'], ammo: { rook: 8 }, medkits: {}, highStakes: false });
+  const b = T.startStreet(s, 8, load);
+  // 1) No enemy starts the match with overwatch active
+  for (const u of b.units) assert.equal(!!u.overwatch, false, `${u.hero} starts without overwatch`);
+  // 2) Enemy AI does not cast Overwatch on Round 1
+  const foe = b.units.find((u) => u.side === 'enemy');
+  const rook = b.units.find((u) => u.side === 'player');
+  b.turn = 1; b.acting = foe.uid; b.side = 'enemy'; foe.ap = 4; foe.x = 18; foe.y = 2; rook.x = 4; rook.y = 12;
+  const r1Act = T.think(b);
+  assert.notEqual(r1Act.type, 'overwatch', 'enemy AI does not pop Overwatch on Round 1');
+  // 3) Clear open line between Rook (8,8) and Foe (11,8) -> Rook sets Overwatch facing East (0 rad)
+  for (let x = 7; x <= 12; x++) b.map.tiles[8][x] = { ...b.map.tiles[8][x], block: 0, cover: 0, los: 0, decor: null };
+  rook.x = 8; rook.y = 8; rook.ap = 4; rook.ammo = 6; rook.hp = 20;
+  foe.x = 11; foe.y = 8; foe.ap = 4; foe.ammo = 6; foe.hp = 20;
+  b.turn = 2; b.acting = rook.uid; b.side = 'player';
+  const ow = T.apply(b, { type: 'overwatch', uid: rook.uid, dir: 0 });
+  assert.ok(ow.ok && rook.overwatch);
+  // Foe shoots Rook while inside Rook's Overwatch cone -> Rook fires reaction shot!
+  b.acting = foe.uid; b.side = 'enemy';
+  const shotRes = T.apply(b, { type: 'shot', uid: foe.uid, target: rook.uid, mode: 'shot' });
+  assert.ok(shotRes.ok);
+  assert.ok(shotRes.events.some((e) => e.typ === 'overwatch' && e.uid === rook.uid && e.target === foe.uid), 'player Overwatch triggers when enemy shoots inside cone');
+  assert.equal(rook.overwatch, false, 'Overwatch consumed after reaction shot');
+  // 4) Symmetric: Enemy sets Overwatch facing West (Math.PI) -> Player melee attacks inside cone -> Enemy Overwatch fires!
+  foe.x = 9; foe.y = 8; foe.ap = 4; foe.ammo = 6; foe.hp = 20;
+  rook.x = 8; rook.y = 8; rook.ap = 4; rook.hp = 20;
+  b.acting = foe.uid; b.side = 'enemy';
+  const eow = T.apply(b, { type: 'overwatch', uid: foe.uid, dir: Math.PI });
+  assert.ok(eow.ok && foe.overwatch);
+  b.acting = rook.uid; b.side = 'player';
+  const melRes = T.apply(b, { type: 'melee', uid: rook.uid, target: foe.uid, mode: 'melee' });
+  assert.ok(melRes.ok);
+  assert.ok(melRes.events.some((e) => e.typ === 'overwatch' && e.uid === foe.uid && e.target === rook.uid), 'enemy Overwatch triggers when player attacks inside cone');
+});

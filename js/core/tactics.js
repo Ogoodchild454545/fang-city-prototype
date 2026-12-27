@@ -552,19 +552,26 @@ function stepMove(b, u, path) {
       events.push(ev);
       return events;
     }
-    // v0.27.4: overwatch reactions only trigger inside the watcher's narrow directional cone + LOS
-    const ows = u.hidden ? [] : b.units.filter((o) => o.hp > 0 && o.side !== u.side && o.overwatch && !o.blinded && inOverwatchCone(b, o, u.x, u.y));
-    for (const o of ows) {
-      const prev = previewShot(b, o, u, 'overwatch');
-      if (prev && prev.ok) {
-        o.overwatch = false; o.overwatchDir = null;
-        const ev = resolveHit(b, o, u, 'overwatch', prev);
-        events.push({ typ: 'overwatch', uid: o.uid, target: u.uid, ...ev });
-        if (u.hp <= 0) return events;
-      }
-    }
+    // v0.27.9: overwatch reactions trigger inside the watcher's narrow directional cone + LOS
+    if (triggerOverwatch(b, u, events)) return events;
   }
   return events;
+}
+
+// v0.27.9: Overwatch triggers when any opposing unit inside the cone moves, shoots, or attacks.
+function triggerOverwatch(b, u, events) {
+  if (!u || u.hp <= 0 || u.hidden) return false;
+  const ows = b.units.filter((o) => o.hp > 0 && o.side !== u.side && o.overwatch && !o.blinded && inOverwatchCone(b, o, u.x, u.y));
+  for (const o of ows) {
+    const prev = previewShot(b, o, u, 'overwatch');
+    if (prev && prev.ok) {
+      o.overwatch = false; o.overwatchDir = null;
+      const ev = resolveHit(b, o, u, 'overwatch', prev);
+      events.push({ ...ev, typ: 'overwatch', uid: o.uid, target: u.uid });
+      if (u.hp <= 0) return true;
+    }
+  }
+  return false;
 }
 
 function resolveHit(b, att, def, mode, prev) {
@@ -1072,6 +1079,8 @@ export function apply(b, action) {
   if (!spend(u, ap)) return { ok: false, reason: 'Not enough AP' };
   if (mode === 'roll') u.rollUsed = 1;
   if (mab && mab.cd) { u.cd ||= {}; u.cd[mab.id] = cdFor(u, mab); }
+  // v0.27.9: shooting or attacking inside an active Overwatch cone triggers a reaction shot
+  if (triggerOverwatch(b, u, events)) return { ok: true, events, status: b.status };
   events.push(resolveHit(b, u, t, mode, prev));
   return { ok: true, events, status: b.status };
 }
@@ -1347,7 +1356,9 @@ function shootProp(b, u, x, y, mode) {
   if (!prev.melee && (u.ammo || 0) > 0) u.ammo -= 1;
   u.acted = 1;
   const t = tile(b.map, x, y);
-  const events = [{ typ: 'shot', uid: u.uid, x, y, hit: 1, mode: mode || 'shot', prop: 1 }];
+  const events = [];
+  if (triggerOverwatch(b, u, events)) return { ok: true, events, status: b.status };
+  events.push({ typ: 'shot', uid: u.uid, x, y, hit: 1, mode: mode || 'shot', prop: 1 });
   // v0.27.6 1-turn barrel fuse: first shot primes an explosive barrel (explodes after next turn finishes);
   // shooting an already-primed barrel detonates it early!
   if (t && t.decor === 'barrel' && !t.primed) {
@@ -1511,7 +1522,7 @@ export function think(b) {
       }
       consider({ type: 'move', uid: u.uid, x, y }, sc);
     }
-    if (u.ap >= OVERWATCH_AP && u.acted === 0 && !u.blinded) consider({ type: 'overwatch', uid: u.uid }, 12);
+    if ((b.turn || 1) > 1 && u.ap >= OVERWATCH_AP && u.acted === 0 && !u.blinded) consider({ type: 'overwatch', uid: u.uid }, 12);
   }
   // An operator with no rounds left can only win up close. If nothing better came up (e.g. a fence
   // makes the straight-line approach look bad), walk the real path toward the nearest foe.
@@ -1526,7 +1537,7 @@ export function think(b) {
   // Don't wander for a tiny score; if the best is a weak shuffle, overwatch or end.
   if (best.type === 'move' && bestScore < 8) {
     const u = mine.find((x) => x.uid === best.uid);
-    if (u && u.ap >= OVERWATCH_AP && !u.blinded) return { type: 'overwatch', uid: u.uid };
+    if ((b.turn || 1) > 1 && u && u.ap >= OVERWATCH_AP && !u.blinded) return { type: 'overwatch', uid: u.uid };
     return { type: 'endTurn' };
   }
   return best;
