@@ -256,13 +256,13 @@ export function panCam(fx, cam, worldX, worldY, cv, opts = {}) {
     startX: cam.x, startY: cam.y, startZ: cam.z,
     worldX, worldY,
     toZ: base.z * zoom,
-    cvW: cv.width || 0,
-    cvH: cv.height || 0,
+    cvW: (cv.clientWidth ? Math.floor(cv.clientWidth * Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)) : 0) || cv.width || 0,
+    cvH: (cv.clientHeight ? Math.floor(cv.clientHeight * Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)) : 0) || cv.height || 0,
     cy: opts.cy != null ? opts.cy : 0.45,
   };
 }
 
-export function applyPan(fx, cam) {
+export function applyPan(fx, cam, cv) {
   const p = fx && fx.pan;
   if (!p || !cam) return;
   const elapsed = performance.now() - p.t0;
@@ -283,8 +283,10 @@ export function applyPan(fx, cam) {
   const sy = inPhase && p.startY != null ? p.startY : p.fromY;
   const sz = inPhase && p.startZ != null ? p.startZ : p.fromZ;
   const z = sz + (p.toZ - sz) * k;
-  const tx = p.cvW * 0.50 - p.worldX * z;
-  const ty = p.cvH * p.cy - p.worldY * z;
+  const cw = (cv && cv.width) || p.cvW;
+  const ch = (cv && cv.height) || p.cvH;
+  const tx = cw * 0.50 - p.worldX * z;
+  const ty = ch * p.cy - p.worldY * z;
   cam.z = z;
   cam.x = sx + (tx - sx) * k;
   cam.y = sy + (ty - sy) * k;

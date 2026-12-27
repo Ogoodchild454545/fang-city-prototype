@@ -294,9 +294,19 @@ function pickAt(u, b, sx, sy) {
 
 // Screen-space safe rect (device px) that the HUD never covers: top bar + turn-order strip
 // above, battle dock below. Units are framed inside this, never under the chrome.
+// v0.26.8: ctx.render() replaces <canvas id="tacv"> synchronously before the next rAF draw(),
+// leaving a brand-new canvas at HTML's default 300x150 until draw() resizes it. Always read the
+// true backing dimensions from clientWidth/clientHeight * dpr when laid out so safeRect/panCam
+// never evaluate against 300x150 on real devices (where ctx.fast is false).
+function canvasSize(cv) {
+  const dpr = tDpr();
+  const cw = cv && cv.clientWidth ? Math.floor(cv.clientWidth * dpr) : 0;
+  const ch = cv && cv.clientHeight ? Math.floor(cv.clientHeight * dpr) : 0;
+  return { w: cw || (cv && cv.width) || 0, h: ch || (cv && cv.height) || 0 };
+}
 function safeRect(cv) {
   const dpr = tDpr();
-  const w = cv.width, h = cv.height;
+  const { w, h } = canvasSize(cv);
   return { l: 10 * dpr, r: w - 10 * dpr, t: 54 * dpr, b: h - 76 * dpr };
 }
 // World-space box of a unit: feet tile plus head/HP bar above (actors are ~16-25 tall).
@@ -1533,7 +1543,7 @@ function draw(ctx) {
     if (!fx.pan && !holding) applyGlide(u);
   }
   const cam = u.cam;
-  Vfx.applyPan(fx, cam);
+  Vfx.applyPan(fx, cam, cv);
   clampBackdropCam(b, cv, cam);
   const z = cam.z;
   tickHpJuice(u, b, now);
@@ -2136,6 +2146,11 @@ function bindCanvas(ctx) {
   const cv = document.getElementById('tacv');
   if (!cv || cv._bound) return;
   cv._bound = true;
+  const dprInit = tDpr();
+  if (cv.clientWidth && cv.clientHeight) {
+    const bw = Math.floor(cv.clientWidth * dprInit), bh = Math.floor(cv.clientHeight * dprInit);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+  }
   const u = ui(ctx);
   let drag = null, last = null;
   const pts = new Map();
