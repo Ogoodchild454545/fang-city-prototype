@@ -522,9 +522,12 @@ function tileCoverVsFoes(b, sel, x, y) {
 // (zero dead gaps around barriers/vehicles), adds a subtle translucent cyan fill so movement range
 // reads clearly vs impassable props, and rounds open-street reach limits smoothly.
 
-// v0.27.3 Option D: Unified Wartales-style smooth free-movement ring + magnetic cover-snap shields across ALL maps.
+// v0.27.7 Truth-matched Wartales-style smooth free-movement contour + magnetic cover-snap shields across ALL maps.
+// Only draws when the unit actually has AP > 0 and at least one walkable destination tile (reach.size > 1),
+// and traces the exact outer & inner boundaries of `reach` with Chaikin corner-smoothing so every pixel inside
+// the glowing blue perimeter is genuinely tappable and walkable.
 function drawWartalesRange(g, b, reach, sel, pv, z, now) {
-  if (!reach || !sel || !reach.size) return;
+  if (!reach || !sel || reach.size <= 1 || (sel.ap || 0) <= 0) return;
   const m = b.map;
   const sc = Dock.projection() ? z * Dock.projScale() * 0.65 : z;
   const toIso = (gx, gy) => {
@@ -532,69 +535,88 @@ function drawWartalesRange(g, b, reach, sel, pv, z, now) {
     return [w.x * z, w.y * z];
   };
 
-  // Determine the unit's live walking radius from its actual reachable tiles (scales naturally with Heavy 2 / Med 3-4 / Fast 5 & remaining AP)
+  // Build exact directed boundary edges around the reachable tile cluster (grid coords in half-integer units: x*2 +/- 1)
+  const reachSet = new Set(reach.keys());
+  const nextMap = new Map();
   let maxDist = 0;
-  for (const [k] of reach) {
+  const addEdge = (x0, y0, x1, y1) => {
+    const k = `${x0},${y0}`;
+    let list = nextMap.get(k);
+    if (!list) { list = []; nextMap.set(k, list); }
+    list.push([x1, y1]);
+  };
+  for (const k of reachSet) {
     const [x, y] = k.split(',').map(Number);
     const d = Math.hypot(x - sel.x, y - sel.y);
     if (d > maxDist) maxDist = d;
-  }
-  const R = Math.max(1.15, Math.min((sel.move || 3) + 0.15, maxDist + 0.32));
-  const N = 144;
-  const outerPts = [];
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    const gx = Math.max(0.35, Math.min(m.w - 0.65, sel.x + Math.cos(a) * R));
-    const gy = Math.max(0.35, Math.min(m.h - 0.65, sel.y + Math.sin(a) * R));
-    outerPts.push(toIso(gx, gy));
+    const x0 = x * 2 - 1, x1 = x * 2 + 1, y0 = y * 2 - 1, y1 = y * 2 + 1;
+    if (!reachSet.has(`${x},${y - 1}`)) addEdge(x0, y0, x1, y0); // North
+    if (!reachSet.has(`${x + 1},${y}`)) addEdge(x1, y0, x1, y1); // East
+    if (!reachSet.has(`${x},${y + 1}`)) addEdge(x1, y1, x0, y1); // South
+    if (!reachSet.has(`${x - 1},${y}`)) addEdge(x0, y1, x0, y0); // West
   }
 
-  // Smooth rounded cutouts for solid obstacle footprints inside the ring so the blue wash hugs around barriers, crates & vehicles
-  const cutouts = [];
-  for (let y = 0; y < m.h; y++) {
-    for (let x = 0; x < m.w; x++) {
-      const t = tile(m, x, y);
-      if (!t || !t.block) continue;
-      if (Math.hypot(x - sel.x, y - sel.y) > R + 0.75) continue;
-      const cpts = [];
-      const pad = 0.46;
-      for (let i = 0; i < 20; i++) {
-        const a = (i / 20) * Math.PI * 2;
-        const ca = Math.cos(a), sa = Math.sin(a);
-        const sx = Math.sign(ca) * Math.pow(Math.abs(ca), 0.72) * pad;
-        const sy = Math.sign(sa) * Math.pow(Math.abs(sa), 0.72) * pad;
-        cpts.push(toIso(x + sx, y + sy));
+  // Stitch directed edges into closed loops (outer boundaries + interior obstacle cutouts)
+  const loops = [];
+  for (const [startK, list] of nextMap) {
+    while (list.length) {
+      const [sx, sy] = startK.split(',').map(Number);
+      let [cx, cy] = list.pop();
+      const poly = [[sx * 0.5, sy * 0.5]];
+      let guard = 0;
+      while ((cx !== sx || cy !== sy) && guard++ < 4096) {
+        poly.push([cx * 0.5, cy * 0.5]);
+        const nxt = nextMap.get(`${cx},${cy}`);
+        if (!nxt || !nxt.length) break;
+        const [nx, ny] = nxt.pop();
+        cx = nx; cy = ny;
       }
-      cutouts.push(cpts);
+      if (poly.length >= 3) {
+        // Remove collinear midpoints so Chaikin smoothing creates sleek sweeping Wartales curves
+        const simp = [];
+        const L = poly.length;
+        for (let i = 0; i < L; i++) {
+          const a = poly[(i - 1 + L) % L], c = poly[i], d2 = poly[(i + 1) % L];
+          const cross = (c[0] - a[0]) * (d2[1] - c[1]) - (c[1] - a[1]) * (d2[0] - c[0]);
+          if (Math.abs(cross) > 1e-6) simp.push(c);
+        }
+        // 3 passes of Chaikin corner-cutting for an organic rounded Wartales outline with zero grid corners
+        let pts = simp.length >= 3 ? simp : poly;
+        for (let pass = 0; pass < 3; pass++) {
+          const out = [];
+          const n = pts.length;
+          for (let i = 0; i < n; i++) {
+            const p0 = pts[i], p1 = pts[(i + 1) % n];
+            out.push([p0[0] * 0.75 + p1[0] * 0.25, p0[1] * 0.75 + p1[1] * 0.25]);
+            out.push([p0[0] * 0.25 + p1[0] * 0.75, p0[1] * 0.25 + p1[1] * 0.75]);
+          }
+          pts = out;
+        }
+        loops.push(pts.map(([gx, gy]) => toIso(gx, gy)));
+      }
     }
   }
+  if (!loops.length) return;
 
   g.save();
   g.beginPath();
-  g.moveTo(outerPts[0][0], outerPts[0][1]);
-  for (let i = 1; i < outerPts.length; i++) g.lineTo(outerPts[i][0], outerPts[i][1]);
-  g.closePath();
-  for (const co of cutouts) {
-    g.moveTo(co[0][0], co[0][1]);
-    for (let i = co.length - 1; i >= 0; i--) g.lineTo(co[i][0], co[i][1]);
+  for (const lp of loops) {
+    g.moveTo(lp[0][0], lp[0][1]);
+    for (let i = 1; i < lp.length; i++) g.lineTo(lp[i][0], lp[i][1]);
     g.closePath();
   }
 
-  // Subtle translucent blue floor wash (zero diamond grid lines; clearly reads as blue in ground pass)
+  // Subtle translucent blue floor wash (zero grid lines; 100% truth-clipped to actual reachable tiles)
   const rw = toWorld(sel.x, sel.y);
-  const radPx = Math.max(28 * sc, R * 30 * sc);
+  const radPx = Math.max(28 * sc, (maxDist + 0.5) * 30 * sc);
   const grad = g.createRadialGradient(rw.x * z, rw.y * z, 8 * sc, rw.x * z, rw.y * z, radPx);
-  grad.addColorStop(0, 'rgba(65, 160, 255, 0.06)');
-  grad.addColorStop(0.72, 'rgba(58, 152, 255, 0.12)');
-  grad.addColorStop(1, 'rgba(64, 168, 255, 0.22)');
+  grad.addColorStop(0, 'rgba(65, 160, 255, 0.08)');
+  grad.addColorStop(0.72, 'rgba(58, 152, 255, 0.14)');
+  grad.addColorStop(1, 'rgba(64, 168, 255, 0.24)');
   g.fillStyle = grad;
   g.fill('evenodd');
 
-  // Luminous outer Wartales perimeter ring
-  g.beginPath();
-  g.moveTo(outerPts[0][0], outerPts[0][1]);
-  for (let i = 1; i < outerPts.length; i++) g.lineTo(outerPts[i][0], outerPts[i][1]);
-  g.closePath();
+  // Luminous outer & cutout Wartales perimeter strokes
   g.lineJoin = 'round';
   g.strokeStyle = 'rgba(48, 152, 255, 0.36)';
   g.lineWidth = 6.2 * sc;

@@ -2171,3 +2171,36 @@ test('v0.27.6 primed barrel auto-detonates after next turn finishes and AI flees
   assert.equal(tile(b.map, 5, 12).decor, 'barrelWreck');
   assert.ok(rival.hp < hp0 || rival.hp === 0, 'unit left in blast zone takes damage');
 });
+
+
+test('v0.27.7 8-way diagonal movement works around enemies without wall corner-cutting and 0 AP has no moves', () => {
+  const s = newGame(T0, 21);
+  grantHero(s, 'sledge');
+  s.ammo = 40; s.medkits = 4;
+  s.heroes.squad = ['sledge'];
+  const load = L.commitLoadout(s, { squad: ['sledge'], ammo: { sledge: 6 }, medkits: { sledge: 1 }, highStakes: false });
+  const b = T.startStreet(s, 8, load);
+  const sledge = b.units.find((u) => u.side === 'player');
+  const foe = b.units.find((u) => u.side === 'enemy');
+  // Clear a 5x5 open yard around (10,8)
+  for (let y = 6; y <= 10; y++) for (let x = 8; x <= 12; x++) {
+    b.map.tiles[y][x] = { ...b.map.tiles[y][x], block: 0, cover: 0, decor: null };
+  }
+  b.acting = sledge.uid; b.side = 'player';
+  sledge.x = 10; sledge.y = 8; sledge.ap = 4; sledge.move = 2;
+  // Place enemy directly north (10,7) and solid wall directly south (10,9)
+  foe.x = 10; foe.y = 7;
+  b.map.tiles[9][10] = { ...b.map.tiles[9][10], block: 1, cover: 2, decor: 'wall' };
+  // Sledge (Mv 2) must reach diagonal (11,7) past enemy for 1 AP
+  const diag = T.pathTo(b, sledge, 11, 7);
+  assert.ok(diag && diag.path.length === 1, 'Sledge steps diagonally into open space past enemy');
+  assert.equal(diag.cost, 1, '1 diagonal step costs 1 AP');
+  // Wall corner-cutting check: put walls at (11,8) and (10,9) -> diagonal (11,9) must be blocked!
+  b.map.tiles[8][11] = { ...b.map.tiles[8][11], block: 1, cover: 2, decor: 'wall' };
+  const cut = T.pathTo(b, sledge, 11, 9);
+  assert.equal(cut, null, 'cannot cut diagonally through solid wall corners');
+  // At 0 AP, reachable has only the unit own tile (size === 1) so no movement ring is drawn
+  sledge.ap = 0;
+  const zeroReach = T.reachable(b, sledge);
+  assert.equal(zeroReach.dist.size, 1, '0 AP leaves only starting tile reachable');
+});

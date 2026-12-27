@@ -321,21 +321,39 @@ export function critChance(att, mode, def, flanked) {
   return c;
 }
 
+const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+// v0.27.7 8-way weighted Dijkstra (orthogonal 1.0, diagonal 1.4) so movement forms a true Wartales circle
+// and units can slip diagonally into open space without clipping through solid wall corners.
 function bfs(b, u, maxCost) {
   const start = `${u.x},${u.y}`;
   const dist = new Map([[start, 0]]);
   const prev = new Map();
-  const q = [{ x: u.x, y: u.y }];
-  for (let i = 0; i < q.length; i++) {
-    const { x, y } = q[i];
-    const d = dist.get(`${x},${y}`);
-    if (d >= maxCost) continue;
-    for (const [dx, dy] of DIRS4) {
-      const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
-      if (dist.has(k) || !walkable(b, nx, ny, u.uid)) continue;
-      dist.set(k, d + 1);
-      prev.set(k, { x, y });
-      q.push({ x: nx, y: ny });
+  if (maxCost <= 0) return { dist, prev };
+  const open = [{ x: u.x, y: u.y, d: 0 }];
+  while (open.length) {
+    let bi = 0;
+    for (let i = 1; i < open.length; i++) if (open[i].d < open[bi].d) bi = i;
+    const cur = open.splice(bi, 1)[0];
+    const ck = `${cur.x},${cur.y}`;
+    if (cur.d > (dist.get(ck) ?? Infinity) + 1e-6) continue;
+    for (const [dx, dy] of DIRS8) {
+      const diag = dx !== 0 && dy !== 0;
+      const stepCost = diag ? 1.4 : 1.0;
+      const nd = cur.d + stepCost;
+      if (nd > maxCost + 1e-6) continue;
+      const nx = cur.x + dx, ny = cur.y + dy, k = `${nx},${ny}`;
+      if (!walkable(b, nx, ny, u.uid)) continue;
+      if (diag) {
+        // Prevent corner-cutting through solid walls/props (living/KO'd units don't glue you in place)
+        const t1 = tile(b.map, cur.x + dx, cur.y);
+        const t2 = tile(b.map, cur.x, cur.y + dy);
+        if (!t1 || t1.block || !t2 || t2.block) continue;
+      }
+      if (nd + 1e-6 < (dist.get(k) ?? Infinity)) {
+        dist.set(k, nd);
+        prev.set(k, { x: cur.x, y: cur.y });
+        open.push({ x: nx, y: ny, d: nd });
+      }
     }
   }
   return { dist, prev };
@@ -360,7 +378,9 @@ export function pathTo(b, u, x, y) {
   }
   path.reverse();
   if (path[0].x === u.x && path[0].y === u.y) path.shift();
-  return { path, cost: dist.get(k) };
+  const raw = dist.get(k) || 0;
+  const apCost = raw <= 0 ? 0 : Math.max(1, Math.min(u.ap || 99, Math.round(raw)));
+  return { path, cost: apCost };
 }
 
 function freshUnit(hero, side, x, y, uid, opts = {}) {
