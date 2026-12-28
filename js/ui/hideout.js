@@ -7,6 +7,7 @@ import * as M from '../core/meta.js';
 import * as C from '../core/crew.js';
 import { TROOPS, TROOP_ORDER, BOSSES, BOSS_ORDER } from '../core/data.js';
 import { BaseView, preload, spriteNames, tileToWorld } from './iso.js';
+import * as PL from './placefx.js';
 import { fmt, money, dur, esc, rewardText, rewardTextPlain, resName, ico , uiIco } from './fmt.js';
 import * as Audio from './audio.js';
 import * as P from '../core/progression.js';
@@ -79,6 +80,7 @@ export function mount(ctx, el) {
     now: () => ctx.now(),
     onTap: (hit) => onTap(ctx, hit),
     onGhostMove: (x, y) => { if (!u.place) return; u.place.x = x; u.place.y = y; syncGhost(ctx); panel(ctx); },
+    onPlaceSound: (name) => Audio.play(name),
     bubble: (b) => bubbleFor(ctx, b),
   });
   view.sel = u.sel;
@@ -129,7 +131,7 @@ function onTap(ctx, hit) {
   }
   if (hit.kind === 'ghostTap') {
     const p = u.place, sz = BUILDINGS[p.type].size;
-    p.x = Math.max(0, hit.i - Math.floor(sz / 2)); p.y = Math.max(0, hit.j - Math.floor(sz / 2));
+    p.x = hit.i - Math.floor(sz / 2); p.y = hit.j - Math.floor(sz / 2);
     syncGhost(ctx); panel(ctx);
     return;
   }
@@ -297,7 +299,7 @@ function buildMenu(ctx) {
 function enterPlace(ctx, type, moveId) {
   const u = ui(ctx), s = ctx.state;
   let spot;
-  if (moveId) { const b = BS.byId(s, moveId); spot = { x: b.x, y: b.y }; }
+  if (moveId) { const b = BS.byId(s, moveId); spot = { x: b.x, y: b.y }; PL.cancel(moveId); }
   else {
     const t = view ? view.tileAtScreen(view.w / 2, view.h / 2) : { i: BS.DEN_POS.x, j: BS.DEN_POS.y };
     spot = BS.findFreeSpot(s.base, type, Math.max(0, t.i - 1), Math.max(0, t.j - 1)) || { x: t.i, y: t.j };
@@ -361,8 +363,9 @@ export const actions = {
       const r = BS.moveBuilding(s, p.moveId, p.x, p.y);
       if (!r.ok) return ctx.toast(r.reason);
       u.sel = p.moveId; u.place = null;
+      PL.begin(BS.byId(s, p.moveId));
     } else {
-      const r = BS.startBuild(s, p.type, p.x, p.y, ctx.now()); if (r.ok) Audio.play('build');
+      const r = BS.startBuild(s, p.type, p.x, p.y, ctx.now()); if (r.ok) PL.begin(r.b);
       if (!r.ok) return ctx.toast(r.reason);
       ctx.toast(`${BUILDINGS[p.type].name} ${r.b.job ? 'under construction' : 'placed'}`);
       // walls: keep placing along the line, like laying a fence

@@ -2342,3 +2342,28 @@ test('v0.28.0 complete status mechanics, medical cures, body looting, First Aid 
   lumen.moved = 1;
   assert.ok(!T.isFocused(lumen), 'Lumen loses Focused after moving');
 });
+
+const PL = await import('../js/ui/placefx.js');
+const AudioPlacement = await import('../js/ui/audio.js');
+test('v0.28.3 placement: roads are blocked, drop settles rigidly, walkways reach roads, audio is safe', () => {
+  const s = newGame(T0, 1), b = s.base;
+  const [rx, ry] = BS.roadsFor(b.seed)[0].cells[0];
+  assert.equal(BS.canPlace(b, 'wall', rx, ry), false);
+  const d = BS.den(s);
+  assert.equal(BS.canPlace(b, 'stall', d.x, d.y), false);
+  const spot = BS.findFreeSpot(b, 'stall');
+  assert.ok(spot && BS.canPlace(b, 'stall', spot.x, spot.y));
+  assert.equal(PL.pose(0, 100).lift, 50);
+  assert.ok(PL.pose(PL.DROP + 80, 100).sy < 1);
+  assert.ok(PL.pose(PL.DROP + 80, 100).sx > 1);
+  assert.deepEqual(PL.pose(PL.SETTLE, 100), { lift: 0, sx: 1, sy: 1 });
+  const l = PL.layout(s, []);
+  const path = l.entries.get(d.id).path;
+  assert.ok(path && path.length > 0);
+  const end = path.points[path.points.length - 1];
+  const roads = new Set(BS.roadsFor(b.seed).flatMap((r) => r.cells.map(([x, y]) => x + ',' + y)));
+  let near = false;
+  for (const [dx, dy] of [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]]) if (roads.has(Math.floor(end.x + dx) + ',' + Math.floor(end.y + dy))) near = true;
+  assert.ok(near, 'walkway meets a road');
+  assert.doesNotThrow(() => { AudioPlacement.play('placeThunk'); AudioPlacement.play('placeCreak'); });
+});

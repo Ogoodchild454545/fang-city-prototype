@@ -574,6 +574,35 @@ const SFX = {
     tone('sine', 80, 50, t, 0.14, 0.14, 0.08);
     nz(t + 0.11, 0.05, 0.14, { hp: 600, lp: 2000, send: 0.2 });
   },
+  placeThunk() {
+    const t = ctx().currentTime;
+    // heavy timber and concrete landing: sub drop, wooden body and gritty contact
+    tone('sine', 105, 36, t, 0.38, 0.62, 0.12, 0.003);
+    tone('triangle', 185, 72, t, 0.19, 0.30, 0.16, 0.002);
+    tone('sine', 290, 145, t + 0.008, 0.12, 0.13, 0.1);
+    nz(t, 0.24, 0.38, { lp: 950, sweep: 180, send: 0.22 });
+    nz(t + 0.015, 0.07, 0.16, { bp: 1250, q: 1.1, send: 0.12 });
+  },
+  placeCreak() {
+    const c = ctx(), t = c.currentTime;
+    // softer stick-slip timber creak as the structure settles
+    const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(118, t);
+    o.frequency.linearRampToValueAtTime(164, t + 0.11);
+    o.frequency.linearRampToValueAtTime(132, t + 0.22);
+    o.frequency.linearRampToValueAtTime(178, t + 0.34);
+    f.type = 'bandpass'; f.frequency.setValueAtTime(620, t);
+    f.frequency.linearRampToValueAtTime(880, t + 0.34); f.Q.value = 3.2;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.075, t + 0.045);
+    g.gain.linearRampToValueAtTime(0.045, t + 0.16);
+    g.gain.linearRampToValueAtTime(0.065, t + 0.23);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+    o.connect(f); f.connect(g); out(g, 0.18);
+    o.start(t); o.stop(t + 0.4);
+    nz(t + 0.02, 0.25, 0.035, { bp: 780, q: 2, atk: 0.04, send: 0.12 });
+  },
   clear() {
     const t = ctx().currentTime;
     nz(t, 0.1, 0.2, { lp: 1200, sweep: 300, send: 0.25 });

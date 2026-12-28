@@ -111,11 +111,20 @@ function areaFree(occ, x, y, s) {
   for (let j = y; j < y + s; j++) for (let i = x; i < x + s; i++) if (!inMap(i, j) || occ[j * N + i]) return false;
   return true;
 }
+// Roads stay clear for new placements. Buildings already standing on a road in older saves remain.
+let placementRoads = { seed: null, cells: null };
+function blockRoads(base, occ) {
+  if (placementRoads.seed !== base.seed || !placementRoads.cells) {
+    placementRoads = { seed: base.seed, cells: roadsFor(base.seed).flatMap((r) => r.cells.map(([x, y]) => y * N + x)) };
+  }
+  for (const i of placementRoads.cells) if (!occ[i]) occ[i] = 'road';
+  return occ;
+}
 export function canPlace(base, type, x, y, ignoreId) {
-  return areaFree(occupancy(base, ignoreId), x, y, BUILDINGS[type].size);
+  return areaFree(blockRoads(base, occupancy(base, ignoreId)), x, y, BUILDINGS[type].size);
 }
 export function findFreeSpot(base, type, nearX = DEN_POS.x, nearY = DEN_POS.y) {
-  const s = BUILDINGS[type].size, occ = occupancy(base);
+  const s = BUILDINGS[type].size, occ = blockRoads(base, occupancy(base));
   for (let r = 0; r < N; r++) {
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
