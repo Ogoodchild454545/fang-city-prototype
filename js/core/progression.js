@@ -350,39 +350,50 @@ export function estimateLevel(s) {
 export const heroName = (id) => (defOf(id) || {}).name || id;
 
 // ---------------------------------------------------------------- v0.28.0 Back-Alley Hospital & Medical Supplies
-export const MED_SUPPLIES = [
-  { id: 'bandages',   name: 'Bandages',      cost: 35, ap: 1, cures: 'Bleeding',         desc: 'Stops Bleeding immediately (1 AP). Also looted off fallen rivals.' },
-  { id: 'antidote',   name: 'Antidote',      cost: 55, ap: 1, cures: 'Poison',           desc: 'Cures Poison / Venom immediately (1 AP).' },
-  { id: 'burn_cream', name: 'Burn Cream',    cost: 45, ap: 1, cures: 'Burning',          desc: 'Soothes Burning immediately (1 AP).' },
-  { id: 'splint',     name: 'Splint',        cost: 50, ap: 1, cures: 'Crippled',         desc: 'Fixes Crippled / Slowed movement immediately (1 AP).' },
-  { id: 'medkit',     name: 'First Aid Kit', cost: 90, ap: 2, cures: '50% HP + Crippled', desc: 'Restores 50% max HP immediately and cures Crippled (2 AP).' },
+export const MED_COMPONENTS = [
+  { id: 'syringe',    name: 'Injection (Syringe)', component: true, need: { chem: 1, parts: 1 }, desc: 'Used for Antidote and First Aid Kits.' },
+  { id: 'antiseptic', name: 'Antiseptic Gel',      component: true, need: { chem: 1, cloth: 1 }, desc: 'Used for First Aid Kits.' },
 ];
+export const MED_SUPPLIES = [
+  { id: 'bandages',   name: 'Bandages',      need: { cloth: 2 }, ap: 1, cures: 'Bleeding',         desc: 'Stops Bleeding immediately (1 AP). Also looted off fallen rivals.' },
+  { id: 'splint',     name: 'Splint',        need: { cloth: 1, metal: 2 }, ap: 1, cures: 'Crippled',         desc: 'Fixes Crippled / Slowed movement immediately (1 AP).' },
+  { id: 'burn_cream', name: 'Burn Cream',    need: { cloth: 1, chem: 2 }, ap: 1, cures: 'Burning',          desc: 'Soothes Burning immediately (1 AP).' },
+  { id: 'antidote',   name: 'Antidote',      need: { syringe: 1, chem: 2 }, ap: 1, cures: 'Poison',           desc: 'Cures Poison / Venom immediately (1 AP).' },
+  { id: 'medkit',     name: 'First Aid Kit', need: { bandages: 1, syringe: 1, antiseptic: 1 }, ap: 2, cures: '50% HP + Crippled', desc: 'Restores 50% max HP immediately and cures Crippled (2 AP).' },
+];
+export const MED_INGREDIENTS = {
+  cloth: 'Cloth', metal: 'Scrap Metal', chem: 'Chemicals', parts: 'Parts',
+  syringe: 'Injection', antiseptic: 'Antiseptic Gel', bandages: 'Bandage',
+};
 const hospitalBs = (s) => ((s && s.base && s.base.buildings) || []).filter((b) => (b.t === 'hospital' || b.t === 'clinic') && b.lv >= 1);
 export const hospitalBuilt = (s) => hospitalBs(s).length > 0;
 export const hospitalLevel = (s) => hospitalBs(s).reduce((m, b) => Math.max(m, b.lv || 0), 0);
 export function medSupplyCost(s, id) {
-  const def = MED_SUPPLIES.find((m) => m.id === id);
-  if (!def) return 0;
-  const lv = Math.max(1, hospitalLevel(s));
-  const disc = Math.min(0.30, (lv - 1) * 0.05);
-  return Math.max(10, Math.round(def.cost * (1 - disc)));
+  const def = [...MED_COMPONENTS, ...MED_SUPPLIES].find((m) => m.id === id);
+  return def ? { ...def.need } : {};
 }
 export function medSupplyCount(s, id) {
   if (!s) return 0;
   if (id === 'medkit') return Math.floor(s.medkits || 0);
   return Math.floor((s.meds && s.meds[id]) || 0);
 }
+export function medIngredientCount(s, k) {
+  if (!s || !Object.hasOwn(MED_INGREDIENTS, k)) return 0;
+  const v = ['cloth', 'metal', 'chem', 'parts'].includes(k) ? s[k] : s.meds && s.meds[k];
+  return Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : 0;
+}
 export function craftMedSupply(s, id) {
-  const def = MED_SUPPLIES.find((m) => m.id === id);
+  const def = [...MED_COMPONENTS, ...MED_SUPPLIES].find((m) => m.id === id);
   if (!def) return { ok: false, reason: 'Unknown medical item' };
   const cost = medSupplyCost(s, id);
-  if ((s.cash || 0) < cost) return { ok: false, reason: `Needs $${cost} cash` };
-  s.cash -= cost;
-  if (id === 'medkit') {
-    s.medkits = (s.medkits || 0) + 1;
-  } else {
-    s.meds = { bandages: 0, antidote: 0, burn_cream: 0, splint: 0, ...(s.meds || {}) };
-    s.meds[id] = (s.meds[id] || 0) + 1;
+  const missing = Object.entries(cost).filter(([k, v]) => medIngredientCount(s, k) < v);
+  if (missing.length) return { ok: false, reason: 'Needs ' + missing.map(([k, v]) => v + ' ' + MED_INGREDIENTS[k]).join(', ') };
+  s.meds = { bandages: 0, antidote: 0, burn_cream: 0, splint: 0, syringe: 0, antiseptic: 0, ...(s.meds || {}) };
+  for (const [k, v] of Object.entries(cost)) {
+    if (['cloth', 'metal', 'chem', 'parts'].includes(k)) s[k] -= v;
+    else s.meds[k] -= v;
   }
+  if (id === 'medkit') s.medkits = (s.medkits || 0) + 1;
+  else s.meds[id] = (s.meds[id] || 0) + 1;
   return { ok: true, id, item: def, cost, count: medSupplyCount(s, id) };
 }

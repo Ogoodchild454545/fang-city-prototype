@@ -1,6 +1,7 @@
 // v0.23.0 Workshop panel: break salvage down into materials, then make things from them.
 // The intro's first craft uses the same panel (intro mode: three starter recipes, two crafts, a done button).
-import { ITEMS, QUALITY } from '../core/items.js';
+import { ITEMS, QUALITY, SLOTS } from '../core/items.js';
+import { MED_SVG } from './facilities.js';
 import * as WS from '../core/workshop.js';
 import { esc, ico, resName } from './fmt.js';
 import { itemImg } from './character.js';
@@ -27,6 +28,15 @@ export function workshopHtml(ctx, intro = null) {
       <div class="grow"><b>${esc(ITEMS[id].name)}</b> <span class="dim">×${n}</span><div class="wsneeds">${Object.entries(gives).map(([k, v]) => `<span class="wsneed">${ico(k)}+${v} ${SHORT[k]}</span>`).join('')}</div></div>
       <button class="btn sm" data-act="wsBreak" data-id="${id}">Break down</button></div>`).join('')
     : '<div class="tiny dim">No salvage. Fallen rivals drop it in fights.</div>';
+  const gear = intro ? [] : WS.gearSalvageIn(s);
+  const gearRows = gear.length ? gear.map(({ id, n, gives }) => {
+    const it = ITEMS[id], q = QUALITY[it.q];
+    const slot = SLOTS.find((sl) => sl.kind === it.slot);
+    return `<div class="benchrow wsgear"><span class="iframe q-${it.q}">${itemImg(id)}</span>
+      <div class="grow"><b>${esc(it.name)}</b> <span>×${n}</span><div class="wsgearmeta">${esc(q ? q.name : '')} · ${esc(slot ? slot.name : 'Gear')} · per item</div>
+      <div class="wsneeds">${Object.entries(gives).map(([k, v]) => `<span class="wsneed">${MED_SVG[k]}+${v} ${esc(WS.MATS[k].name)}</span>`).join('')}</div></div>
+      <button class="btn sm" data-act="wsBreakGear" data-id="${esc(id)}">Break down</button></div>`;
+  }).join('') : '<div class="tiny dim">No spare gear. Unequipped weapons, armour and gadgets from missions appear here.</div>';
   const list = intro ? intro.recipes.map((id) => WS.RECIPE_BY_ID[id]) : WS.RECIPES;
   const rows = list.map((r) => {
     if (intro) {
@@ -43,6 +53,7 @@ export function workshopHtml(ctx, intro = null) {
       <div class="wsmats">${mats}</div></div></div>
     <div class="row" style="align-items:center;margin-top:6px"><div class="sect grow" style="margin:0">1 · Break down salvage</div>${salv.length > 1 ? '<button class="btn sm" data-act="wsBreakAll">Break all</button>' : ''}</div>
     <div class="benchlist">${salvRows}</div>
+    ${intro ? '' : `<div class="sect">Break Down spare gear</div><div class="tiny dim">Only unequipped copies are listed. Each tap breaks down one item.</div><div class="benchlist wsgearlist">${gearRows}</div>`}
     <div class="sect">2 · Make${intro ? ' <span class="tiny dim">(up to 2)</span>' : ''}</div>
     <div class="benchlist">${rows}</div>${foot}</div>`;
 }
@@ -67,6 +78,11 @@ export const actions = {
     const r = WS.breakDown(ctx.state, el.dataset.id, 1);
     if (!r.ok) return ctx.toast(r.reason);
     Audio.play('collect'); ctx.toast(`Broke down ${ITEMS[r.id].name}: ${gotText(r.got)}`); ctx.save(); refreshWorkshop(ctx);
+  },
+  wsBreakGear(ctx, el) {
+    const r = WS.breakDownGear(ctx.state, el.dataset.id, 1);
+    if (!r.ok) return ctx.toast(r.reason);
+    Audio.play('collect'); ctx.toast('Broke down ' + ITEMS[r.id].name + ': ' + gotText(r.got)); ctx.save(); refreshWorkshop(ctx);
   },
   wsBreakAll(ctx) {
     const r = WS.breakAll(ctx.state);

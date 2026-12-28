@@ -22,7 +22,7 @@ export function newGame(now, seed = newSeed()) {
     v: STATE_VERSION, createdAt: now, lastTick: now, rng: seed >>> 0, nextId: 1,
     bossName: 'You',
     cash: 500, lifetime: 0, runEarnings: 0, teeth: 50, influence: 150, rep: 0,
-    ammo: 30, medkits: 2, meds: { bandages: 2, antidote: 1, burn_cream: 1, splint: 1 }, parts: 0, metal: 0, cloth: 0, chem: 0, circuit: 0, kit: {},
+    ammo: 30, medkits: 2, meds: { bandages: 2, antidote: 1, burn_cream: 1, splint: 1, syringe: 0, antiseptic: 0 }, parts: 2, metal: 4, cloth: 6, chem: 4, circuit: 0, kit: {},
     cred: 0, credEarned: 0, prestiges: 0, tickets: 0,
     base: newBase(seed), boosts: { adIncomeUntil: 0, adsToday: 0, adsDay: '' },
     army: {} /* v0.9.1: hero-only start; troops are hired at the base later, old saves keep theirs */, queue: [], queueAt: 0, troopLv: {}, research: null, bosses: {}, extraBench: 0, extraHousing: 0,
@@ -201,6 +201,12 @@ export function migrate(s, now = Date.now()) {
   if (s.parts == null) s.parts = 0;
     for (const k of ['metal', 'cloth', 'chem', 'circuit']) if (s[k] == null) s[k] = 0;
   s.kit ||= {};
+  // v0.28.4: intermediate medical components. Existing saves keep everything they already own.
+  if (!s.meds || typeof s.meds !== 'object' || Array.isArray(s.meds)) s.meds = { bandages: 2, antidote: 1, burn_cream: 1, splint: 1 };
+  for (const k of ['syringe', 'antiseptic']) {
+    const v = Number(s.meds[k]);
+    s.meds[k] = Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+  }
   // v0.24.22 a save missing one of the always-there groups (hand-edited, half-written, or from a very old build) is
   // topped up from a fresh game instead of crashing the boot
   const fresh = newGame(now, 1);

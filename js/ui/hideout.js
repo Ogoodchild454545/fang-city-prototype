@@ -182,7 +182,7 @@ function obstaclePanel(ctx, o, now) {
     return `<div class="selbar"><div class="col grow"><b class="h">${d.name}</b><span class="tiny dim">Clearing · <span data-live="jobleft">${dur((o.clr.endsAt - now) / 1000)}</span></span></div>
       <button class="act2 gold" data-act="speed" data-id="${o.id}"><span class="i">${uiIco('bolt')}</span>Finish<span class="c" data-live="speedc">${ico('teeth')} ${c}</span></button></div>`;
   }
-  return `<div class="selbar"><div class="col grow"><b class="h">${d.name}</b><span class="tiny dim">Clear it to free ${d.size * d.size} tile${d.size > 1 ? 's' : ''}. Takes ${dur(d.time)}, needs a builder. Sometimes hides Ice.</span></div>
+  return `<div class="selbar"><div class="col grow"><b class="h">${d.name}</b><span class="tiny dim">Clear it to free ${d.size * d.size} tile${d.size > 1 ? 's' : ''}. Takes ${dur(d.time)}, needs a builder. Gives ${Object.entries(BS.CLEAR_MATERIALS[o.t] || {}).map(([k, v]) => `${v} ${resName(k)}`).join(', ') || 'no materials'}. Sometimes hides Ice.</span></div>
     <button class="act2 ${afford(s, 'cash', d.cost) && BS.buildersFree(s) > 0 ? 'red' : 'off'}" data-act="clearO" data-id="${o.id}"><span class="i">🪓</span>Clear<span class="c">${money(d.cost)}</span></button></div>`;
 }
 

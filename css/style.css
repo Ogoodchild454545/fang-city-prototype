@@ -1495,3 +1495,52 @@ img{-webkit-touch-callout:none}
 .medinfo b{font-size:12px;color:#f5efe4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .medcnt{font-family:Oswald,sans-serif;font-size:12px;font-weight:700;color:#ffd08a;background:rgba(255,208,138,.12);border:1px solid rgba(255,208,138,.35);border-radius:5px;padding:1px 5px}
 .meddesc{line-height:1.2;min-height:22px}
+
+/* v0.28.4 material-based Hospital crafting and spare-gear breakdown */
+.hospmodal .sheet{width:min(850px,98vw);max-width:850px;background:#f5eedc;color:#30291f;padding:10px 14px}
+.hospmodal .sheet>.x{background:#e8dcc3;color:#30291f;border-color:#b9a98b}
+.hospmodal .clinicp .fachead{margin:0 38px 6px 0;gap:8px}
+.hospmodal .clinicp .fachead>img{width:30px;height:30px}
+.hospmodal .clinicp .h{font-size:18px!important;line-height:1.1;color:#30291f;text-shadow:none}
+.hospmodal .clinicp .dim,.hospmodal .clinicp .faint{color:#554a3b}
+.hospmodal .medstock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:6px 0}
+.hospmodal .medstockitem{display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;padding:5px 4px;background:#e9dfc8;border:1px solid #cdbfa3;border-radius:6px;color:#30291f;font-size:11px;line-height:1.1}
+.hospmodal .medstockitem svg{width:18px;height:18px;flex:0 0 18px}
+.hospmodal .medstockitem b{font-size:14px;color:#30291f}
+.hospmodal .medsections{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:10px}
+.hospmodal .sect{color:#8d2e24;margin:5px 0;font-size:12px;letter-spacing:.04em}
+.hospmodal .medgrid{margin-top:0;gap:6px}
+.hospmodal .medcompgrid{grid-template-columns:1fr}
+.hospmodal .medfieldgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.hospmodal .medcard{background:#fffaf0;border:1px solid #cbbda3;border-radius:7px;padding:6px 7px;gap:4px;color:#30291f;min-width:0}
+.hospmodal .medtop{gap:5px}
+.hospmodal .medico{width:25px;height:25px;flex:0 0 25px;background:#eee5d2}
+.hospmodal .medico svg{width:20px;height:20px}
+.hospmodal .medinfo b{color:#30291f;font-size:12px;white-space:normal;overflow:visible;text-overflow:clip}
+.hospmodal .medeffect{font-size:10.5px;color:#554a3b;line-height:1.15}
+.hospmodal .medcnt{color:#49351c;background:#eee0c3;border-color:#d3c19e;font-size:11px;padding:0 4px}
+.hospmodal .medneeds{display:flex;flex-wrap:wrap;gap:2px 7px;flex:1;align-content:center}
+.hospmodal .medneed{display:inline-flex;align-items:center;gap:2px;font-size:11px;line-height:1.2;color:#30291f;font-weight:600}
+.hospmodal .medneed svg{width:14px;height:14px;flex:none}
+.hospmodal .medneed.short{color:#a3261d}
+.hospmodal .medneed.short::after{content:' (low)';font-weight:400;font-size:10px}
+.hospmodal .medcraft{width:100%;min-height:25px;padding:3px 6px;font-size:12px;line-height:1.2;background:#f0e6d2;color:#5c5141;border:1px solid #cdbfa3;box-shadow:none;text-shadow:none}
+.hospmodal .medcraft.ready{background:#e5c77e;color:#2e2414;border-color:#b89950;opacity:1}
+.hospmodal .medcraft:disabled{opacity:1;cursor:default}
+.hospmodal .bed{background:#fffaf0;color:#30291f;border-color:#cbbda3}
+.wsp .wsgear{background:#fffaf0;border-color:#cbbda3;color:#30291f}
+.wsp .wsgear b{color:#30291f}
+.wsp .wsgearmeta{font-size:11px;color:#554a3b;margin-top:1px}
+.wsp .wsgear .wsneed{color:#30291f;font-weight:600}
+.wsp .wsgear .wsneed svg{width:16px;height:16px;flex:none}
+.wsp .wsgear .btn{background:#e5c77e;color:#2e2414;border-color:#b89950;text-shadow:none;flex:none}
+@media (max-width:650px){
+ .hospmodal .medsections{grid-template-columns:1fr}
+ .hospmodal .medcompgrid,.hospmodal .medfieldgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hospmodal .medstock{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+html .overlay.hospmodal .sheet{background:#f5eedc;color:#30291f;text-shadow:none}
+html .hospmodal .clinicp .fachead .h{color:#30291f;text-shadow:none;transform:none;font-size:18px!important}
+html .hospmodal .clinicp .fachead .dim{color:#554a3b;text-shadow:none}
+html .hospmodal .clinicp .sect{color:#8d2e24;text-shadow:none}
+html .hospmodal .clinicp .medcard *{text-shadow:none}

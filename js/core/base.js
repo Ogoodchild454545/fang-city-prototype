@@ -255,6 +255,19 @@ export function moveBuilding(state, id, x, y) {
 let clearLoot = null;
 export function setClearLoot(fn) { clearLoot = fn; }
 
+// v0.28.4: clearing base junk also recovers raw materials, alongside the existing chance of Ice.
+export const CLEAR_MATERIALS = {
+  bush: { cloth: 1, parts: 1 },
+  tyres: { metal: 1, chem: 2 },
+  scrap: { metal: 2, chem: 1 },
+  rubble: { metal: 2, parts: 1 },
+  deadtree: { cloth: 1, parts: 2 },
+  tree: { cloth: 3, parts: 1 },
+  wreck: { metal: 4, parts: 2 },
+  ruin2: { metal: 4, cloth: 3, parts: 2 },
+  ruin3: { metal: 6, cloth: 4, parts: 4 },
+};
+
 export function startClear(state, id, now) {
   const o = state.base.obstacles.find((v) => v.id === id);
   if (!o || o.clr) return { ok: false, reason: 'Already clearing' };
@@ -301,9 +314,12 @@ export function finishTimers(state, now) {
       let teeth = 0;
       if (rngNext(state) < d.teeth[0]) teeth = rngInt(state, d.teeth[1], d.teeth[2]);
       state.teeth += teeth;
+      const materials = { ...(CLEAR_MATERIALS[o.t] || {}) };
+      // Like Workshop salvage, recovered materials go straight into stock.
+      for (const [k, v] of Object.entries(materials)) state[k] = (state[k] || 0) + v;
       state.stats.cleared = (state.stats.cleared || 0) + 1;
       const shards = clearLoot ? clearLoot(state) : null;
-      ev.push({ type: 'cleared', id: o.id, t: o.t, x: o.x, y: o.y, teeth, shards });
+      ev.push({ type: 'cleared', id: o.id, t: o.t, x: o.x, y: o.y, teeth, shards, materials });
     } else keep.push(o);
   }
   state.base.obstacles = keep;

@@ -1811,6 +1811,7 @@ test('v0.23.0 workshop: salvage breaks down into materials, recipes spend differ
   const WS = await import('../js/core/workshop.js');
   const { BUILDINGS } = await import('../js/core/buildings.js');
   const s = newGame(T0, 7);
+  s.metal = 0; s.cloth = 0; s.chem = 0; s.parts = 0;
   assert.equal(s.metal, 0); assert.equal(s.circuit, 0);
   for (const id of Object.keys(WS.SALVAGE)) assert.equal(IT.ITEMS[id].kind, 'salvage', id);
   const seen = new Set(); for (let i = 0; i < 200; i++) seen.add(WS.rollSalvage(i / 200));
@@ -2253,13 +2254,17 @@ test('v0.28.0 complete status mechanics, medical cures, body looting, First Aid 
   assert.ok(hpB.ok, 'hospital places on base map');
   BS.finishTimers(s, T0 + 1e6);
   assert.ok(PG.hospitalBuilt(s), 'hospital built');
+  Object.assign(s, { cloth: 20, metal: 20, chem: 20, parts: 20 });
+  assert.ok(PG.craftMedSupply(s, 'syringe').ok);
+  assert.ok(PG.craftMedSupply(s, 'syringe').ok);
+  assert.ok(PG.craftMedSupply(s, 'antiseptic').ok);
   const c1 = PG.craftMedSupply(s, 'bandages');
   const c2 = PG.craftMedSupply(s, 'antidote');
   const c3 = PG.craftMedSupply(s, 'burn_cream');
   const c4 = PG.craftMedSupply(s, 'splint');
   const c5 = PG.craftMedSupply(s, 'medkit');
   assert.ok(c1.ok && c2.ok && c3.ok && c4.ok && c5.ok, 'all 5 medical supplies craft cleanly');
-  assert.equal(s.meds.bandages, 3);
+  assert.equal(s.meds.bandages, 2); // one crafted, one used in the First Aid Kit
   assert.equal(s.meds.antidote, 2);
   assert.equal(s.meds.burn_cream, 2);
   assert.equal(s.meds.splint, 2);
@@ -2366,4 +2371,119 @@ test('v0.28.3 placement: roads are blocked, drop settles rigidly, walkways reach
   for (const [dx, dy] of [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]]) if (roads.has(Math.floor(end.x + dx) + ',' + Math.floor(end.y + dy))) near = true;
   assert.ok(near, 'walkway meets a road');
   assert.doesNotThrow(() => { AudioPlacement.play('placeThunk'); AudioPlacement.play('placeCreak'); });
+});
+
+const WS284 = await import('../js/core/workshop.js');
+test('v0.28.4 Hospital: material chain makes a First Aid Kit without Cash; old saves migrate', () => {
+  const s = newGame(T0, 41);
+  assert.deepEqual([s.cloth, s.metal, s.chem, s.parts], [6, 4, 4, 2]);
+  assert.equal(s.meds.syringe, 0); assert.equal(s.meds.antiseptic, 0);
+  s.cash = 0;
+  s.meds.bandages = 0; s.medkits = 0;
+  const before = serialize(s);
+  assert.equal(PG.craftMedSupply(s, 'medkit').ok, false);
+  assert.equal(serialize(s), before, 'failed craft spends nothing');
+  for (const id of ['bandages', 'syringe', 'antiseptic']) assert.ok(PG.craftMedSupply(s, id).ok, id);
+  assert.deepEqual([s.cloth, s.metal, s.chem, s.parts], [3, 4, 2, 1]);
+  assert.deepEqual([s.meds.bandages, s.meds.syringe, s.meds.antiseptic], [1, 1, 1]);
+  assert.ok(PG.craftMedSupply(s, 'medkit').ok);
+  assert.equal(s.medkits, 1);
+  assert.deepEqual([s.meds.bandages, s.meds.syringe, s.meds.antiseptic], [0, 0, 0]);
+  assert.ok(PG.craftMedSupply(s, 'splint').ok);
+  assert.ok(PG.craftMedSupply(s, 'burn_cream').ok);
+  assert.deepEqual([s.cloth, s.metal, s.chem, s.parts], [1, 2, 0, 1]);
+  s.cash = 500;
+  const poor = serialize(s);
+  assert.equal(PG.craftMedSupply(s, 'burn_cream').ok, false, 'Cash cannot replace materials');
+  assert.equal(serialize(s), poor);
+  s.cash = 0; s.chem = 3;
+  assert.ok(PG.craftMedSupply(s, 'syringe').ok);
+  assert.ok(PG.craftMedSupply(s, 'antidote').ok);
+  assert.equal(s.meds.syringe, 0); assert.equal(s.chem, 0); assert.equal(s.cash, 0);
+
+  s.meds.syringe = 2; s.meds.antiseptic = 3;
+  const saved = deserialize(serialize(s), T0);
+  assert.equal(saved.meds.syringe, 2); assert.equal(saved.meds.antiseptic, 3);
+  const old = JSON.parse(serialize(s));
+  delete old.meds.syringe; delete old.meds.antiseptic;
+  old.cloth = 9;
+  const migrated = deserialize(JSON.stringify(old), T0);
+  assert.ok(migrated);
+  assert.equal(migrated.meds.syringe, 0); assert.equal(migrated.meds.antiseptic, 0);
+  assert.equal(migrated.cloth, 9); assert.equal(migrated.medkits, 1);
+  delete old.meds;
+  const missing = deserialize(JSON.stringify(old), T0);
+  assert.ok(missing); assert.equal(missing.meds.syringe, 0); assert.equal(missing.meds.antiseptic, 0);
+});
+
+test('v0.28.4 Workshop: spare gear breaks down by slot and quality; equipped gear is protected', () => {
+  const s = newGame(T0, 42);
+  s.stash = {};
+  Object.assign(s, { metal: 0, cloth: 0, chem: 0, parts: 0 });
+  for (const [id, it] of Object.entries(IT.ITEMS)) {
+    const y = WS284.gearSalvageYield(id);
+    if (!it.slot) { assert.equal(y, null, id); continue; }
+    assert.ok(y && Object.keys(y).length, id);
+    for (const [k, v] of Object.entries(y)) {
+      assert.ok(['metal', 'cloth', 'chem', 'parts'].includes(k), id);
+      assert.ok(Number.isInteger(v) && v > 0, id);
+    }
+  }
+  const total = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+  assert.deepEqual(Object.keys(WS284.gearSalvageYield('snub')), ['metal', 'parts']);
+  assert.deepEqual(Object.keys(WS284.gearSalvageYield('hoodie')), ['cloth', 'metal']);
+  assert.deepEqual(Object.keys(WS284.gearSalvageYield('watch')), ['parts', 'chem']);
+  assert.ok(total(WS284.gearSalvageYield('goldrifle')) > total(WS284.gearSalvageYield('carbine')));
+  for (const r of WS284.RECIPES.filter((x) => !x.res)) {
+    const y = WS284.gearSalvageYield(IT.wsId(r.id));
+    assert.ok(total(y) < total(r.need), r.id + ' cannot create materials by crafting and breaking down');
+    for (const [k, v] of Object.entries(y)) assert.ok(v <= (r.need[k] || 0), r.id);
+  }
+
+  const equipped = s.heroes.owned.rook.equip.primary;
+  assert.equal(WS284.breakDownGear(s, equipped).ok, false);
+  assert.equal(s.heroes.owned.rook.equip.primary, equipped);
+  IT.addItem(s, 'snub', 2);
+  IT.addItem(s, 'trench', 1);
+  IT.addItem(s, 'watch', 1);
+  IT.addItem(s, 'scrap', 1);
+  assert.deepEqual(WS284.gearSalvageIn(s).map((x) => x.id).sort(), ['snub', 'trench', 'watch']);
+  const r = WS284.breakDownGear(s, 'snub', 2);
+  assert.ok(r.ok);
+  assert.deepEqual(r.got, { metal: 4, parts: 2 });
+  assert.equal(s.metal, 4); assert.equal(s.parts, 2);
+  assert.equal(s.stash.snub, undefined);
+  assert.equal(s.heroes.owned.rook.equip.primary, equipped, 'equipped copy remains');
+  assert.equal(WS284.breakDownGear(s, 'trench', 2).ok, false);
+  assert.equal(WS284.breakDownGear(s, 'trench', -1).ok, false);
+  assert.equal(WS284.breakDownGear(s, 'trench', 0).ok, false);
+  assert.equal(WS284.breakDownGear(s, 'scrap').ok, false);
+  assert.equal(s.stash.trench, 1);
+  assert.ok(WS284.breakAll(s).ok, 'bulk salvage only breaks down salvage');
+  assert.equal(s.stash.trench, 1);
+  const cloth = s.cloth;
+  assert.ok(WS284.breakDownGear(s, 'trench').ok);
+  assert.equal(s.cloth, cloth + WS284.gearSalvageYield('trench').cloth);
+});
+
+test('v0.28.4 base: clearing every obstacle type grants raw materials and preserves Ice chance', () => {
+  const s = newGame(T0, 43);
+  assert.deepEqual(Object.keys(BS.CLEAR_MATERIALS).sort(), Object.keys(OBSTACLES).sort());
+  for (const t of Object.keys(OBSTACLES)) {
+    const id = 'clear284-' + t;
+    s.base.obstacles.push({ id, t, x: 0, y: 0, clr: null });
+    s.cash = 100000;
+    const before = Object.fromEntries(['cloth', 'metal', 'chem', 'parts'].map((k) => [k, s[k]]));
+    const started = BS.startClear(s, id, T0);
+    assert.ok(started.ok, started.reason);
+    for (const k of Object.keys(before)) assert.equal(s[k], before[k], 'no materials before clearing finishes');
+    const ev = BS.finishTimers(s, T0 + OBSTACLES[t].time * 1000 + 1).find((e) => e.type === 'cleared' && e.id === id);
+    assert.ok(ev, t);
+    assert.deepEqual(ev.materials, BS.CLEAR_MATERIALS[t]);
+    assert.ok(Object.keys(ev.materials).length > 0);
+    for (const k of Object.keys(before)) assert.equal(s[k], before[k] + (ev.materials[k] || 0), t + ' ' + k);
+    if (t === 'ruin3') assert.ok(ev.teeth >= OBSTACLES[t].teeth[1], 'guaranteed Ice is still awarded');
+    BS.finishTimers(s, T0 + OBSTACLES[t].time * 1000 + 2);
+    for (const k of Object.keys(before)) assert.equal(s[k], before[k] + (ev.materials[k] || 0), 'awarded only once');
+  }
 });
