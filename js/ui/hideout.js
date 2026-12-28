@@ -50,6 +50,7 @@ export function render(ctx) {
         <div class="tiny dim">${tr.done ? 'Tap to claim: ' : 'Reward: '}${rewardText(tr.reward)}</div></div></div>` : ''}
     </div>
     <div class="hud hud-tr">
+      <button class="pillbtn hospbtn" data-act="openHospital" title="Back-Alley Hospital: craft Bandages, Antidote, Burn Cream, Splints & First Aid Kits"><span class="pill-i">${FAC.HOSPITAL_SVG}</span><b>Hospital</b></button>
       <div class="pillbtn supplies">${ico('ammo')} <b data-live="ammo">${fmt(Math.floor(s.ammo || 0))}</b><span class="tiny dim">/${fmt(BS.caps(s).ammo)}</span>
         ${ico('medkits')} <b data-live="medkits">${fmt(Math.floor(s.medkits || 0))}</b>
         ${P.isUnlocked(s, 'crafting') ? `${ico('parts')} <b data-live="parts">${fmt(Math.floor(s.parts || 0))}</b>` : ''}</div>
@@ -137,7 +138,7 @@ function onTap(ctx, hit) {
     syncGhost(ctx); panel(ctx);
     // v0.11: a finished Clinic / Factory opens its own panel when tapped
     const b = hit.kind === 'building' && BS.byId(s, hit.id);
-    if (b && b.lv >= 1 && b.t === 'clinic' && P.clinicBuilt(s)) FAC.openClinic(ctx);
+    if (b && b.lv >= 1 && (b.t === 'hospital' || (b.t === 'clinic' && P.clinicBuilt(s)))) FAC.openHospital(ctx);
     if (b && b.lv >= 1 && b.t === 'factory') FAC.openFactory(ctx);
     if (b && b.lv >= 1 && b.t === 'workshop') WS.openWorkshop(ctx);
     return;
@@ -226,6 +227,7 @@ function buildingPanel(ctx, b, now) {
   if (d.produce && b.lv > 0 && !b.lt) btns.push(`<button class="act2" data-act="hireLt" data-id="${b.id}"><span class="i">${uiIco('crew')}</span>Lieutenant<span class="c">${money(BS.lieutenantCost(b))}</span></button>`);
   if ((b.t === 'gym' || b.t === 'bunk') && TROOPS_UI) btns.push(`<button class="act2" data-act="gotoCrew" data-sub="army"><span class="i">${uiIco('crew')}</span>Crew<span class="c">train</span></button>`);
   if (b.t === 'armoury') btns.push(`<button class="act2" data-act="gotoCrew" data-sub="upgrades"><span class="i">${uiIco('ops')}</span>Troops<span class="c">upgrade</span></button>`);
+  if (b.t === 'hospital' && b.lv >= 1) btns.push(`<button class="act2 red" data-act="openHospital"><span class="i">${FAC.HOSPITAL_SVG}</span>Meds<span class="c">craft</span></button>`);
   if (b.t === 'clinic' && b.lv >= 1 && P.clinicBuilt(s)) btns.push(`<button class="act2 red" data-act="openClinic"><span class="i">${uiIco('safehouse')}</span>Beds<span class="c">${s.clinic.length}/${P.clinicSlots(s)}</span></button>`);
   if (b.t === 'workshop' && b.lv >= 1) btns.push(`<button class="act2 red" data-act="openWorkshop"><span class="i">${ico('metal')}</span>Workshop<span class="c">craft</span></button>`);
   if (b.t === 'factory' && b.lv >= 1) btns.push(`<button class="act2 red" data-act="openFactory"><span class="i">${uiIco('gear')}</span>Bench<span class="c">craft</span></button>`);

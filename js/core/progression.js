@@ -348,3 +348,41 @@ export function estimateLevel(s) {
 }
 
 export const heroName = (id) => (defOf(id) || {}).name || id;
+
+// ---------------------------------------------------------------- v0.28.0 Back-Alley Hospital & Medical Supplies
+export const MED_SUPPLIES = [
+  { id: 'bandages',   name: 'Bandages',      cost: 35, ap: 1, cures: 'Bleeding',         desc: 'Stops Bleeding immediately (1 AP). Also looted off fallen rivals.' },
+  { id: 'antidote',   name: 'Antidote',      cost: 55, ap: 1, cures: 'Poison',           desc: 'Cures Poison / Venom immediately (1 AP).' },
+  { id: 'burn_cream', name: 'Burn Cream',    cost: 45, ap: 1, cures: 'Burning',          desc: 'Soothes Burning immediately (1 AP).' },
+  { id: 'splint',     name: 'Splint',        cost: 50, ap: 1, cures: 'Crippled',         desc: 'Fixes Crippled / Slowed movement immediately (1 AP).' },
+  { id: 'medkit',     name: 'First Aid Kit', cost: 90, ap: 2, cures: '50% HP + Crippled', desc: 'Restores 50% max HP immediately and cures Crippled (2 AP).' },
+];
+const hospitalBs = (s) => ((s && s.base && s.base.buildings) || []).filter((b) => (b.t === 'hospital' || b.t === 'clinic') && b.lv >= 1);
+export const hospitalBuilt = (s) => hospitalBs(s).length > 0;
+export const hospitalLevel = (s) => hospitalBs(s).reduce((m, b) => Math.max(m, b.lv || 0), 0);
+export function medSupplyCost(s, id) {
+  const def = MED_SUPPLIES.find((m) => m.id === id);
+  if (!def) return 0;
+  const lv = Math.max(1, hospitalLevel(s));
+  const disc = Math.min(0.30, (lv - 1) * 0.05);
+  return Math.max(10, Math.round(def.cost * (1 - disc)));
+}
+export function medSupplyCount(s, id) {
+  if (!s) return 0;
+  if (id === 'medkit') return Math.floor(s.medkits || 0);
+  return Math.floor((s.meds && s.meds[id]) || 0);
+}
+export function craftMedSupply(s, id) {
+  const def = MED_SUPPLIES.find((m) => m.id === id);
+  if (!def) return { ok: false, reason: 'Unknown medical item' };
+  const cost = medSupplyCost(s, id);
+  if ((s.cash || 0) < cost) return { ok: false, reason: `Needs $${cost} cash` };
+  s.cash -= cost;
+  if (id === 'medkit') {
+    s.medkits = (s.medkits || 0) + 1;
+  } else {
+    s.meds = { bandages: 0, antidote: 0, burn_cream: 0, splint: 0, ...(s.meds || {}) };
+    s.meds[id] = (s.meds[id] || 0) + 1;
+  }
+  return { ok: true, id, item: def, cost, count: medSupplyCount(s, id) };
+}

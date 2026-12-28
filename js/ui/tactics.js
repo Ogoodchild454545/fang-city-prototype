@@ -1681,7 +1681,8 @@ function modeApCost(mode, def) {
   if (!mode) return 0;
   if (mode === 'aimed' || mode === 'overwatch') return 3;
   if (mode === 'hunker' || mode === 'fortify') return 1;
-  if (mode === 'medkit' || mode === 'bandage') return 2;
+  if (mode === 'medkit') return 2;
+  if (mode === 'bandage' || mode === 'antidote' || mode === 'burn_cream' || mode === 'splint') return 1;
   if (mode === 'overwatch' || mode === 'dash' || mode === 'sprint') return 2;
   const a = (def && def.abilities || []).find((x) => x.id === mode || x.kind === mode);
   return a && a.ap || (mode === 'shot' || mode === 'breach' ? 2 : 0);
@@ -2300,8 +2301,20 @@ function draw(ctx) {
       drawOverwatchEye(g, cx, barY - 6 * z, z * 0.7);
     }
     if (un.brace && un.hp > 0) drawShieldIcon(g, cx + (un.overwatch ? 7 * z : 0), barY - 6 * z, z * 0.7);
-    // v0.14: small status chips to the left of the HP bar (XCOM style), and a marker on the inspected piece
-    if (!dead) drawStatusChips(g, T.statusesOf(b, un), cx - bw / 2 - 1.6 * z, barY + 0.9 * z, z);
+    // v0.28.0: readable vector status badges directly UNDER the HP bar
+    const underY = barY + bh / 2 + 2.2 * z;
+    if (!dead) drawStatusChips(g, T.statusesOf(b, un), cx, underY, z);
+    // Subtle ambient status ticks while Burning / Bleeding / Poisoned
+    if (!dead && u.fx && (un.burning > 0 || un.bleed > 0 || un.venom > 0)) {
+      un._ambAt ||= 0;
+      if (now - un._ambAt > 680) {
+        un._ambAt = now + Math.random() * 260;
+        const bodyY = sy - Actors.actorHeight(un.hero) * 0.48 * z;
+        if (un.burning > 0) Vfx.spawnFlameBurst(u.fx, sx, bodyY, z * 0.75, 2);
+        if (un.bleed > 0) Vfx.spawnBleedLeak(u.fx, sx, bodyY, sy, z * 0.75, 2);
+        if (un.venom > 0) Vfx.spawnToxicBubbles(u.fx, sx, bodyY, z * 0.75, 2);
+      }
+    }
     if (u.inspect === un.uid) {
       g.strokeStyle = un.side === 'player' ? 'rgba(140,200,255,.95)' : 'rgba(255,200,90,.95)';
       g.lineWidth = 1 * z; g.setLineDash([2.2 * z, 1.6 * z]);
@@ -2352,6 +2365,60 @@ function draw(ctx) {
   if (u.spot && b.status === 'active') drawSpot(g, u.spot, z, now, T.unitAt(b, u.spot.x, u.spot.y));
 
   Vfx.draw(g, fx, z);
+  // v0.28.0 Status pop-in animations: large icon over fighter -> shrink & dock under HP bar
+  if (u.statusPops && u.statusPops.length) {
+    const keep = [];
+    for (const sp of u.statusPops) {
+      const age = now - sp.t0;
+      const total = (sp.holdMs || 460) + (sp.glideMs || 320);
+      if (age < 0) { keep.push(sp); continue; }
+      if (age > total) continue;
+      keep.push(sp);
+      const un = b.units.find((x) => x.uid === sp.uid);
+      if (!un || un.hp <= 0) continue;
+      const p = toWorld(un.x, un.y);
+      const ux = p.x * z, uy = p.y * z;
+      const hPx = Actors.actorHeight(un.hero) * z;
+      const startX = ux, startY = uy - hPx * 0.72;
+      const endX = ux, endY = uy - hPx - 2 * z;
+      const bigSz = Math.max(36, 18 * z);
+      const endSz = Math.max(13, 7.6 * z);
+      let x = startX, y = startY, sz = bigSz, lblA = 1;
+      if (age < sp.holdMs) {
+        const k = Math.min(1, age / 150);
+        const overshoot = k < 1 ? (0.45 + 0.68 * Math.sin(k * Math.PI * 0.68)) : 1.0;
+        sz = bigSz * overshoot;
+      } else {
+        const t = Math.min(1, (age - sp.holdMs) / sp.glideMs);
+        const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        x = startX + (endX - startX) * e;
+        y = startY + (endY - startY) * e;
+        sz = bigSz + (endSz - bigSz) * e;
+        lblA = Math.max(0, 1 - t * 2.2);
+      }
+      const ic = STATUS_ICON[sp.status] || STATUS_ICON.ko;
+      g.save();
+      if (lblA > 0.05) {
+        const grad = g.createRadialGradient(x, y, sz * 0.15, x, y, sz * 0.95);
+        grad.addColorStop(0, (ic.col || '#ff5a48') + '55');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = grad;
+        g.beginPath(); g.arc(x, y, sz * 0.95, 0, Math.PI * 2); g.fill();
+      }
+      drawStatusBadge(g, sp.status, sp.kind || 'debuff', x - sz / 2, y - sz / 2, sz, null, z);
+      if (lblA > 0.05 && sp.label) {
+        g.globalAlpha = lblA;
+        g.font = `800 ${Math.max(10, Math.round(5.4 * z))}px Oswald, sans-serif`;
+        g.textAlign = 'center';
+        g.strokeStyle = 'rgba(6,8,12,0.92)'; g.lineWidth = Math.max(2, 1.4 * z);
+        g.strokeText(sp.label, x, y - sz * 0.64);
+        g.fillStyle = ic.col || '#ffffff';
+        g.fillText(sp.label, x, y - sz * 0.64);
+      }
+      g.restore();
+    }
+    u.statusPops = keep;
+  }
 
   // Howl: a shock ring out to the ability radius (a Manhattan diamond, exactly the tiles it reaches)
   if (u.howlRing) {
@@ -2664,7 +2731,7 @@ function setInspect(ctx, uid) {
 }
 const EXPLICIT_ATTACK = ['shot', 'aimed', 'melee', 'knife', 'roll', 'venom', 'suppress', 'pounce', 'maul', 'lunge', 'smash', 'backstab', 'hamstring', 'mark', 'bribe'];
 // v0.19 targeting families for the new kits
-const ALLY_MODES = ['patch', 'medkit', 'bandage', 'heal', 'revive', 'guard', 'stim', 'resupply'];
+const ALLY_MODES = ['patch', 'medkit', 'bandage', 'antidote', 'burn_cream', 'splint', 'heal', 'revive', 'guard', 'stim', 'resupply'];
 const MELEE_MODES = ['melee', 'knife', 'lunge', 'roll', 'pounce', 'maul', 'smash', 'cleave', 'backstab', 'hamstring'];
 
 function clickTile(ctx, x, y) {
@@ -2738,10 +2805,10 @@ function clickTile(ctx, x, y) {
   if (['guard', 'stim', 'resupply'].includes(u.mode) && occ && occ.side === 'player') {
     return doAct(ctx, { type: u.mode, uid: sel.uid, target: occ.uid });
   }
-  if ((u.mode === 'patch' || u.mode === 'medkit' || u.mode === 'heal' || u.mode === 'revive' || u.mode === 'bandage') && (occ || down)) {
+  if ((u.mode === 'patch' || u.mode === 'medkit' || u.mode === 'heal' || u.mode === 'revive' || u.mode === 'bandage' || u.mode === 'antidote' || u.mode === 'burn_cream' || u.mode === 'splint') && (occ || down)) {
     const t = occ || down;
     if (t.side === 'player') {
-      const typ = (u.mode === 'heal' || u.mode === 'patch') ? 'heal' : u.mode === 'bandage' ? 'bandage' : 'medkit';
+      const typ = (u.mode === 'heal' || u.mode === 'patch') ? 'heal' : (u.mode === 'bandage' || u.mode === 'antidote' || u.mode === 'burn_cream' || u.mode === 'splint') ? u.mode : 'medkit';
       return doAct(ctx, { type: typ, uid: sel.uid, target: t.uid });
     }
   }
@@ -2914,6 +2981,26 @@ function inspectHtml(b, u) {
 
 // v0.17 floating status popups (Bleeding, Shaken, Taunted...) drawn as coloured tags over the piece.
 const STATUS_POP = { BLINDED: '#f4f4ff', MARKED: '#ff5a48', EXPOSED: '#ffc878', JAMMED: '#7aa8ff', 'PAID OFF': '#e0c15a', SLOWED: '#c89a6a', HIDDEN: '#9aa0b8', REVEALED: '#c8ccd8', STIMMED: '#7fe0ff', GUARDED: '#8ac8ff', 'ON THE RADIO': '#8fe0a8', BLEEDING: '#ff5a4a', SHAKEN: '#d9a3ff', TAUNTED: '#ff9f43', SUPPRESSED: '#9fb4c8', RALLIED: '#8fe08f', STUBBORN: '#e0c15a', POISONED: '#9be36a', BRACED: '#a9cdf0', OVERWATCH: '#e0c15a' };
+const BODY_FLASH_STATUS = { bleed: '#ff2c2c', burning: '#ff7c1f', venom: '#3ee055', blinded: '#ffffff' };
+const BUFF_STATUS_IDS = new Set(['braced', 'fortify', 'stim', 'rallied', 'grit', 'focused', 'patched']);
+function triggerStatusAnim(u, unit, status, label, delay = 0) {
+  if (!unit) return;
+  u.statusPops ||= [];
+  const kind = BUFF_STATUS_IDS.has(status) ? 'buff' : 'debuff';
+  u.statusPops.push({ uid: unit.uid, status, kind, label: label || T.STATUS_LABEL?.[status] || status.toUpperCase(), t0: performance.now() + delay, holdMs: 460, glideMs: 320 });
+  const fcol = BODY_FLASH_STATUS[status];
+  if (fcol) {
+    const a = Actors.ensureAnim(unit);
+    a.flash = 1.0; a.flashCol = fcol;
+    Actors.playClip(unit, 'hit', { flashCol: fcol });
+  }
+  if (u.cam) {
+    const q = toWorld(unit.x, unit.y), z = u.cam.z, bodyY = (q.y - Actors.actorHeight(unit.hero) * 0.52) * z;
+    if (status === 'bleed') Vfx.spawnBleedLeak(Vfx.ensure(u), q.x * z, bodyY, q.y * z, z, 10);
+    if (status === 'burning') Vfx.spawnFlameBurst(Vfx.ensure(u), q.x * z, bodyY, z, 10);
+    if (status === 'venom') Vfx.spawnToxicBubbles(Vfx.ensure(u), q.x * z, bodyY, z, 10);
+  }
+}
 function statusPop(u, unit, text, delay = 0) {
   if (!unit || !u.cam) return;
   const q = toWorld(unit.x, unit.y), z = u.cam.z;
@@ -3087,7 +3174,19 @@ async function playEvents(ctx, events) {
           if (ev.unhide) statusPop(u, att, 'REVEALED', 100);
           // v0.17: say when armour (or a shield, hide or a bodyguard) soaked part of the blow
           if (ev.blocked) Vfx.spawnCallout(u.fx, tx - fac * 18 * zz, (tw.y - tH * 0.35) * zz, `ARMOUR −${ev.blocked}`, 'armour');
-          if (ev.bleed && !ev.ko) { statusPop(u, def, 'BLEEDING', 250); Vfx.spawnBlood(u.fx, tx, (tw.y - tH * 0.55) * zz, tw.y * zz, zz, 8); }
+          if (ev.statuses && ev.statuses.length && !ev.ko) {
+            ev.statuses.forEach((st, idx) => triggerStatusAnim(u, def, st.status, st.label, 120 + idx * 140));
+          } else if (ev.bleed && !ev.ko) {
+            triggerStatusAnim(u, def, 'bleed', 'BLEEDING', 120);
+          }
+          if (ev.koEvents && ev.koEvents.length) {
+            for (const ke of ev.koEvents) {
+              if (ke.typ === 'status') {
+                const ku = b.units.find((x) => x.uid === ke.uid);
+                if (ku) triggerStatusAnim(u, ku, ke.status, ke.label, 180);
+              }
+            }
+          }
           if (ev.mode === 'suppress' && def.suppressed && !ev.ko) statusPop(u, def, 'SUPPRESSED', 300);
           if (ev.stubborn) statusPop(u, def, 'STUBBORN', 200);
           if (ev.exposed && !ev.ko) statusPop(u, def, 'EXPOSED', 260);
@@ -3178,15 +3277,27 @@ async function playEvents(ctx, events) {
         await wait(650);
       }
     }
-    if (ev.typ === 'bleed') {
+    if (ev.typ === 'status') {
+      const su = b.units.find((x) => x.uid === ev.uid);
+      if (su) triggerStatusAnim(u, su, ev.status, ev.label, 0);
+    }
+    if (ev.typ === 'dot' || ev.typ === 'bleed') {
       const bu = b.units.find((x) => x.uid === ev.uid);
-      if (bu) {
-        const q = toWorld(bu.x, bu.y);
+      if (bu && u.cam) {
+        const q = toWorld(bu.x, bu.y), zz = u.cam.z;
+        const bodyY = (q.y - Actors.actorHeight(bu.hero) * 0.52) * zz;
+        const kind = ev.kind || 'bleed';
+        const dmg = ev.dmg || 1;
+        const fcol = BODY_FLASH_STATUS[kind] || '#ff2c2c';
         Audio.play('bleed');
-        u.floats.push({ t: performance.now(), x: q.x * u.cam.z, y: (q.y - Actors.actorHeight(bu.hero) * 0.7) * u.cam.z, z0: u.cam.z, text: '-1 bleed', heal: 0, dmg: 1 });
-        Vfx.spawnBlood(Vfx.ensure(u), q.x * u.cam.z, (q.y - Actors.actorHeight(bu.hero) * 0.55) * u.cam.z, q.y * u.cam.z, u.cam.z, 10);
-        Actors.playClip(bu, bu.hp <= 0 ? 'ko' : 'hit');
-        await wait(260);
+        const lbl = kind === 'burning' ? `-${dmg} burn` : kind === 'venom' ? `-${dmg} poison` : `-${dmg} bleed`;
+        u.floats.push({ t: performance.now(), x: q.x * zz, y: (q.y - Actors.actorHeight(bu.hero) * 0.72) * zz, z0: zz, text: lbl, heal: 0, dmg: 1 });
+        if (kind === 'burning') Vfx.spawnFlameBurst(Vfx.ensure(u), q.x * zz, bodyY, zz, 13);
+        else if (kind === 'venom') Vfx.spawnToxicBubbles(Vfx.ensure(u), q.x * zz, bodyY, zz, 12);
+        else Vfx.spawnBleedLeak(Vfx.ensure(u), q.x * zz, bodyY, q.y * zz, zz, 14);
+        const a = Actors.ensureAnim(bu); a.flash = 1.0; a.flashCol = fcol;
+        Actors.playClip(bu, bu.hp <= 0 ? 'ko' : 'hit', { flashCol: fcol });
+        await wait(320);
       }
     }
     if (ev.typ === 'heal' && ev.ability === 'secondwind') {
@@ -3337,7 +3448,7 @@ async function playV019(ctx, u, b, ev, wait, cv) {
     u.shake = Math.max(u.shake || 0, 7);
     Vfx.panCam(fx, u.cam, p.x, p.y, cv, { zoom: 1.16, durIn: 200, hold: 480, durOut: 420 });
     for (const id of ev.targets || []) { const f = b.units.find((x) => x.uid === id); if (f) { Actors.playClip(f, 'hit', { flashCol: '#ffffff' }); const fh = head(f); Vfx.spawnDazed(fx, fh.fx, fh.y + 14 * z, z); } }
-    pops(ev.targets, 'BLINDED');
+    for (const id of ev.targets || []) { const fu = b.units.find((x) => x.uid === id); if (fu) triggerStatusAnim(u, fu, 'blinded', 'BLINDED', 80); }
     await wait(560); return;
   }
   if (ev.typ === 'trapset') { call(by, 'TRIPWIRE', 'overwatch'); Audio.play('move'); await wait(320); return; }
@@ -4104,32 +4215,38 @@ function queueHtml(b) {
 
 // v0.14 status icons (24x24 stroke paths), shared by the board chips and the inspect panel.
 export const STATUS_ICON = {
-  bleed: { d: 'M12 3c3 5 6 8 6 12a6 6 0 01-12 0c0-4 3-7 6-12z', col: '#d83a32', fill: 1 },
-  venom: { d: 'M12 3c3 5 6 8 6 12a6 6 0 01-12 0c0-4 3-7 6-12zM9 14a3 3 0 003 3', col: '#5fbf3a', fill: 1 },
-  shaken: { d: 'M3 12l3-5 3 10 3-10 3 10 3-10 3 5', col: '#d8a23a' },
-  suppressed: { d: 'M3 7h13M3 12h16M3 17h13M18 5l3 2-3 2M20 15l2 2-2 2', col: '#c8763a' },
+  bleed: { d: 'M12 2.5c3.2 5.2 6.2 8.2 6.2 12.2a6.2 6.2 0 01-12.4 0c0-4 3-7 6.2-12.2z', col: '#ff3b30', fill: 1 },
+  venom: { d: 'M12 2.5c3.2 5 6 8 6 12a6 6 0 01-12 0c0-4 2.8-7 6-12zM8.5 14.5a3.5 3.5 0 003.5 3', col: '#4be05c', fill: 1 },
+  burning: { d: 'M12.5 2c1.8 3.6 5.5 5.6 5.5 10.2A6.2 6.2 0 0112 18.5c-3.5 0-6-2.5-6-6 0-2.5 1.2-4.6 3-6.2-.2 1.8.6 3 1.8 3.5C10.5 6.8 11.2 4 12.5 2z', col: '#ff8424', fill: 1 },
+  suppressed: { d: 'M6 5l6 5 6-5M6 11l6 5 6-5M5 19h14', col: '#f29e38' },
+  blinded: { d: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM4 4l16 16', col: '#f5f7ff' },
+  staggered: { d: 'M12 2l2.6 6.2 6.7.6-5.1 4.4 1.6 6.6L12 16.4 6.2 19.8l1.6-6.6-5.1-4.4 6.7-.6z', col: '#ffd84a', fill: 1 },
+  crippled: { d: 'M8 4h5v7l4 3v5H6v-4l2-3V4zM5 16l14-8', col: '#e0783c' },
+  shaken: { d: 'M2.5 12l3-5 3 10 3-10 3 10 3-10 3 5', col: '#b68cff' },
   taunted: { d: 'M12 4v10M12 18v2', col: '#e05a48' },
-  rallied: { d: 'M5 14l7-7 7 7M5 20l7-7 7 7', col: '#e0c15a' },
-  braced: { d: 'M12 3l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z', col: '#6aa0e0' },
-  hunkered: { d: 'M12 3l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6zM8 12l3 3 5-6', col: '#6aa0e0' },
+  rallied: { d: 'M5 14l7-7 7 7M5 20l7-7 7 7', col: '#f2c94c' },
+  braced: { d: 'M12 3l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z', col: '#6aa8f0' },
+  fortify: { d: 'M12 3l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z', col: '#6aa8f0' },
+  hunkered: { d: 'M12 3l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6zM8 12l3 3 5-6', col: '#6aa8f0' },
+  stim: { d: 'M13 2L4 14h7l-1 8 9-12h-7l1-8z', col: '#5ee8ff', fill: 1 },
+  focused: { d: 'M12 2v5M12 17v5M2 12h5M17 12h5M12 7a5 5 0 110 10 5 5 0 010-10z', col: '#8fe3ff' },
+  patched: { d: 'M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z', col: '#4ee08a', fill: 1 },
   overwatch: { d: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 110 6 3 3 0 010-6', col: '#ff5248' },
   sprint: { d: 'M4 6l6 6-6 6M12 6l6 6-6 6', col: '#7ad08a' },
   bulwark: { d: 'M4 4h16v7c0 5-4 8-8 10-4-2-8-5-8-10zM12 8v9M8 12h8', col: '#9ab0c8' },
   stubborn: { d: 'M7 20V9l5-5 5 5v11M7 13h10', col: '#b49a7a' },
   noammo: { d: 'M6 6l12 12M18 6L6 18', col: '#e07a6a' },
-  blinded: { d: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM4 4l16 16', col: '#f0f0ff' },
   marked: { d: 'M12 3v5M12 16v5M3 12h5M16 12h5M12 8a4 4 0 110 8 4 4 0 010-8', col: '#ff5a48' },
   exposed: { d: 'M4 20l4-9 3 4 3-7 3 5 3-3M4 4h16', col: '#ffc878' },
   jammed: { d: 'M5 12a7 7 0 0114 0M8 12a4 4 0 018 0M4 4l16 16', col: '#7aa8ff' },
   paid: { d: 'M3 7h18v10H3zM3 7l9 6 9-6', col: '#e0c15a' },
   slowed: { d: 'M6 18l6-6-6-6M3 21h18', col: '#c89a6a' },
   hidden: { d: 'M4 14c2-4 5-6 8-6s6 2 8 6M7 17l-2 2M17 17l2 2M12 18v3', col: '#9aa0b8' },
-  stim: { d: 'M14 3l7 7M9 8l7 7M4 20l6-6M12 6l6 6-8 8-6-6z', col: '#7fe0ff' },
   coord: { d: 'M12 18v3M8 21h8M6 10a6 6 0 0112 0M9 10a3 3 0 016 0M12 10v8', col: '#8fe0a8' },
   blur: { d: 'M3 8h10M5 12h12M3 16h10M17 8l3 4-3 4', col: '#b8b0d8' },
   guarding: { d: 'M12 3l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6zM9 11h6', col: '#8ac8ff' },
   guarded: { d: 'M12 3l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6zM12 8v8', col: '#8ac8ff' },
-  grit: { d: 'M5 20V10l7-6 7 6v10M9 20v-6h6v6', col: '#d84a3a' },
+  grit: { d: 'M5 14l7-7 7 7M5 20l7-7 7 7', col: '#f2c94c' },
   ko: { d: 'M5 5l14 14M19 5L5 19', col: '#999' },
 };
 const _sPath = {};
@@ -4138,30 +4255,50 @@ export function statusSvg(id) {
   const ic = STATUS_ICON[id] || STATUS_ICON.ko;
   return `<svg viewBox="0 0 24 24" fill="${ic.fill ? ic.col : 'none'}" stroke="${ic.col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ic.d}"/></svg>`;
 }
-// Draws up to three status chips right-to-left ending at (x1, y). Overwatch has its own eye; skip it.
-function drawStatusChips(g, sts, x1, y, z) {
+// v0.28.0: Crisp, readable vector status badges centered directly UNDER the HP bar (with turn counters)
+function drawStatusBadge(g, id, kind, x, y, sz, turns, z) {
+  const ic = STATUS_ICON[id] || STATUS_ICON.ko;
+  g.save();
+  g.fillStyle = kind === 'debuff' ? 'rgba(24,8,8,0.92)' : 'rgba(10,20,34,0.92)';
+  g.beginPath(); g.roundRect(x, y, sz, sz, sz * 0.26); g.fill();
+  g.strokeStyle = ic.col || (kind === 'debuff' ? '#ff5a48' : '#78baff');
+  g.lineWidth = Math.max(1, sz * 0.085); g.stroke();
+  const p = statusPath(id);
+  if (p) {
+    const pad = sz * 0.16;
+    g.save();
+    g.translate(x + pad, y + pad);
+    g.scale((sz - pad * 2) / 24, (sz - pad * 2) / 24);
+    g.lineWidth = 2.8; g.lineCap = 'round'; g.lineJoin = 'round';
+    if (ic.fill) { g.fillStyle = ic.col; g.fill(p); } else { g.strokeStyle = ic.col; g.stroke(p); }
+    g.restore();
+  }
+  if (turns != null && turns > 0) {
+    const tr = Math.max(3.2, sz * 0.28);
+    const tx = x + sz - tr * 0.35, ty = y + sz - tr * 0.35;
+    g.fillStyle = 'rgba(8,10,14,0.95)';
+    g.beginPath(); g.arc(tx, ty, tr, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff6e6';
+    g.font = `800 ${Math.max(7, Math.round(sz * 0.44))}px Inter, sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(turns), tx, ty + 0.3);
+  }
+  g.restore();
+}
+function drawStatusChips(g, sts, cx, topY, z) {
   const list = sts.filter((s) => s.id !== 'overwatch' && s.id !== 'ko' && s.id !== 'stubborn');
   if (!list.length) return;
   list.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'debuff' ? -1 : 1));
-  const sz = 4.6 * z, gap = 0.7 * z;
-  const shown = list.slice(0, 3);
+  const sz = Math.max(13, 7.6 * z), gap = Math.max(2, 1.3 * z);
+  const shown = list.slice(0, 4);
+  const totalW = shown.length * sz + (shown.length - 1) * gap;
+  const x0 = cx - totalW / 2;
   shown.forEach((st, i) => {
-    const x = x1 - (i + 1) * sz - i * gap, yy = y - sz / 2;
-    g.fillStyle = st.kind === 'debuff' ? 'rgba(52,10,8,.92)' : 'rgba(10,22,36,.92)';
-    g.beginPath(); g.roundRect(x, yy, sz, sz, 1 * z); g.fill();
-    g.strokeStyle = st.kind === 'debuff' ? 'rgba(255,90,70,.9)' : 'rgba(120,186,255,.9)';
-    g.lineWidth = 0.35 * z; g.stroke();
-    const p = statusPath(st.id); const ic = STATUS_ICON[st.id];
-    if (p) {
-      g.save(); g.translate(x + 0.6 * z, yy + 0.6 * z); g.scale((sz - 1.2 * z) / 24, (sz - 1.2 * z) / 24);
-      g.lineWidth = 3; g.lineCap = 'round'; g.lineJoin = 'round';
-      if (ic.fill) { g.fillStyle = ic.col; g.fill(p); } else { g.strokeStyle = ic.col; g.stroke(p); }
-      g.restore();
-    }
+    drawStatusBadge(g, st.id, st.kind, x0 + i * (sz + gap), topY, sz, st.turns, z);
   });
-  if (list.length > 3) {
-    g.fillStyle = '#f3e7c9'; g.font = `bold ${Math.round(3.6 * z)}px Inter, sans-serif`; g.textAlign = 'right';
-    g.fillText(`+${list.length - 3}`, x1 - 3 * sz - 3 * gap, y + 1.3 * z); g.textAlign = 'left';
+  if (list.length > 4) {
+    g.fillStyle = '#f3e7c9'; g.font = `bold ${Math.max(8, Math.round(4.4 * z))}px Inter, sans-serif`; g.textAlign = 'left';
+    g.fillText(`+${list.length - 4}`, x0 + totalW + 2, topY + sz * 0.72);
   }
 }
 
@@ -4227,10 +4364,21 @@ export function render(ctx) {
   const mine = sel && sel.side === 'player';
   // v0.27.5: ultra-clean 4-5 button combat bar (Strike, Shoot, 1 Special, optional Overwatch, max 1 Item — no Hunker!)
   const hasGearItem = abs.some((a) => a.gear);
-  const canBandage = !!(sel && sel.bandages && b.units.some((q) => q.side === sel.side && q.hp > 0 && q.bleed > 0 && Math.abs(q.x - sel.x) + Math.abs(q.y - sel.y) <= 1));
-  const itemBtn = hasGearItem ? []
-    : (sel && sel.medkits) ? [{ id: 'medkit', kind: 'heal', name: 'Medkit', ap: 2, text: `Heal yourself or an adjacent ally. ${sel.medkits} left.`, act: 'tmode', count: sel.medkits }]
-    : canBandage ? [{ id: 'bandage', kind: 'bandage', name: 'Bandage', ap: 2, text: `Stop the bleeding on yourself or an adjacent ally (+1 HP). ${sel.bandages} left.`, act: 'tmode', count: sel.bandages }]
+  const meds = b.meds || {};
+  const nearAlly = (fn) => !!(sel && b.units.some((q) => q.side === sel.side && q.hp > 0 && Math.abs(q.x - sel.x) + Math.abs(q.y - sel.y) <= 1 && fn(q)));
+  const bandCnt = (sel ? (sel.bandages || 0) : 0) || (meds.bandages || 0);
+  const canBandage = bandCnt > 0 && nearAlly((q) => q.bleed > 0);
+  const canAntidote = (meds.antidote || 0) > 0 && nearAlly((q) => q.venom > 0);
+  const canBurnCream = (meds.burn_cream || 0) > 0 && nearAlly((q) => q.burning > 0);
+  const canSplint = (meds.splint || 0) > 0 && nearAlly((q) => q.crippled > 0);
+  const cureBtn = canBandage ? [{ id: 'bandage', kind: 'bandage', name: 'Bandages', ap: 1, text: `Stop Bleeding on self or adjacent ally (1 AP). ${bandCnt} left.`, act: 'tmode', count: bandCnt }]
+    : canAntidote ? [{ id: 'antidote', kind: 'heal', name: 'Antidote', ap: 1, text: `Cure Poison on self or adjacent ally (1 AP). ${meds.antidote} left.`, act: 'tmode', count: meds.antidote }]
+    : canBurnCream ? [{ id: 'burn_cream', kind: 'heal', name: 'Burn Cream', ap: 1, text: `Cure Burning on self or adjacent ally (1 AP). ${meds.burn_cream} left.`, act: 'tmode', count: meds.burn_cream }]
+    : canSplint ? [{ id: 'splint', kind: 'heal', name: 'Splint', ap: 1, text: `Cure Crippled on self or adjacent ally (1 AP). ${meds.splint} left.`, act: 'tmode', count: meds.splint }]
+    : [];
+  const itemBtn = cureBtn.length ? cureBtn
+    : hasGearItem ? []
+    : (sel && sel.medkits) ? [{ id: 'medkit', kind: 'heal', name: 'First Aid', ap: 2, text: `Restore 50% max HP immediately and cure Crippled (2 AP). ${sel.medkits} left.`, act: 'tmode', count: sel.medkits }]
     : [];
   const trayItems = sel && mine ? [
     ...abs.map((a) => ({
@@ -4349,7 +4497,7 @@ export const actions = {
     if (!u.sel) return;
     if (inst.includes(mode)) return doAct(ctx, { type: mode, uid: u.sel });
     if (mode === 'medkit' && u.mode === 'medkit') return doAct(ctx, { type: 'medkit', uid: u.sel, target: u.sel });
-    if (mode === 'bandage' && u.mode === 'bandage') return doAct(ctx, { type: 'bandage', uid: u.sel, target: u.sel });
+    if ((mode === 'bandage' || mode === 'antidote' || mode === 'burn_cream' || mode === 'splint') && u.mode === mode) return doAct(ctx, { type: mode, uid: u.sel, target: u.sel });
     if (mode === 'overwatch') {
       const b = ctx.state.tactics, sel = b && b.units.find((x) => x.uid === u.sel);
       if (u.mode === 'overwatch') { u.mode = null; u.owDir = null; ctx.render(); return; }

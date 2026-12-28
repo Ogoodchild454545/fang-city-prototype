@@ -1526,7 +1526,7 @@ test('v0.14: no sidearm slot, sidearm saves migrate, statuses, half-reward repla
   foe.bleed = 3; foe.shaken = 1;
   const st = T.statusesOf(b, foe);
   const bl = st.find((x) => x.id === 'bleed');
-  assert.ok(bl && bl.kind === 'debuff' && bl.turns === 3 && bl.text.length > 10);
+  assert.ok(bl && bl.kind === 'debuff' && bl.turns === null && bl.text.length > 10);
   assert.ok(st.some((x) => x.id === 'shaken' && x.kind === 'debuff'));
   // replays pay about half
   const op = OPS.OPS.find((o) => !o.tut);
@@ -1874,8 +1874,8 @@ test('v0.23.2 loot boxes: five tiers, rarer is rarer, harder missions tilt up, e
   assert.ok(res.box && LB.TIERS.includes(res.box.q), res.box);
 });
 
-test('v0.24.0 bleeding: blades and claws can open a wound, it ticks each turn and stacks to 4, a Bandage (2 AP) stops it', () => {
-  assert.ok(T.sharpHit({ hero: 'rook' }, 'pounce', { melee: true, weapon: 'Tyre iron' }), 'claw attack');
+test('v0.28.0 bleeding: blades and bites can open a wound, it ticks indefinitely until Bandaged (1 AP)', () => {
+  assert.ok(T.biteHit({ hero: 'rook' }, 'pounce', { melee: true, weapon: 'Tyre iron' }), 'bite/pounce attack');
   assert.ok(T.sharpHit({ hero: 'hook' }, 'melee', { melee: true, weapon: 'Machete' }), 'blade');
   assert.ok(!T.sharpHit({ hero: 'rook' }, 'melee', { melee: true, weapon: 'Tyre iron' }), 'blunt');
   assert.ok(!T.sharpHit({ hero: 'rook' }, 'shot', { melee: false, weapon: 'Snub revolver' }), 'gun');
@@ -1888,10 +1888,10 @@ test('v0.24.0 bleeding: blades and claws can open a wound, it ticks each turn an
   let bled = 0;
   for (let i = 0; i < 40 && !bled; i++) { const h = { ...f, hp: 99, maxHp: 99, bleed: 0 }; b.units[b.units.indexOf(f)] = h; r.x = h.x - 2; r.y = h.y; r.ap = 9; r.cd = {}; b.acting = r.uid; b.side = 'player';
     const res = T.apply(b, { type: 'pounce', uid: r.uid, target: h.uid, mode: 'pounce' }); if (res.ok && h.bleed) bled = h.bleed; b.units[b.units.indexOf(h)] = f; }
-  assert.equal(bled, 2);
+  assert.equal(bled, 1);
   r.bleed = 4; r.hp = 10; r.ap = 4; b.acting = r.uid;
   const ok = T.apply(b, { type: 'bandage', uid: r.uid, target: r.uid });
-  assert.ok(ok.ok && r.bleed === 0 && r.hp === 11 && r.ap === 2 && r.bandages === 1);
+  assert.ok(ok.ok && r.bleed === 0 && r.hp === 10 && r.ap === 3 && r.bandages === 1);
   b.status = 'win'; T.resolveTactics(s, b);
   assert.equal(s.stash.dressings, 2, 'used bandage comes out of the stash');
 });
@@ -2242,4 +2242,103 @@ test('v0.27.9 enemies never start with Overwatch and Overwatch triggers on shoot
   const melRes = T.apply(b, { type: 'melee', uid: rook.uid, target: foe.uid, mode: 'melee' });
   assert.ok(melRes.ok);
   assert.ok(melRes.events.some((e) => e.typ === 'overwatch' && e.uid === foe.uid && e.target === rook.uid), 'enemy Overwatch triggers when player attacks inside cone');
+});
+
+test('v0.28.0 complete status mechanics, medical cures, body looting, First Aid 50%, and Back-Alley Hospital crafting', () => {
+  const s = newGame(T0, 99);
+  s.cash = 1000;
+  // Back-Alley Hospital can be built at Lv 1 on the main map and crafts all 5 medical supplies
+  assert.ok(BS.unlockInfo(s, 'hospital').ok, 'hospital unlocks at Den Lv 1');
+  const hpB = place(s, 'hospital');
+  assert.ok(hpB.ok, 'hospital places on base map');
+  BS.finishTimers(s, T0 + 1e6);
+  assert.ok(PG.hospitalBuilt(s), 'hospital built');
+  const c1 = PG.craftMedSupply(s, 'bandages');
+  const c2 = PG.craftMedSupply(s, 'antidote');
+  const c3 = PG.craftMedSupply(s, 'burn_cream');
+  const c4 = PG.craftMedSupply(s, 'splint');
+  const c5 = PG.craftMedSupply(s, 'medkit');
+  assert.ok(c1.ok && c2.ok && c3.ok && c4.ok && c5.ok, 'all 5 medical supplies craft cleanly');
+  assert.equal(s.meds.bandages, 3);
+  assert.equal(s.meds.antidote, 2);
+  assert.equal(s.meds.burn_cream, 2);
+  assert.equal(s.meds.splint, 2);
+  assert.equal(s.medkits, 3);
+
+  // Tactics battle status rules
+  const b = T.startBattle({
+    map: tutorialMap(), player: ['rook', 'lumen'], enemy: ['ghound', 'grat'], seed: 42,
+    label: 'status', kind: 'op', pvp: false,
+    loadout: { recs: { rook: T.packFromState(s, 'rook') }, ammo: { rook: 6, lumen: 6 }, medkits: { rook: 2 }, meds: { ...s.meds } },
+  });
+  const rook = b.units.find((u) => u.hero === 'rook');
+  const foe = b.units.find((u) => u.side === 'enemy');
+  rook.x = 2; rook.y = 3; foe.x = 4; foe.y = 3;
+  b.acting = rook.uid; b.side = 'player';
+
+  // 1. Bleeding: 1 HP/turn indefinitely until Bandages (1 AP)
+  rook.bleed = 1; rook.hp = 12; rook.maxHp = 16; rook.ap = 4;
+  // Simulate two turn starts by checking dot tick via endTurn cycling or direct status check
+  const prevNormal = T.previewShot(b, rook, foe, 'shot');
+  // 2. Poison: -10% Aim & 2 HP/turn for 3 turns, cured by Antidote (1 AP)
+  rook.venom = 3;
+  const prevPoison = T.previewShot(b, rook, foe, 'shot');
+  assert.ok(prevPoison.parts.some((p) => p.label === 'Poisoned' && p.val === -10), 'Poison gives -10% Aim');
+  const ant = T.apply(b, { type: 'antidote', uid: rook.uid, target: rook.uid });
+  assert.ok(ant.ok && rook.venom === 0, 'Antidote cures Poison');
+
+  // 3. Burning: -15% Aim & 1 HP/turn for 5 turns, cured by Burn Cream (1 AP)
+  rook.burning = 5; rook.ap = 4;
+  const prevBurn = T.previewShot(b, rook, foe, 'shot');
+  assert.ok(prevBurn.parts.some((p) => p.label === 'Burning' && p.val === -15), 'Burning gives -15% Aim');
+  const bc = T.apply(b, { type: 'burn_cream', uid: rook.uid, target: rook.uid });
+  assert.ok(bc.ok && rook.burning === 0, 'Burn Cream cures Burning');
+
+  // 4. Suppressed: -25% Aim, Move = 0, big guns unlock Suppress
+  rook.suppressed = 1;
+  const prevSup = T.previewShot(b, rook, foe, 'shot');
+  assert.ok(prevSup.parts.some((p) => p.label === 'Suppressed' && p.val === -25), 'Suppressed gives -25% Aim');
+  assert.equal(T.reachable(b, rook).dist.size, 1, 'Suppressed unit cannot move');
+  rook.suppressed = 0;
+  const bigGunUnit = { ...rook, gun: { name: 'Dockyard LMG', dmg: [5, 8], range: 7, typ: 'rifle' } };
+  assert.ok(T.abilitiesOf(bigGunUnit).some((a) => a.id === 'suppress'), 'Machine gun unlocks Suppress');
+
+  // 5. Blinded: -50% Aim, cannot set Overwatch
+  rook.blinded = 1;
+  const prevBlind = T.previewShot(b, rook, foe, 'shot');
+  assert.ok(prevBlind.parts.some((p) => p.label === 'Blinded' && p.val === -50), 'Blinded gives -50% Aim');
+  assert.ok(!T.apply(b, { type: 'overwatch', uid: rook.uid }).ok, 'Blinded disables Overwatch');
+  rook.blinded = 0;
+
+  // 6. Crippled: Move halved (min 1) until Splint or First Aid Kit
+  rook.move = 4; rook.ap = 4; rook.crippled = 1;
+  const maxCripDist = Math.max(...T.reachable(b, rook).dist.values());
+  assert.ok(maxCripDist <= 2.1, 'Crippled halves Move to 2');
+  const sp = T.apply(b, { type: 'splint', uid: rook.uid, target: rook.uid });
+  assert.ok(sp.ok && rook.crippled === 0, 'Splint cures Crippled');
+
+  // 7. First Aid Kit: instant 50% max HP heal + cures Crippled
+  rook.hp = 4; rook.maxHp = 16; rook.crippled = 1; rook.ap = 4;
+  const fak = T.apply(b, { type: 'medkit', uid: rook.uid, target: rook.uid });
+  assert.ok(fak.ok && rook.hp === 12 && rook.crippled === 0, 'First Aid Kit heals 50% max HP (8) and cures Crippled');
+
+  // 8. Body looting drops Bandages
+  b.drops = [];
+  for (let i = 0; i < 30; i++) {
+    const fake = { uid: 'e_' + i, hero: 'ghound', side: 'enemy', x: 2 + (i % 5), y: 2, hp: 0 };
+    T.dropLoot(b, fake);
+  }
+  assert.ok(b.drops.some((d) => d.bandages > 0), 'KOd enemies can drop Bandages for body looting');
+  const bandDrop = b.drops.find((d) => d.bandages > 0);
+  rook.x = bandDrop.x; rook.y = bandDrop.y;
+  const beforeBand = b.meds.bandages;
+  T.collectDrops(b, rook, []);
+  assert.ok(b.meds.bandages > beforeBand, 'Walking onto fallen body loots Bandages');
+
+  // 9. Focused (Cold Eye / Sniper Rifle) when not moved
+  const lumen = b.units.find((u) => u.hero === 'lumen');
+  lumen.moved = 0;
+  assert.ok(T.isFocused(lumen), 'Lumen is Focused before moving');
+  lumen.moved = 1;
+  assert.ok(!T.isFocused(lumen), 'Lumen loses Focused after moving');
 });

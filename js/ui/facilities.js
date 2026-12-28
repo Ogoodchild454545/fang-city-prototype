@@ -11,13 +11,25 @@ import * as Audio from './audio.js';
 const left = (end, now) => `<span data-until="${end}">${dur(Math.max(0, (end - now) / 1000))}</span>`;
 const st = (ctx) => (ctx.sub.fac ||= { pick: null });
 
-// ---------------------------------------------------------------- Clinic
+// v0.28.0 crisp custom vector SVG icons for all 5 medical supplies (zero emoji)
+export const MED_SVG = {
+  bandages: '<svg viewBox="0 0 24 24" fill="none" stroke="#f0d9d5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="8" rx="4" fill="#3a1717" stroke="#e05248"/><path d="M9 8v8M15 8v8M11 11h2M11 13h2" stroke="#f7ece8"/></svg>',
+  antidote: '<svg viewBox="0 0 24 24" fill="none" stroke="#62e078" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v4l-4 7a4 4 0 003.5 6h5A4 4 0 0018 14l-4-7V3" fill="#10321a"/><path d="M9 14h6M12 11v6" stroke="#c8ffd4"/></svg>',
+  burn_cream: '<svg viewBox="0 0 24 24" fill="none" stroke="#ff9a48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l9-9 4 4-9 9H5v-4z" fill="#381d0e"/><path d="M14 7l2-2 3 3-2 2M8 13l3 3" stroke="#ffd2a6"/></svg>',
+  splint: '<svg viewBox="0 0 24 24" fill="none" stroke="#d8a26a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="3" fill="#2d2014"/><path d="M7 8h10M7 16h10M12 5v14" stroke="#f2dec0"/></svg>',
+  medkit: '<svg viewBox="0 0 24 24" fill="none" stroke="#ff5248" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2.5" fill="#361212"/><path d="M9 6V4h6v2M12 10v6M9 13h6" stroke="#ffffff" stroke-width="2.2"/></svg>',
+};
+export const HOSPITAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="#ff5a4f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" fill="#2d1112"/><path d="M12 8v8M8 12h8" stroke="#ffffff" stroke-width="2.4"/></svg>';
+
+// ---------------------------------------------------------------- Hospital & Clinic
 function clinicHtml(ctx) {
   const s = ctx.state, now = ctx.now();
   P.tickClinic(s, now);
-  const beds = P.clinicSlots(s);
+  const built = P.hospitalBuilt(s);
+  const hLv = P.hospitalLevel(s);
+  const beds = P.clinicBuilt(s) ? P.clinicSlots(s) : (built ? 2 : 0);
   const bed = (i) => {
-    const p = s.clinic.filter((x) => x.start <= now)[i];
+    const p = (s.clinic || []).filter((x) => x.start <= now)[i];
     if (!p) return `<div class="bed empty"><div class="bedimg"></div><b class="tiny dim">Bed ${i + 1}</b><span class="tiny faint">Free</span></div>`;
     const h = HEROES[p.hero] || {};
     const pct = Math.min(100, ((now - p.start) / (p.end - p.start)) * 100);
@@ -25,14 +37,32 @@ function clinicHtml(ctx) {
       <div class="bar"><i style="width:${pct}%"></i></div><span class="tiny dim">Patching up · ${left(p.end, now)}</span>
       <button class="btn sm gold" data-act="rushPatient" data-id="${p.hero}">Rush · ${ico('teeth')} ${P.RUSH_ICE}</button></div>`;
   };
-  const queue = s.clinic.filter((x) => x.start > now);
-  return `<div class="facp clinicp"><div class="fachead"><img loading="lazy" decoding="async" src="assets/base/clinic.webp" alt=""><div><div class="h" style="font-size:22px">Clinic</div>
-      <div class="tiny dim">${beds} beds · ${P.CLINIC_MIN} min per patient${beds < 3 ? ' · 3rd bed at Clinic level 4' : ''}</div></div></div>
+  const queue = (s.clinic || []).filter((x) => x.start > now);
+  const medCards = P.MED_SUPPLIES.map((m) => {
+    const cnt = P.medSupplyCount(s, m.id);
+    const cost = P.medSupplyCost(s, m.id);
+    const can = (s.cash || 0) >= cost;
+    return `<div class="medcard">
+      <div class="medtop"><span class="medico">${MED_SVG[m.id] || MED_SVG.medkit}</span><div class="medinfo"><b>${esc(m.name)}</b><span class="tiny dim">Cures: ${esc(m.cures)}</span></div><span class="medcnt">×${cnt}</span></div>
+      <div class="tiny faint meddesc">${esc(m.desc)}</div>
+      <button class="btn sm ${can ? 'red' : 'off'} block" data-act="craftMed" data-id="${m.id}">Craft · ${money(cost)}</button>
+    </div>`;
+  }).join('');
+  const discPct = Math.min(30, Math.max(0, (hLv - 1) * 5));
+  const sub = built
+    ? `Lv ${hLv} Back-Alley Hospital · ${beds} recovery beds${discPct ? ` · -${discPct}% med crafting cost` : ' · upgrade Hospital for cheaper supplies'}`
+    : `Field Medical Bench · Build Back-Alley Hospital on the main map to unlock recovery beds & supply discounts`;
+  return `<div class="facp clinicp"><div class="fachead"><img loading="lazy" decoding="async" src="assets/base/clinic.webp" alt=""><div><div class="h" style="font-size:20px">Back-Alley Hospital</div>
+      <div class="tiny dim">${sub}</div></div></div>
+    <div class="sect" style="margin-top:6px">Field Medical Supplies</div>
+    <div class="medgrid">${medCards}</div>
+    ${beds ? `<div class="sect" style="margin-top:10px">Recovery Beds (${(s.clinic || []).length}/${beds})</div>
     <div class="beds">${Array.from({ length: beds }, (_, i) => bed(i)).join('')}</div>
-    ${queue.length ? `<div class="tiny" style="margin-top:6px">Waiting: ${queue.map((p) => `${esc(HEROES[p.hero]?.name || p.hero)} (${left(p.end, now)})`).join(', ')}</div>` : ''}
-    <div class="tiny faint" style="margin-top:6px">Operators knocked out in ops or street fights come here and sit out ops until they are patched up.</div></div>`;
+    ${queue.length ? `<div class="tiny" style="margin-top:6px">Waiting: ${queue.map((p) => `${esc(HEROES[p.hero]?.name || p.hero)} (${left(p.end, now)})`).join(', ')}</div>` : ''}` : ''}
+    </div>`;
 }
 export function openClinic(ctx) { ctx.modal(clinicHtml(ctx), { cls: 'facmodal' }); }
+export function openHospital(ctx) { ctx.modal(clinicHtml(ctx), { cls: 'facmodal' }); }
 
 // ---------------------------------------------------------------- Factory
 function statBits(it) {
@@ -84,7 +114,8 @@ export function live(ctx, now) {
 }
 
 export const actions = {
-  openClinic, openFactory,
+  openClinic, openHospital, openFactory,
+  craftMed(ctx, el) { const r = P.craftMedSupply(ctx.state, el.dataset.id); if (!r.ok) return ctx.toast(r.reason); Audio.play('collect'); ctx.toast(`Crafted ${r.item.name} (×${r.count})`); ctx.save(); refreshClinic(ctx); ctx.live(); },
   rushPatient(ctx, el) { const r = P.rushPatient(ctx.state, el.dataset.id, ctx.now()); if (!r.ok) return ctx.toast(r.reason); ctx.toast(`${HEROES[el.dataset.id].name} is patched up`); ctx.save(); refreshClinic(ctx); },
   fxPick(ctx, el) { st(ctx).pick = el.dataset.id; refreshFactory(ctx); },
   fxCraft(ctx, el) {

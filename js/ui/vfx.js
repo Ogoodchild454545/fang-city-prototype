@@ -388,6 +388,15 @@ export function tick(fx, dt) {
         }
       }
     }
+    if (b.typ === 'statusflame') {
+      b.x += (b.vx + Math.sin(age * 0.025 + b.ph) * 0.25 * (b.zs || 1)) * dt * 60;
+      b.y += b.vy * dt * 60;
+      b.vy *= 0.97;
+    }
+    if (b.typ === 'toxicbubble') {
+      b.x += (b.vx + Math.sin(age * 0.016 + b.ph) * 0.32 * (b.zs || 1)) * dt * 60;
+      b.y += b.vy * dt * 60;
+    }
     if (b.typ === 'casing' || b.typ === 'debris' || b.typ === 'spark' || b.typ === 'ember' || b.typ === 'smoke' || b.typ === 'dust') {
       const pdt = b.useSim ? effDt : dt;
       b.x += b.vx * pdt * 60;
@@ -441,6 +450,49 @@ function drawBit(g, b, z, now) {
   {
     const age = b.useSim ? (b.age ?? 0) : (now - b.t0);
     const u = Math.max(0, Math.min(1, age / b.life));
+    if (b.typ === 'statusflame') {
+      const a = Math.sin(Math.min(1, u) * Math.PI);
+      const r = b.r * (1 - u * 0.45);
+      g.save();
+      g.translate(b.x, b.y);
+      // Outer bright orange flame tongue
+      g.fillStyle = `rgba(255,112,24,${(a * 0.92).toFixed(2)})`;
+      g.beginPath();
+      g.moveTo(0, -r * 1.9);
+      g.quadraticCurveTo(r * 1.15, -r * 0.2, 0, r * 0.95);
+      g.quadraticCurveTo(-r * 1.15, -r * 0.2, 0, -r * 1.9);
+      g.fill();
+      // Inner hot yellow-white core
+      g.fillStyle = `rgba(255,232,120,${(a * 0.95).toFixed(2)})`;
+      g.beginPath();
+      g.moveTo(0, -r * 1.05);
+      g.quadraticCurveTo(r * 0.58, -r * 0.05, 0, r * 0.55);
+      g.quadraticCurveTo(-r * 0.58, -r * 0.05, 0, -r * 1.05);
+      g.fill();
+      g.restore();
+      return;
+    }
+    if (b.typ === 'toxicbubble') {
+      const pop = u > 0.85 ? (1 - (u - 0.85) / 0.15) : 1;
+      const sc = u < 0.18 ? (0.4 + 0.6 * (u / 0.18)) : (1 + (u > 0.85 ? (u - 0.85) * 2.2 : 0));
+      const r = b.r * sc;
+      g.save();
+      g.globalAlpha = Math.max(0, Math.min(1, pop * 0.92));
+      g.fillStyle = 'rgba(46, 214, 78, 0.42)';
+      g.strokeStyle = 'rgba(130, 255, 145, 0.95)';
+      g.lineWidth = Math.max(1, 0.7 * (b.zs || z));
+      g.beginPath();
+      g.arc(b.x, b.y, r, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      // Specular toxic gleam
+      g.fillStyle = 'rgba(230, 255, 225, 0.9)';
+      g.beginPath();
+      g.arc(b.x - r * 0.32, b.y - r * 0.32, r * 0.28, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+      return;
+    }
     if (b.typ === 'tracer') {
       const head = Math.min(1, age / b.dur);
       const tail = Math.max(0, head - 0.55);
@@ -1138,5 +1190,68 @@ export function drawV019(g, b, z, now) {
     g.scale(1.5, 1.5); g.fillStyle = '#e8dcc0'; g.fillRect(-4 * z, -2.6 * z, 8 * z, 5.2 * z);
     g.strokeStyle = '#8a7a5a'; g.lineWidth = 0.5 * z; g.beginPath(); g.moveTo(-4 * z, -2.6 * z); g.lineTo(0, 0.4 * z); g.lineTo(4 * z, -2.6 * z); g.stroke();
     g.restore();
+  }
+}
+
+// v0.28.0 Status Damage-Tick & Trigger VFX: Bleeding leak, Burning flames, Poison toxic bubbles
+export function spawnBleedLeak(fx, x, y, floorY, z = 1, n = 12) {
+  if (!fx) return;
+  const now = performance.now();
+  for (let i = 0; i < n; i++) {
+    const spread = (Math.random() - 0.5) * 14 * z;
+    fx.bits.push({
+      typ: 'blood',
+      x: x + spread,
+      y: y + (Math.random() - 0.5) * 6 * z,
+      vx: (Math.random() - 0.5) * 0.55 * z,
+      vy: (0.15 + Math.random() * 0.55) * z,
+      r: (1.5 + Math.random() * 1.4) * z,
+      floor: floorY + (Math.random() - 0.3) * 6 * z,
+      t0: now + i * 28,
+      life: 620 + Math.random() * 260,
+      zs: z,
+      z0: z,
+      persist: i % 3 === 0,
+    });
+  }
+}
+
+export function spawnFlameBurst(fx, x, y, z = 1, n = 11) {
+  if (!fx) return;
+  const now = performance.now();
+  for (let i = 0; i < n; i++) {
+    fx.bits.push({
+      typ: 'statusflame',
+      x: x + (Math.random() - 0.5) * 16 * z,
+      y: y + (Math.random() - 0.3) * 8 * z,
+      vx: (Math.random() - 0.5) * 0.25 * z,
+      vy: (-0.65 - Math.random() * 0.75) * z,
+      r: (3.2 + Math.random() * 2.6) * z,
+      ph: Math.random() * Math.PI * 2,
+      t0: now + i * 32,
+      life: 480 + Math.random() * 240,
+      zs: z,
+      z0: z,
+    });
+  }
+}
+
+export function spawnToxicBubbles(fx, x, y, z = 1, n = 10) {
+  if (!fx) return;
+  const now = performance.now();
+  for (let i = 0; i < n; i++) {
+    fx.bits.push({
+      typ: 'toxicbubble',
+      x: x + (Math.random() - 0.5) * 18 * z,
+      y: y + (Math.random() - 0.3) * 10 * z,
+      vx: (Math.random() - 0.5) * 0.18 * z,
+      vy: (-0.42 - Math.random() * 0.48) * z,
+      r: (2.3 + Math.random() * 2.1) * z,
+      ph: Math.random() * Math.PI * 2,
+      t0: now + i * 38,
+      life: 620 + Math.random() * 260,
+      zs: z,
+      z0: z,
+    });
   }
 }

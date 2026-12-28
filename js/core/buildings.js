@@ -50,6 +50,10 @@ export const BUILDINGS = {
               produce: { res: 'ammo', rate: 0.025, till: 1800 },
               store: { ammo: { base: 80, g: 1.7 } },
               desc: 'Makes ammo for street fights and stores a stockpile. Also upgrades troop types: max troop level is the Armoury level + 1.' },
+  hospital: { name: 'Back-Alley Hospital', cat: 'supplies', size: 2, res: 'cash', cost0: 120, g: 2.0, t0: 10, maxLv: 10, unlock: 1, counts: [0, 1, 1, 1, 1, 1, 1],
+              produce: { res: 'medkits', rate: 0.0028, till: 3600 },
+              store: { medkits: { base: 6, g: 1.55 } },
+              desc: 'Back-alley trauma room on the main map. Craft Bandages, Antidote, Burn Cream, Splints and First Aid Kits, and boost healing capacity.' },
   clinic:   { name: 'Clinic', cat: 'supplies', size: 2, res: 'cash', cost0: 180, g: 2.0, t0: 20, maxLv: 10, unlock: 1, plv: 5, counts: [0, 1, 1, 1, 1, 1, 1],
               produce: { res: 'medkits', rate: 0.0022, till: 3600 },
               store: { medkits: { base: 6, g: 1.55 } },
@@ -86,6 +90,7 @@ export const BUILDINGS = {
 export const SPRITES = {
   den: (lv) => (lv <= 2 ? 'hq1' : lv <= 4 ? 'hq2' : 'hq3'),
   cannon: () => 'turret',
+  hospital: () => 'clinic',
 };
 export const spriteFor = (type, lv = 1) => (SPRITES[type] ? SPRITES[type](lv) : type);
 

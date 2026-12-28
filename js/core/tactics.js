@@ -21,26 +21,88 @@ export function unitAt(b, x, y) {
   return b.units.find((u) => u.hp > 0 && u.x === x && u.y === y) || null;
 }
 
-// v0.22.3: fallen rivals leave ammo and salvage on their tile. Walking onto it picks them up.
-// v0.24.0 Bleeding from blades and claws
-export const BLEED_CHANCE = 0.35, BLEED_CAP = 4;
-const CLAW_MODES = ['pounce', 'lunge', 'maul', 'backstab', 'hamstring', 'knife'];
-const CLAWED = ['Wolf', 'Fox', 'Cat', 'Bear', 'Badger', 'Hyena', 'Lion', 'Owl', 'Raccoon'];
-const SHARP_RE = /knife|machete|cleaver|karambit|hook|blade|claw|shiv|knux|bayonet/i;
+// v0.28.0 Locked-in Status & Medical System helpers
+export const BLEED_CHANCE = 0.40, BLEED_CAP = 1;
+const BLADE_MODES = ['backstab', 'knife', 'hamstring'];
+const BITE_MODES = ['roll', 'pounce', 'maul'];
+const BLUNT_MODES = ['cleave', 'smash', 'pounce', 'lunge'];
+const SHARP_RE = /knife|machete|cleaver|karambit|hook|blade|cutter|shiv|knux|bayonet/i;
+const BLUNT_RE = /hammer|club|bat|pipe|crowbar|tyre|iron|wrench|sledge|mace/i;
+const BIG_GUN_RE = /lmg|machine\s*gun|heavy\s*mg|minigun|gatling|autoshotgun/i;
+const SNIPER_RE = /sniper|hunting\s*rifle|long\s*rifle|marksman/i;
+
 export function sharpHit(att, mode, prev) {
   if (!prev || !prev.melee) return false;
-  if (CLAW_MODES.includes(mode)) return true;
-  if (SHARP_RE.test(prev.weapon || '')) return true;
-  return CLAWED.includes(defOf(att.hero).species) && /fist|claw|bare/i.test(prev.weapon || 'Fists');
+  if (BLADE_MODES.includes(mode)) return true;
+  return SHARP_RE.test(prev.weapon || '');
 }
+export function biteHit(att, mode, prev) {
+  if (!prev || !prev.melee) return false;
+  if (BITE_MODES.includes(mode)) return true;
+  return /bite|jaw|fang|roll/i.test(prev.weapon || '');
+}
+export function bluntHit(att, mode, prev) {
+  if (!prev || !prev.melee) return false;
+  if (BLUNT_MODES.includes(mode)) return true;
+  return BLUNT_RE.test(prev.weapon || '');
+}
+export function hasBigGun(u) {
+  const g = gunOf(u);
+  return !!(g && BIG_GUN_RE.test(g.name || ''));
+}
+export function hasSniper(u) {
+  const g = gunOf(u);
+  return !!(g && (SNIPER_RE.test(g.name || '') || defOf(u.hero).passive?.id === 'cold'));
+}
+export function isFocused(u) {
+  return !!(u && u.hp > 0 && !u.moved && hasSniper(u));
+}
+
+// Body-flash colours ONLY for Bleeding (red), Burning (orange), Poison (green), Blinded (white)
+export const STATUS_FLASH_COL = {
+  bleed: '#ff2c2c',
+  burning: '#ff7c1f',
+  venom: '#3ee055',
+  blinded: '#ffffff',
+};
+export const STATUS_LABEL = {
+  bleed: 'BLEEDING',
+  venom: 'POISONED',
+  burning: 'BURNING',
+  suppressed: 'SUPPRESSED',
+  blinded: 'BLINDED',
+  staggered: 'STAGGERED',
+  crippled: 'CRIPPLED',
+  shaken: 'SHAKEN',
+  fortify: 'FORTIFIED',
+  braced: 'BRACED',
+  stim: 'STIMMED',
+  rallied: 'RALLIED',
+  focused: 'FOCUSED',
+  patched: 'PATCHED UP',
+};
+function emitStatus(events, uid, status) {
+  if (!events || !uid || !status) return;
+  events.push({ typ: 'status', uid, status, label: STATUS_LABEL[status] || status.toUpperCase(), flash: STATUS_FLASH_COL[status] || null });
+}
+
 export function dropLoot(b, u) {
   if (!u || u.side !== 'enemy' || u.dropped) return null;
   u.dropped = 1;
   b.drops ||= [];
   const ammo = gunOf(u) ? 2 : 1;
+  // v0.28.0: fallen rivals have a 45% chance to drop Bandages (and 15% for another field med)
+  const bandages = rngNext(b) < 0.45 ? 1 : 0;
+  const medRoll = rngNext(b);
+  const med = medRoll < 0.05 ? 'antidote' : medRoll < 0.10 ? 'burn_cream' : medRoll < 0.15 ? 'splint' : '';
   const hit = b.drops.find((d) => d.x === u.x && d.y === u.y);
-  if (hit) { hit.ammo = (hit.ammo || 0) + ammo; return hit; }
-  const d = { x: u.x, y: u.y, ammo, scrap: rollSalvage(rngNext(b)) };
+  if (hit) {
+    hit.ammo = (hit.ammo || 0) + ammo;
+    if (bandages) hit.bandages = (hit.bandages || 0) + bandages;
+    if (med && !hit.med) hit.med = med;
+    return hit;
+  }
+  const d = { x: u.x, y: u.y, ammo, scrap: rollSalvage(rngNext(b)), bandages, med };
   b.drops.push(d);
   return d;
 }
@@ -50,19 +112,35 @@ export function collectDrops(b, u, events = []) {
   if (!got.length) return events;
   b.drops = b.drops.filter((d) => d.x !== u.x || d.y !== u.y);
   b.salvage ||= [];
+  b.meds ||= { bandages: 0, antidote: 0, burn_cream: 0, splint: 0 };
   for (const d of got) {
     if (d.ammo) u.ammo = Math.min(12, (u.ammo || 0) + d.ammo);
     if (d.scrap) b.salvage.push(d.scrap);
-    events.push({ typ: 'loot', uid: u.uid, ammo: d.ammo || 0, scrap: d.scrap || '', x: d.x, y: d.y });
+    if (d.bandages) { u.bandages = (u.bandages || 0) + d.bandages; b.meds.bandages = (b.meds.bandages || 0) + d.bandages; }
+    if (d.med) b.meds[d.med] = (b.meds[d.med] || 0) + 1;
+    events.push({ typ: 'loot', uid: u.uid, ammo: d.ammo || 0, scrap: d.scrap || '', bandages: d.bandages || 0, med: d.med || '', x: d.x, y: d.y });
     const bits = [];
     if (d.ammo) bits.push(`${d.ammo} round${d.ammo === 1 ? '' : 's'}`);
+    if (d.bandages) bits.push(`${d.bandages} bandage${d.bandages === 1 ? '' : 's'}`);
+    if (d.med) bits.push(d.med.replace('_', ' '));
     if (d.scrap) bits.push('salvage');
-    log(b, `${nameOf(u)} picks up ${bits.join(' and ')}.`);
+    log(b, `${nameOf(u)} loots ${bits.join(', ')}.`);
   }
   return events;
 }
-function onKo(b, u) {
+function onKo(b, u, events) {
   if (u.side === 'enemy') dropLoot(b, u);
+  // v0.28.0 Shaken: ONLY triggers when a nearby teammate gets KO'd (30% within 3 tiles)
+  for (const o of (b.units || [])) {
+    if (o === u || o.hp <= 0 || o.side !== u.side) continue;
+    if (MANH(o.x, o.y, u.x, u.y) > 3) continue;
+    if (o.rallied || gritOn(o)) continue;
+    if (rngNext(b) < 0.30) {
+      o.shaken = 2;
+      log(b, `${nameOf(o)} is Shaken by seeing ${nameOf(u)} go down!`);
+      if (events) emitStatus(events, o.uid, 'shaken');
+    }
+  }
 }
 
 
@@ -154,6 +232,9 @@ export function abilitiesOf(u) {
   const d = defOf(u.hero);
   // alv: ability level = the higher of operator level and player (account) level (v0.10)
   const out = (d.abilities || []).filter((a) => !a.unlock || (u.alv || u.lv || 1) >= a.unlock);
+  if (hasBigGun(u) && !out.some((a) => a.id === 'suppress')) {
+    out.push({ id: 'suppress', name: 'Suppress', ap: 2, kind: 'suppress', gun: 1, text: 'Heavy machine-gun burst: half damage, pins the target (-25% Aim, cannot move next turn, breaks Overwatch).' });
+  }
   if ((u.charges || 0) > 0 && !out.some((a) => a.kind === 'breach')) {
     out.push({ id: 'breach', name: 'Pipe Bomb', ap: CHARGE.ap, kind: 'breach', gear: 1, text: `Throw a pipe bomb up to ${CHARGE.range} tiles: ${CHARGE.dmg} damage around the tile, sets off barrels and cars. ${u.charges} left.` });
   }
@@ -250,16 +331,20 @@ export function previewShot(b, att, def, mode = 'shot') {
   if (mode === 'knife' && flanked) { chance += 20; push('Knife flank', +20); }
   const sure = mode === 'backstab' && (!!att.hidden || flanked);
   if (sure) { chance += 25; push('Ambush', +25); }
-  if (att.blinded) { chance -= 40; push('Blinded', -40); }
+  if (att.blinded) { chance -= 50; push('Blinded', -50); }
+  if (att.venom > 0) { chance -= 10; push('Poisoned', -10); }
+  if (att.burning > 0) { chance -= 15; push('Burning', -15); }
+  if (!melee && isFocused(att)) { chance += 10; push('Focused', +10); }
   if (def.marked) { chance += 15; push('Marked', +15); }
   if (def.blur) { chance -= 20; push('Alley Ghost', -20); }
   if (mode === 'overwatch' && tdef.species === 'Cat') { chance -= 20; push('Cat reflexes', -20); }
   if (abl && abl.aim) { chance += abl.aim; push(abl.name, abl.aim); }
-  if (att.rallied) { chance += 10; push('Rallied', +10); }
+  if (att.rallied) { chance += 15; push('Rallied', +15); }
   if (att.shaken) { chance -= 15; push('Shaken', -15); }
   // v0.12 Taunt: a taunted foe struggles to aim at anyone but the rhino who called them out
   if (att.taunt && att.taunt !== def.uid && b.units.some((x) => x.uid === att.taunt && x.hp > 0)) { chance -= 25; push('Taunted', -25); }
-  if (def.dodge && !def.marked && defn.species !== 'Owl') { chance -= def.dodge; push('Dodge', -def.dodge); }
+  const effDodge = Math.max(0, (def.dodge || 0) - (def.shaken > 0 ? 10 : 0));
+  if (effDodge && defn.species !== 'Owl') { chance -= effDodge; push('Dodge', -effDodge); }
   if (cover === 1) { chance -= 20; push('Half cover', -20); }
   if (cover === 2) { chance -= 40; push('Full cover', -40); }
   if (flanked) { chance += FLANK_AIM; push('Flank', +FLANK_AIM); }
@@ -287,7 +372,7 @@ export function previewShot(b, att, def, mode = 'shot') {
   chance += mu.aim;
   if (mu.aim) push('Matchup', mu.aim);
   if (def.suppressed) chance += 0; // att is not suppressed
-  if (att.suppressed) { chance -= 20; push('Suppressed', -20); }
+  if (att.suppressed) { chance -= 25; push('Suppressed', -25); }
   // Hunker: cover counts one step better (none -> half, half -> full); full stays full. v0.22.1: half -> full now
   // costs the extra -20 too (it used to be skipped).
   if (def.fortify && cover < 2) { cover += 1; chance -= 20; push('Fortify', -20); }
@@ -316,7 +401,7 @@ export function critChance(att, mode, def, flanked) {
   let c = 8 + (att.crit || 0);
   if (flanked) c += FLANK_CRIT; // v0.22.1: catching a piece in the open is rewarded with crits too
   if (def && def.marked && def.markEye) c += 10; // v0.19 Spotter's Eye
-  if (defn.passive?.id === 'cold' && !att.moved) c += 15;
+  if (isFocused(att)) c += 15;
   if (mode === 'aimed') c += 8;
   return c;
 }
@@ -360,7 +445,10 @@ function bfs(b, u, maxCost) {
 }
 
 export function reachable(b, u) {
-  const budget = Math.min(u.ap, (u.move || defOf(u.hero).move) + (u.sprint || 0));
+  if (u.suppressed) return bfs(b, u, 0);
+  const rawMove = u.move != null ? u.move : defOf(u.hero).move;
+  const effMove = u.crippled ? Math.max(1, Math.floor(rawMove / 2)) : rawMove;
+  const budget = Math.min(u.ap, effMove + (u.sprint || 0));
   return bfs(b, u, budget);
 }
 
@@ -412,6 +500,7 @@ function freshUnit(hero, side, x, y, uid, opts = {}) {
     ko: 0, facing: side === 'player' ? 0 : 2,
     // v0.19 statuses (Blinded, Marked, Exposed, Hidden, Slowed, Jammed, Paid off, Stimmed, guard links)
     blinded: 0, marked: 0, markEye: 0, exposed: 0, hidden: 0, slowed: 0, jammed: 0, paid: 0, stim: 0, coord: 0,
+    burning: 0, staggered: 0, crippled: 0, patched: 0,
     blur: 0, guarding: null, guardedBy: null, bonusAmmo: 0, bonusMed: 0,
   };
 }
@@ -433,6 +522,7 @@ export function startBattle({ map, player, enemy, seed, label, tutorial, reward,
     pvp: !!(pvp || (!tutorial && (kind || 'street') === 'street')),
     queue: [], qIndex: 0, acting: null, turnSec: 30,
     opponent: opponent || null,
+    meds: { bandages: 2, antidote: 1, burn_cream: 1, splint: 1, ...((loadout && loadout.meds) || {}) },
   };
   const pSpots = pickDeploys(map, 'player', player.length, b.seed);
   const eSpots = pickDeploys(map, 'enemy', enemy.length, b.seed + 17);
@@ -468,7 +558,7 @@ export function startTutorial(s, seed) {
     map: tutorialMap(), player: ['rook'], enemy: ['hook'], seed,
     label: 'Street lesson', tutorial: 1, kind: 'tutorial',
     reward: { cash: 150, influence: 10 },
-    loadout: { recs, ammo: { rook: ammo || 6 }, medkits: { rook: med } },
+    loadout: { recs, ammo: { rook: ammo || 6 }, medkits: { rook: med }, meds: s && s.meds ? { ...s.meds } : undefined },
   });
 }
 
@@ -489,7 +579,7 @@ export function startStreet(s, seed, committed) {
     map, player: squad, enemy, seed: (seed >>> 0) || s.rng,
     label: (high ? `High Stakes · ${place} PvP` : `${place} · PvP`) + vs, kind: 'street',
     reward, highStakes: high, pvp: true, opponent,
-    loadout: { recs, ammo: committed?.ammo || {}, medkits: committed?.medkits || {} },
+    loadout: { recs, ammo: committed?.ammo || {}, medkits: committed?.medkits || {}, meds: s && s.meds ? { ...s.meds } : undefined },
   });
 }
 
@@ -624,10 +714,14 @@ function resolveHit(b, att, def, mode, prev) {
     def.hp = Math.max(0, def.hp - dmg);
   }
   ev.dmg = dmg;
-  if (mode === 'suppress' && tdef.species !== 'Bear' && tdef.species !== 'Rhino' && !gritOn(def)) def.suppressed = 1;
-  // v0.19 Cover Breaker: knock the target a tile straight back (if it is free) and leave them Exposed
+  ev.statuses = [];
+  const addSt = (st) => { ev.statuses.push({ status: st, label: STATUS_LABEL[st] || st.toUpperCase(), flash: STATUS_FLASH_COL[st] || null }); };
+  // Suppressed: ONLY big guns or individual Suppress skills; -25% Aim, Move=0 next turn, breaks Overwatch
+  if (mode === 'suppress' && def.hp > 0 && tdef.species !== 'Bear' && tdef.species !== 'Rhino' && !gritOn(def)) {
+    def.suppressed = 1; def.overwatch = false; def.overwatchDir = null; addSt('suppressed');
+  }
+  // v0.19 Cover Breaker: knock the target a tile straight back (if it is free)
   if (mode === 'smash' && def.hp > 0) {
-    def.exposed = 1; ev.exposed = 1;
     const dx = Math.sign(def.x - att.x), dy = Math.sign(def.y - att.y);
     const nx = def.x + (Math.abs(dx) >= Math.abs(dy) ? dx : 0), ny = def.y + (Math.abs(dx) >= Math.abs(dy) ? 0 : dy);
     if ((nx !== def.x || ny !== def.y) && walkable(b, nx, ny, def.uid)) {
@@ -636,17 +730,39 @@ function resolveHit(b, att, def, mode, prev) {
       if (def.guardedBy) def.guardedBy = null;
     }
   }
-  if (mode === 'hamstring' && def.hp > 0) { def.slowed = 1; ev.slowed = 1; }
-  if (mode === 'venom' || defOf(att.hero).species === 'Snake') def.venom = Math.max(def.venom || 0, 2);
-  if (prev.bleed && def.hp > 0) { def.bleed = Math.max(def.bleed || 0, prev.bleed); ev.bleed = prev.bleed; }
-  // v0.24.0: sharp blades and claws can open a wound: 35% to add 2 bleed (stacks to 4), 1 HP lost per turn
-  else if (def.hp > 0 && sharpHit(att, mode, prev) && rngNext(b) < BLEED_CHANCE) { def.bleed = Math.min(BLEED_CAP, (def.bleed || 0) + 2); ev.bleed = 2; }
+  // Poison / Venom (3 turns, 2 HP/turn, -10% Aim): 55% on Snake/venom hit, 100% on Crit
+  if (def.hp > 0 && (mode === 'venom' || defOf(att.hero).species === 'Snake')) {
+    if (ev.crit || rngNext(b) < 0.55) { def.venom = 3; ev.venom = 3; addSt('venom'); }
+  }
+  // Bleeding (1 HP/turn indefinitely until Bandages): Blades 40% (Backstab 75%, Crit 100%), Bites 50% (Crit 100%)
+  if (def.hp > 0) {
+    const isBlade = sharpHit(att, mode, prev);
+    const isBite = biteHit(att, mode, prev);
+    const bleedP = (isBlade || isBite || prev.bleed)
+      ? (ev.crit ? 1.0 : mode === 'backstab' ? 0.75 : isBite ? 0.50 : isBlade ? 0.40 : 0.40)
+      : 0;
+    if (bleedP > 0 && (bleedP >= 1 || rngNext(b) < bleedP)) {
+      def.bleed = 1; def.patched = 0; ev.bleed = 1; addSt('bleed');
+    }
+  }
+  // Staggered / Dazed (-2 AP next turn, breaks Overwatch): 25% on heavy blunt melee; Fortified/Braced immune
+  if (def.hp > 0 && bluntHit(att, mode, prev) && !def.fortify && !def.brace && rngNext(b) < 0.25) {
+    def.staggered = 1; def.overwatch = false; def.overwatchDir = null; ev.staggered = 1; addSt('staggered');
+  }
+  // Crippled / Slowed (Move halved all fight until Splint/First Aid Kit): 40% Death Roll / hamstring, 25% Sniper Aimed Shot
+  if (def.hp > 0) {
+    const cripP = (mode === 'roll' || mode === 'hamstring') ? 0.40 : (mode === 'aimed' && hasSniper(att)) ? 0.25 : 0;
+    if (cripP > 0 && rngNext(b) < cripP) {
+      def.crippled = 1; ev.crippled = 1; addSt('crippled');
+    }
+  }
   // Bruiser Grit: melee hits patch the bruiser up.
   if (prev.melee && defOf(att.hero).passive?.id === 'grit' && att.hp > 0 && att.hp < att.maxHp) { att.hp += 1; ev.leech = 1; }
   log(b, `${nameOf(att)} hit ${nameOf(def)} for ${dmg}${ev.crit ? ' (crit)' : ''}.`);
   if (def.hp <= 0) {
     def.ko = 1; def.overwatch = false; ev.ko = 1; def.hidden = 0;
-    onKo(b, def);
+    ev.koEvents = [];
+    onKo(b, def, ev.koEvents);
     log(b, `${nameOf(def)} is down.`);
     att.kills = (att.kills || 0) + 1;
     if (defOf(att.hero).passive?.id === 'hot') att.ap = Math.min(att.maxAp, att.ap + 2);
@@ -714,7 +830,7 @@ export function apply(b, action) {
     // a tripwire stops the walk where it is: the move animation ends on that tile
     if (steps.some((e) => e.typ === 'trap')) { const k = info.path.findIndex((p) => p.x === u.x && p.y === u.y); if (k >= 0) mv.path = info.path.slice(0, k + 1); }
     // v0.19 Alley Ghost: a long run leaves her hard to hit until her next turn
-    if (u.hp > 0 && info.cost >= 4 && defOf(u.hero).passive?.id === 'alleyghost') u.blur = 1;
+    // Evading skipped for now per v0.28.0 spec
     checkEnd(b);
     return { ok: true, events, status: b.status };
   }
@@ -828,7 +944,7 @@ export function apply(b, action) {
     if (!near(t, abl.range || 3)) return { ok: false, reason: 'Out of range' };
     if (!spend(u, abl.ap)) return { ok: false, reason: 'Not enough AP' };
     const heal = Math.min(2, t.maxHp - t.hp);
-    t.hp += heal; t.stim = 1; u.acted = 1; startCd();
+    t.hp += heal; t.stim = 1; t.shaken = 0; u.acted = 1; startCd();
     log(b, `${nameOf(u)} stims ${nameOf(t)}.`);
     return { ok: true, events: [{ typ: 'stim', uid: u.uid, target: t.uid, heal, ability: abl.id }], status: b.status };
   }
@@ -878,7 +994,7 @@ export function apply(b, action) {
     const shaken = [], rallied = [];
     for (const o of b.units) {
       if (o.hp <= 0 || MANH(o.x, o.y, u.x, u.y) > r) continue;
-      if (o.side === u.side) { o.rallied = 1; rallied.push(o.uid); } else if (defOf(o.hero).species !== 'Rhino' && !gritOn(o)) { o.shaken = 1; shaken.push(o.uid); }
+      if (o.side === u.side) { o.rallied = 1; o.shaken = 0; rallied.push(o.uid); }
     }
     startCd();
     log(b, `${nameOf(u)} howls. ${shaken.length} shaken.`);
@@ -983,7 +1099,7 @@ export function apply(b, action) {
     b._chargeBonus = (u.gear === 'charges') ? 1 : 0;
     const seen = new Set();
     events.push({ typ: 'boom', x, y, radius: CHARGE.radius, dmg: CHARGE.dmg, spots: [{ x, y }] });
-    blastUnits(b, [{ x, y }], CHARGE.radius, CHARGE.dmg + b._chargeBonus, events);
+    blastUnits(b, [{ x, y }], CHARGE.radius, CHARGE.dmg + b._chargeBonus, events, { kind: u.equip && u.equip.includes('molotov') ? 'petrol' : 'grenade' });
     if (b.status === 'active') chainFrom(b, [{ x, y }], CHARGE.radius, events, seen);
     b._chargeBonus = 0;
     const syn = synergiesFor(squadIds(b, u.side));
@@ -1000,9 +1116,11 @@ export function apply(b, action) {
     if (MANH(u.x, u.y, t.x, t.y) > ab.range) return { ok: false, reason: 'Out of range' };
     if (!spend(u, ab.ap || 2)) return { ok: false, reason: 'Not enough AP' };
     const heal = Math.min(ab.heal || 4, t.maxHp - t.hp);
-    t.hp += heal; u.acted = 1;
-    log(b, `${nameOf(u)} patches ${nameOf(t)} for ${heal}.`);
-    return { ok: true, events: [{ typ: 'heal', uid: u.uid, target: t.uid, heal }], status: b.status };
+    t.hp += heal; t.patched = 2; u.acted = 1;
+    log(b, `${nameOf(u)} patches ${nameOf(t)} for ${heal} (Patched Up).`);
+    const hevs = [{ typ: 'heal', uid: u.uid, target: t.uid, heal }];
+    emitStatus(hevs, t.uid, 'patched');
+    return { ok: true, events: hevs, status: b.status };
   }
 
   if (action.type === 'lunge') {
@@ -1029,31 +1147,69 @@ export function apply(b, action) {
     return { ok: true, events, status: b.status };
   }
 
-  // v0.24.0 Bandage (2 AP): stops bleeding on yourself or an adjacent ally and heals 1
+  // v0.28.0 Medical Cures (1 AP each): Bandages (Bleeding), Antidote (Poison), Burn Cream (Burning), Splint (Crippled)
   if (action.type === 'bandage') {
-    if ((u.bandages || 0) < 1) return { ok: false, reason: 'No bandages' };
+    const have = (u.bandages || 0) > 0 ? 'unit' : ((b.meds && b.meds.bandages > 0) ? 'crew' : null);
+    if (!have) return { ok: false, reason: 'No bandages' };
     const t = action.target ? b.units.find((x) => x.uid === action.target) : u;
     if (!t || t.side !== u.side || t.hp <= 0) return { ok: false, reason: 'No ally there' };
     if (MANH(u.x, u.y, t.x, t.y) > 1) return { ok: false, reason: 'Must be adjacent or self' };
     if (!(t.bleed > 0)) return { ok: false, reason: 'Not bleeding' };
-    if (!spend(u, 2)) return { ok: false, reason: 'Not enough AP' };
-    const heal = Math.min(1, t.maxHp - t.hp);
-    t.bleed = 0; t.hp += heal; u.bandages -= 1; u.bandUsed = (u.bandUsed || 0) + 1; u.acted = 1;
-    log(b, `${nameOf(u)} bandages ${nameOf(t)}.`);
-    return { ok: true, events: [{ typ: 'heal', uid: u.uid, target: t.uid, heal, bandage: 1 }], status: b.status };
+    if (!spend(u, 1)) return { ok: false, reason: 'Not enough AP' };
+    t.bleed = 0;
+    if (have === 'unit') u.bandages -= 1;
+    if (b.meds && b.meds.bandages > 0) b.meds.bandages -= 1;
+    u.bandUsed = (u.bandUsed || 0) + 1; u.acted = 1;
+    log(b, `${nameOf(u)} applies Bandages to ${nameOf(t)} (Bleeding stopped).`);
+    return { ok: true, events: [{ typ: 'heal', uid: u.uid, target: t.uid, heal: 0, cure: 'bleed', bandage: 1 }], status: b.status };
   }
+  if (action.type === 'antidote') {
+    if (!(b.meds && b.meds.antidote > 0)) return { ok: false, reason: 'No Antidote' };
+    const t = action.target ? b.units.find((x) => x.uid === action.target) : u;
+    if (!t || t.side !== u.side || t.hp <= 0) return { ok: false, reason: 'No ally there' };
+    if (MANH(u.x, u.y, t.x, t.y) > 1) return { ok: false, reason: 'Must be adjacent or self' };
+    if (!(t.venom > 0)) return { ok: false, reason: 'Not poisoned' };
+    if (!spend(u, 1)) return { ok: false, reason: 'Not enough AP' };
+    t.venom = 0; b.meds.antidote -= 1; u.acted = 1;
+    log(b, `${nameOf(u)} gives Antidote to ${nameOf(t)} (Poison cured).`);
+    return { ok: true, events: [{ typ: 'heal', uid: u.uid, target: t.uid, heal: 0, cure: 'venom' }], status: b.status };
+  }
+  if (action.type === 'burn_cream') {
+    if (!(b.meds && b.meds.burn_cream > 0)) return { ok: false, reason: 'No Burn Cream' };
+    const t = action.target ? b.units.find((x) => x.uid === action.target) : u;
+    if (!t || t.side !== u.side || t.hp <= 0) return { ok: false, reason: 'No ally there' };
+    if (MANH(u.x, u.y, t.x, t.y) > 1) return { ok: false, reason: 'Must be adjacent or self' };
+    if (!(t.burning > 0)) return { ok: false, reason: 'Not burning' };
+    if (!spend(u, 1)) return { ok: false, reason: 'Not enough AP' };
+    t.burning = 0; b.meds.burn_cream -= 1; u.acted = 1;
+    log(b, `${nameOf(u)} applies Burn Cream to ${nameOf(t)} (Burning cured).`);
+    return { ok: true, events: [{ typ: 'heal', uid: u.uid, target: t.uid, heal: 0, cure: 'burning' }], status: b.status };
+  }
+  if (action.type === 'splint') {
+    if (!(b.meds && b.meds.splint > 0)) return { ok: false, reason: 'No Splint' };
+    const t = action.target ? b.units.find((x) => x.uid === action.target) : u;
+    if (!t || t.side !== u.side || t.hp <= 0) return { ok: false, reason: 'No ally there' };
+    if (MANH(u.x, u.y, t.x, t.y) > 1) return { ok: false, reason: 'Must be adjacent or self' };
+    if (!t.crippled) return { ok: false, reason: 'Not crippled' };
+    if (!spend(u, 1)) return { ok: false, reason: 'Not enough AP' };
+    t.crippled = 0; b.meds.splint -= 1; u.acted = 1;
+    log(b, `${nameOf(u)} fits a Splint on ${nameOf(t)} (Crippled cured).`);
+    return { ok: true, events: [{ typ: 'heal', uid: u.uid, target: t.uid, heal: 0, cure: 'crippled' }], status: b.status };
+  }
+  // v0.28.0 First Aid Kit (2 AP): instant 50% max HP heal + cures Crippled
   if (action.type === 'medkit' || action.type === 'revive') {
-    if ((u.medkits || 0) < 1) return { ok: false, reason: 'No medkit loaded' };
+    if ((u.medkits || 0) < 1) return { ok: false, reason: 'No First Aid Kit loaded' };
     const t = action.target ? b.units.find((x) => x.uid === action.target) : u;
     if (!t || t.side !== u.side) return { ok: false, reason: 'No ally there' };
     if (MANH(u.x, u.y, t.x, t.y) > 1) return { ok: false, reason: 'Must be adjacent or self' };
     if (t.hp <= 0) return reviveAlly(b, u, t, events);
     if (!spend(u, 2)) return { ok: false, reason: 'Not enough AP' };
-    const extra = (u.perks || []).includes('field') ? 2 : 0;
-    const heal = Math.min(5 + extra, t.maxHp - t.hp);
-    t.hp += heal; u.medkits -= 1; u.acted = 1;
-    log(b, `${nameOf(u)} uses a medkit on ${nameOf(t)} (+${heal}).`);
-    return { ok: true, events: [{ typ: 'heal', uid: u.uid, target: t.uid, heal, medkit: 1 }], status: b.status };
+    const amt = Math.max(1, Math.round(t.maxHp * 0.5));
+    const heal = Math.min(amt, t.maxHp - t.hp);
+    const curedCripple = !!t.crippled;
+    t.hp += heal; t.crippled = 0; u.medkits -= 1; u.acted = 1;
+    log(b, `${nameOf(u)} uses a First Aid Kit on ${nameOf(t)} (+${heal} HP${curedCripple ? ', Crippled cured' : ''}).`);
+    return { ok: true, events: [{ typ: 'heal', uid: u.uid, target: t.uid, heal, medkit: 1, cure: curedCripple ? 'crippled' : '' }], status: b.status };
   }
 
   if (action.type === 'shootProp' || ((action.x != null && action.y != null) && !action.target && isExplosiveAt(b, action.x, action.y))) {
@@ -1130,27 +1286,45 @@ function startUnitTurn(b, u) {
   // v0.19: the guard steps off, stims and radio calls land, a hamstrung or tripped piece limps
   if (u.guarding) { const g = b.units.find((o) => o.uid === u.guarding); if (g && g.guardedBy === u.uid) g.guardedBy = null; u.guarding = null; }
   u.blur = 0;
-  if (u.stim) { u.ap = u.maxAp + 1; u.stim = 0; }
+  if (u.stim) { u.ap = u.maxAp + 1; u.move += 1; u.stim = 0; }
+  if (u.staggered) { u.ap = Math.max(0, u.ap - 2); }
   if (u.coord) { u.move += 1; u.coord = 0; }
-  if (u.slowed) u.move = Math.max(1, u.move - 2);
+  if (u.crippled) { u.move = Math.max(1, Math.floor(u.move / 2)); }
+  if (u.suppressed) { u.move = 0; }
   b.acting = u.uid;
   b.side = u.side;
   if (u.cd) for (const k of Object.keys(u.cd)) { if (u.cd[k] > 0) u.cd[k] -= 1; }
+  // Patched Up (Medic skill): +1 HP at start of next 2 turns
+  if (u.patched > 0) {
+    u.patched -= 1;
+    if (u.hp < u.maxHp) {
+      u.hp = Math.min(u.maxHp, u.hp + 1);
+      events.push({ typ: 'heal', uid: u.uid, target: u.uid, heal: 1, patched: 1 });
+    }
+  }
+  // Bleeding: 1 HP every turn indefinitely until Bandaged
   if (u.bleed > 0) {
     u.hp = Math.max(0, u.hp - 1);
-    u.bleed -= 1;
-    log(b, `${nameOf(u)} bleeds.`);
-    events.push({ typ: 'bleed', uid: u.uid, hp: u.hp });
-    if (u.hp <= 0) { u.ko = 1; onKo(b, u); checkEnd(b); if (b.status !== 'active') return { ok: true, events, status: b.status }; return advanceQueue(b, events); }
+    log(b, `${nameOf(u)} bleeds (-1 HP).`);
+    events.push({ typ: 'dot', kind: 'bleed', uid: u.uid, dmg: 1, hp: u.hp });
+    if (u.hp <= 0) { u.ko = 1; onKo(b, u, events); checkEnd(b); if (b.status !== 'active') return { ok: true, events, status: b.status }; return advanceQueue(b, events); }
   }
+  // Poison / Venom: 2 HP/turn for 3 turns (Antidote or wait 3 turns)
   if (u.venom > 0) {
-    u.hp = Math.max(0, u.hp - 1);
+    u.hp = Math.max(0, u.hp - 2);
     u.venom -= 1;
-    log(b, `${nameOf(u)} takes venom damage.`);
-    events.push({ typ: 'venom', uid: u.uid, hp: u.hp });
-    if (u.hp <= 0) { u.ko = 1; onKo(b, u); checkEnd(b); if (b.status !== 'active') return { ok: true, events, status: b.status }; return advanceQueue(b, events); }
+    log(b, `${nameOf(u)} suffers Poison (-2 HP).`);
+    events.push({ typ: 'dot', kind: 'venom', uid: u.uid, dmg: 2, hp: u.hp });
+    if (u.hp <= 0) { u.ko = 1; onKo(b, u, events); checkEnd(b); if (b.status !== 'active') return { ok: true, events, status: b.status }; return advanceQueue(b, events); }
   }
-  if (d.species === 'Otter') { u.bleed = 0; u.venom = 0; } // v0.19 Slick: one tick and it washes off
+  // Burning: 1 HP/turn for 5 turns (Burn Cream or wait 5 turns)
+  if (u.burning > 0) {
+    u.hp = Math.max(0, u.hp - 1);
+    u.burning -= 1;
+    log(b, `${nameOf(u)} burns (-1 HP).`);
+    events.push({ typ: 'dot', kind: 'burning', uid: u.uid, dmg: 1, hp: u.hp });
+    if (u.hp <= 0) { u.ko = 1; onKo(b, u, events); checkEnd(b); if (b.status !== 'active') return { ok: true, events, status: b.status }; return advanceQueue(b, events); }
+  }
   if (d.passive?.id === 'kit' && u.lastFired !== b.turn && u.hp > 0) {
     u.hp = Math.min(u.maxHp, u.hp + 1);
   }
@@ -1191,9 +1365,9 @@ function endUnitTurn(b, timedOut) {
     log(b, `${nameOf(u)} runs out of time.`);
   }
   if (u) {
-    u.suppressed = 0; u.shaken = 0; u.rallied = 0; u.taunt = 0;
-    // v0.19 statuses that last until the end of the affected piece's own turn
+    u.suppressed = 0; u.staggered = 0; u.rallied = 0; u.taunt = 0;
     u.blinded = 0; u.exposed = 0; u.jammed = 0; u.paid = 0;
+    if (u.shaken > 0) u.shaken -= 1;
     if (u.slowed > 0) u.slowed -= 1;
     if (u.marked > 0) { u.marked -= 1; if (!u.marked) u.markEye = 0; }
     if (u.hidden > 0) u.hidden -= 1;
@@ -1296,7 +1470,7 @@ function explodeTile(b, x, y, events, seen) {
   }
   log(b, `A ${t.decor === 'barrel' || t.decor === 'barrelWreck' ? 'barrel' : def && def.explosive && t.decor !== 'van' ? def.name.toLowerCase() : 'van'} explodes!`);
   events.push({ typ: 'boom', x, y, radius, dmg, spots });
-  blastUnits(b, spots, radius, dmg, events);
+  blastUnits(b, spots, radius, dmg, events, { kind: 'barrel' });
   if (b.status !== 'active') return;
   chainFrom(b, spots, radius, events, seen);
 }
@@ -1315,7 +1489,8 @@ export function previewCharge(b, u, x, y) {
   return { ok: true, dist, radius: CHARGE.radius, dmg: CHARGE.dmg, ap: CHARGE.ap, x, y };
 }
 
-function blastUnits(b, centers, radius, dmg, events) {
+function blastUnits(b, centers, radius, dmg, events, opts = {}) {
+  const kind = opts.kind || 'grenade';
   for (const u of b.units) {
     if (u.hp <= 0) continue;
     const dist = Math.min(...centers.map((s) => MANH(u.x, u.y, s.x, s.y)));
@@ -1332,7 +1507,25 @@ function blastUnits(b, centers, radius, dmg, events) {
     }
     events.push({ typ: 'boomhit', uid: u.uid, dmg: take, x: u.x, y: u.y });
     log(b, `${nameOf(u)} is caught in the blast (${take}).`);
-    if (u.hp <= 0) { u.ko = 1; onKo(b, u); }
+    if (u.hp <= 0) {
+      u.ko = 1; onKo(b, u, events);
+    } else {
+      // Shrapnel Bleeding: 35%
+      if (rngNext(b) < 0.35) { u.bleed = 1; u.patched = 0; emitStatus(events, u.uid, 'bleed'); }
+      // Burning: Petrol 100% direct / 65% splash; Explosive Barrel 70%
+      if (kind === 'petrol' && (dist === 0 || rngNext(b) < 0.65)) { u.burning = 5; emitStatus(events, u.uid, 'burning'); }
+      else if (kind === 'barrel' && rngNext(b) < 0.70) { u.burning = 5; emitStatus(events, u.uid, 'burning'); }
+      // Close-range Barrel Blinded: 35% within 1 tile
+      if (kind === 'barrel' && dist <= 1 && !gritOn(u) && rngNext(b) < 0.35) {
+        u.blinded = 1; u.overwatch = false; u.overwatchDir = null; emitStatus(events, u.uid, 'blinded');
+      }
+      // Staggered: 25% on close explosions (Fortified/Braced immune)
+      if (!u.fortify && !u.brace && rngNext(b) < 0.25) {
+        u.staggered = 1; u.overwatch = false; u.overwatchDir = null; emitStatus(events, u.uid, 'staggered');
+      }
+      // Crippled: 15% from grenades & explosions
+      if (rngNext(b) < 0.15) { u.crippled = 1; emitStatus(events, u.uid, 'crippled'); }
+    }
   }
   checkEnd(b);
 }
@@ -1753,26 +1946,25 @@ export function statusesOf(b, u) {
   const d = defOf(u.hero) || {};
   const nm = (uid) => { const o = b.units.find((x) => x.uid === uid); return o ? nameOf(o) : 'them'; };
   if (u.hp <= 0) add('ko', 'Knocked out', 'debuff', 'Down and out of the fight unless a medic revives them.');
-  if (u.bleed > 0) add('bleed', 'Bleeding', 'debuff', `Loses 1 HP at the start of each of their turns. ${u.bleed} HP to lose in total.`, u.bleed);
-  if (u.venom > 0) add('venom', 'Poisoned', 'debuff', `Venom: loses 1 HP at the start of each of their turns.`, u.venom);
-  if (u.shaken) add('shaken', 'Shaken', 'debuff', '-15 aim on every shot and strike until the end of their next turn.', 1);
-  if (u.suppressed) add('suppressed', 'Suppressed', 'debuff', 'Pinned down: -20 aim until the end of their next turn.', 1);
-  if (u.taunt && b.units.some((x) => x.uid === u.taunt && x.hp > 0)) add('taunted', 'Taunted', 'debuff', `Called out by ${nm(u.taunt)}: -25 aim against anyone except ${nm(u.taunt)} until the end of their next turn.`, 1);
-  if (u.rallied) add('rallied', 'Rallied', 'buff', '+10 aim until the end of their next turn.', 1);
-  if (u.brace) add('braced', 'Braced', 'buff', `Shield up: takes ${u.brace} less damage from every hit until their next turn.`, 1);
-  if (u.fortify && !u.brace) add('hunkered', 'Hunkered', 'buff', 'Cover counts one step better (half cover becomes full) until their next turn.', 1);
-  if (u.overwatch) add('overwatch', 'Overwatch', 'buff', 'Will shoot the first enemy who moves into range (−15 aim on that shot).', null);
+  if (u.bleed > 0) add('bleed', 'Bleeding', 'debuff', 'Loses 1 HP every turn until healed with Bandages.', null);
+  if (u.venom > 0) add('venom', 'Poisoned', 'debuff', 'Loses 2 HP at turn start and -10% Aim. Cured by Antidote or fades after 3 turns.', u.venom);
+  if (u.burning > 0) add('burning', 'Burning', 'debuff', 'Loses 1 HP at turn start and -15% Aim. Cured by Burn Cream or fades after 5 turns.', u.burning);
+  if (u.suppressed) add('suppressed', 'Suppressed', 'debuff', 'Pinned down: -25% Aim, cannot move next turn, breaks Overwatch.', 1);
+  if (u.blinded) add('blinded', 'Blinded', 'debuff', '-50% Aim and Overwatch disabled for 1 full turn.', 1);
+  if (u.staggered) add('staggered', 'Staggered', 'debuff', '-2 AP on next turn and breaks Overwatch.', 1);
+  if (u.crippled) add('crippled', 'Crippled', 'debuff', 'Move halved (min 1) for the whole fight until healed with a Splint or First Aid Kit.', null);
+  if (u.shaken > 0) add('shaken', 'Shaken', 'debuff', 'Rattled by a fallen crewmate: -15% Aim and -10% Dodge.', u.shaken);
+  if (u.taunt && b.units.some((x) => x.uid === u.taunt && x.hp > 0)) add('taunted', 'Taunted', 'debuff', `Called out by ${nm(u.taunt)}: -25% Aim against anyone else.`, 1);
+  if (u.rallied) add('rallied', 'Rallied', 'buff', '+15% Aim and immune to Shaken.', 1);
+  if (u.brace || u.fortify) add('braced', 'Fortified', 'buff', `+${u.brace || 2} Armour and immune to Staggered until next turn.`, 1);
+  if (u.stim) add('stim', 'Adrenaline', 'buff', '+1 AP and +1 Move on next turn; clears Shaken.', 1);
+  if (u.patched > 0) add('patched', 'Patched Up', 'buff', 'Restores +1 HP at the start of each turn.', u.patched);
+  if (isFocused(u)) add('focused', 'Focused', 'buff', 'Held still: +10% Aim and +15% Crit on ranged shots this turn.', null);
+  if (u.overwatch) add('overwatch', 'Overwatch', 'buff', 'Fires a reaction shot if an enemy moves, shoots, or attacks inside the cone.', null);
   if (u.sprint) add('sprint', 'Sprinting', 'buff', `+${u.sprint} move this turn.`, 1);
   if (u.hp > 0 && b.units.some((o) => o !== u && o.side === u.side && o.hp > 0 && defOf(o.hero).passive?.id === 'bulwark' && MANH(o.x, o.y, u.x, u.y) === 1)) add('bulwark', 'Bulwark', 'buff', 'Standing next to Anvil: takes 1 less damage from every hit.', null);
   if (u.hp > 0 && d.species === 'Badger' && !u.stubbornUsed) add('stubborn', 'Stubborn', 'buff', 'The first hit that would knock them out leaves them on 1 HP instead.', null);
-  if (u.blinded) add('blinded', 'Blinded', 'debuff', 'Flashbanged: -40 aim, cannot keep or set Overwatch until the end of their next turn.', 1);
-  if (u.marked > 0) add('marked', 'Marked', 'debuff', `Painted for the crew: +15 aim against them and their Dodge is ignored${u.markEye ? ', and +10% crit' : ''}.`, u.marked);
-  if (u.exposed) add('exposed', 'Exposed', 'debuff', 'Knocked out of their spot: their cover counts one step worse until the end of their next turn.', 1);
-  if (u.jammed) add('jammed', 'Jammed', 'debuff', 'Comms down: no abilities (only move, shoot, strike) until the end of their next turn.', 1);
-  if (u.paid) add('paid', 'Paid off', 'debuff', 'Took the envelope: cannot attack on their next turn (can still move).', 1);
-  if (u.slowed) add('slowed', 'Slowed', 'debuff', '-2 Move on their next turn.', 1);
-  if (u.hidden > 0) add('hidden', 'Hidden', 'buff', 'Only foes within 2 tiles can target them, and Overwatch never fires at them. Ends when they attack.', u.hidden);
-  if (u.stim) add('stim', 'Stimmed', 'buff', '+1 AP at the start of their next turn.', 1);
+  if (u.hidden > 0) add('hidden', 'Hidden', 'buff', 'Only foes within 2 tiles can target them, and Overwatch never fires at them.', u.hidden);
   if (u.coord) add('coord', 'On the radio', 'buff', '+1 Move at the start of their next turn.', 1);
   if (u.blur) add('blur', 'Alley Ghost', 'buff', '+20 Dodge until their next turn.', 1);
   if (u.guarding) add('guarding', 'Shoulder Up', 'buff', `Taking half of every hit on ${nm(u.guarding)}.`, 1);
