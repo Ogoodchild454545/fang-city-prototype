@@ -4,7 +4,7 @@ import { DISTRICTS, GEAR, TROOPS, JOB_TEMPLATES } from './data.js';
 import { emptyHeroes, ensureHeroes } from './heroes.js';
 import { SPECIES_TO_TROOP, armyCap, spaceOf } from './crew.js';
 import { newSeed } from './rng.js';
-import { newBase, gain, setClearLoot } from './base.js';
+import { newBase, gain, setClearLoot, relayoutDistrict } from './base.js';
 import { rollClearDrop } from './shards.js';
 import { ensurePvp } from './pvp.js';
 import { ensureItems } from './items.js';
@@ -216,6 +216,8 @@ export function migrate(s, now = Date.now()) {
   }
   if (!Array.isArray(s.base.buildings)) s.base.buildings = fresh.base.buildings;
   if (!Array.isArray(s.base.obstacles)) s.base.obstacles = fresh.base.obstacles || [];
+  // v0.29: open district layout. Old saves lose the scattered small junk, keep buildings and cleared ground.
+  try { relayoutDistrict(s.base); } catch { /* keep the save loadable */ }
   ensureHeroes(s);
   ensureItems(s);
   ensurePvp(s);

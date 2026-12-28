@@ -133,14 +133,14 @@ test('production fills tills, collecting respects storage caps', () => {
 
 test('clearing junk costs cash and time, can drop gold teeth', () => {
   const s = newGame(T0, 4);
-  s.cash = 1e5; BS.den(s).lv = 6; s.base.builders = 5;
+  s.cash = 1e5; BS.den(s).lv = 6; s.base.builders = 4;
   const n0 = s.base.obstacles.length, t0 = s.teeth;
-  const ids = s.base.obstacles.filter((o) => o.t === 'ruin3' || o.t === 'wreck').slice(0, 5).map((o) => o.id);
+  const ids = s.base.obstacles.filter((o) => o.t === 'ruin3' || o.t === 'wreck' || ['garage', 'tenement', 'pub', 'dockwarehouse'].includes(o.t)).slice(0, 4).map((o) => o.id);
   for (const id of ids) assert.ok(BS.startClear(s, id, T0).ok);
   assert.equal(BS.startClear(s, s.base.obstacles.find((o) => !o.clr).id, T0).ok, false, 'no free builder');
   const ev = BS.finishTimers(s, T0 + 3600e3);
-  assert.equal(ev.length, 5); assert.equal(s.base.obstacles.length, n0 - 5);
-  assert.equal(s.stats.cleared, 5);
+  assert.equal(ev.length, 4); assert.equal(s.base.obstacles.length, n0 - 4);
+  assert.equal(s.stats.cleared, 4);
   assert.ok(s.teeth >= t0, 'teeth never lost');
   assert.ok(ev.some((e) => e.teeth > 0), 'big ruins usually hide teeth');
 });

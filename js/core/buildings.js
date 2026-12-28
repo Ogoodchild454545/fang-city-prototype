@@ -104,6 +104,11 @@ export const OBSTACLES = {
   wreck:    { name: 'Car Wreck',      size: 2, cost: 250,  time: 25,  teeth: [0.5, 2, 6] },
   ruin2:    { name: 'Ruined House',   size: 2, cost: 800,  time: 45,  teeth: [0.8, 3, 8] },
   ruin3:    { name: 'Derelict Block', size: 3, cost: 3000, time: 120, teeth: [1, 6, 15] },
+  // v0.29 big derelict buildings that take up space instead of scattered junk
+  garage:        { name: 'Derelict Garage',    size: 3, cost: 3000, time: 120, teeth: [1, 6, 15] },
+  tenement:      { name: 'Abandoned Tenement', size: 3, cost: 3000, time: 120, teeth: [1, 6, 15] },
+  pub:           { name: 'Boarded-Up Pub',     size: 3, cost: 3000, time: 120, teeth: [1, 6, 15] },
+  dockwarehouse: { name: 'Dockside Warehouse', size: 3, cost: 3000, time: 120, teeth: [1, 6, 15] },
 };
 
 export const CATS = [

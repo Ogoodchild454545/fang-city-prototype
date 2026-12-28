@@ -401,7 +401,7 @@ export function drawPath(g, path, progress = 1) {
     const cap = k < path.points.length - 1 && draw >= len ? width / 2 : 0;
     g.fillStyle = 'rgba(35,29,24,0.72)';
     g.fillRect(-0.04, -width / 2 - 0.07, draw + cap + 0.04, width + 0.14);
-    g.fillStyle = '#8d8473';
+    g.fillStyle = '#4a463e';
     g.fillRect(0, -width / 2 - 0.07, draw + cap, 0.07);
     g.fillRect(0, width / 2, draw + cap, 0.07);
     const step = 0.34;
@@ -411,7 +411,7 @@ export function drawPath(g, path, progress = 1) {
       const grow = clamp(visible / Math.max(0.001, full));
       for (let row = 0; row < 2; row++) {
         const v = hash(serial * 2.3 + row * 7.1);
-        const tone = Math.round(128 + v * 35 - row * 9);
+        const tone = Math.round(80 + v * 24 - row * 8);
         g.fillStyle = 'rgb(' + (tone + 8) + ',' + tone + ',' + (tone - 14) + ')';
         const hh = (width / 2 - 0.035) * (0.55 + 0.45 * grow);
         g.fillRect(d + 0.018, -width / 2 + row * width / 2 + 0.018, Math.max(0.01, visible - 0.036), hh);

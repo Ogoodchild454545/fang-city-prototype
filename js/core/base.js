@@ -59,44 +59,87 @@ export function newBase(seed) {
   const base = { seed: seed >>> 0, nextId: 1, buildings: [], obstacles: [], builders: 1, spawnAt: 0 };
   const den = { id: 'b' + base.nextId++, t: 'den', x: DEN_POS.x, y: DEN_POS.y, lv: 1, till: 0, job: null, lt: false };
   base.buildings.push(den);
-  const h = { rng: (seed ^ 0x9e3779b9) >>> 0 };
+  layoutDistrict(base, { fresh: true });
+  return base;
+}
+
+// ---------------------------------------------------------------- v0.29 district layout
+// Option C: an open, wet back-alley block. Big derelict buildings take up the space around the outer and
+// mid plots, trees only grow along the outer perimeter, and just a few small junk piles sit by the Den so
+// clearing is still the first thing a new crew learns. The south-west quay apron (high j, low i) stays open.
+export const LAYOUT_V = 29;
+export const DERELICTS = ['garage', 'tenement', 'pub', 'dockwarehouse'];
+const DERELICT_SPOTS = [
+  ['garage', 27, 5],        // north-east block
+  ['tenement', 5, 6],       // north-west block
+  ['pub', 29, 27],          // south-east corner
+  ['dockwarehouse', 4, 28], // beside the south-west quay
+];
+const edgeDist = (x, y, s = 1) => Math.min(x, y, N - (x + s), N - (y + s));
+// South-west quay apron: the strip beside the canal edge (j high, i low-to-mid), kept clear for dock buildings.
+export const inQuayApron = (x, y) => y >= N - 7 && x <= 22 && !(x <= 7 && y <= N - 10);
+
+export function layoutDistrict(base, { fresh = false } = {}) {
+  const h = { rng: (base.seed ^ 0x9e3779b9) >>> 0 };
   const occ = occupancy(base);
-  const roadSet = new Set(roadsFor(seed).flatMap((r) => r.cells.map(([x, y]) => y * N + x)));
-  const nearDen = (x, y, s, d) => x + s > DEN_POS.x - d && x < DEN_POS.x + 3 + d && y + s > DEN_POS.y - d && y < DEN_POS.y + 3 + d;
-  const tryPlace = (t, opts = {}) => {
+  const put = (t, x, y) => {
     const s = OBSTACLES[t].size;
-    for (let a = 0; a < 60; a++) {
-      const x = opts.x != null ? opts.x + rngInt(h, -opts.r, opts.r) : rngInt(h, 0, N - s);
-      const y = opts.y != null ? opts.y + rngInt(h, -opts.r, opts.r) : rngInt(h, 0, N - s);
-      if (!inMap(x, y) || !inMap(x + s - 1, y + s - 1)) continue;
-      if (!opts.allowNear && nearDen(x, y, s, opts.clear ?? 4)) continue;
-      if (opts.road != null) { const onRoad = roadSet.has(y * N + x); if (opts.road !== onRoad && rngNext(h) < 0.85) continue; }
-      if (!areaFree(occ, x, y, s)) continue;
-      const o = { id: 'o' + base.nextId++, t, x, y, clr: null };
-      base.obstacles.push(o);
-      mark(occ, x, y, s, o.id);
-      return o;
+    if (!inMap(x, y) || !inMap(x + s - 1, y + s - 1) || !areaFree(occ, x, y, s)) return null;
+    const o = { id: 'o' + base.nextId++, t, x, y, clr: null };
+    base.obstacles.push(o); mark(occ, x, y, s, o.id);
+    return o;
+  };
+  const putNear = (t, x, y, r) => {
+    for (let a = 0; a < 40; a++) {
+      const px = x + rngInt(h, -r, r), py = y + rngInt(h, -r, r);
+      if (fresh && inQuayApron(px, py)) continue;
+      const o = put(t, px, py); if (o) return o;
     }
     return null;
   };
-  for (let i = 0; i < 5; i++) tryPlace('ruin3', { clear: 7 });
-  for (let i = 0; i < 9; i++) tryPlace('ruin2', { clear: 6 });
-  for (let i = 0; i < 10; i++) tryPlace('wreck', { road: true, clear: 5 });
-  // tree clusters, mostly towards the edges
-  for (let c = 0; c < 6; c++) {
-    const edge = rngInt(h, 0, 3);
-    const cx = edge === 0 ? rngInt(h, 1, 7) : edge === 1 ? rngInt(h, N - 8, N - 2) : rngInt(h, 2, N - 3);
-    const cy = edge === 2 ? rngInt(h, 1, 7) : edge === 3 ? rngInt(h, N - 8, N - 2) : rngInt(h, 2, N - 3);
-    for (let i = 0; i < 5; i++) tryPlace(rngNext(h) < 0.4 ? 'tree' : 'deadtree', { x: cx, y: cy, r: 4 });
+  // fresh bases always get the four big derelicts; old saves only if they had not cleared all their ruins
+  const wantDerelicts = fresh || base.obstacles.some((o) => o.t === 'ruin3' || o.t === 'ruin2' || o._ruin);
+  if (wantDerelicts && !base.obstacles.some((o) => DERELICTS.includes(o.t))) {
+    for (const [t, x, y] of DERELICT_SPOTS) if (!put(t, x, y)) putNear(t, x, y, 3);
   }
-  for (let i = 0; i < 6; i++) tryPlace(rngNext(h) < 0.35 ? 'tree' : 'deadtree');
-  for (let i = 0; i < 34; i++) tryPlace('bush');
-  for (let i = 0; i < 36; i++) tryPlace('rubble');
-  for (let i = 0; i < 24; i++) tryPlace('scrap');
-  for (let i = 0; i < 18; i++) tryPlace('tyres', { road: rngNext(h) < 0.5 });
-  // a little junk right by the shack, so clearing is the first thing you learn
-  for (const t of ['bush', 'scrap', 'rubble', 'tyres']) tryPlace(t, { x: DEN_POS.x + 1, y: DEN_POS.y + 1, r: 4, allowNear: true });
+  // perimeter tree belt (outer 4 tiles), denser on the far edges, never on the quay apron
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (edgeDist(x, y) > 3) continue;
+    if (inQuayApron(x, y) || y >= N - 5) continue; // open waterfront along the south-west quay
+    const v = rngNext(h);
+    if (v > 0.74) continue;
+    const t = v < 0.3 ? 'tree' : v < 0.5 ? 'deadtree' : 'bush';
+    put(t, x, y);
+  }
+  // a little junk right by the Den, so clearing is the first thing you learn
+  if (fresh) for (const t of ['bush', 'scrap', 'rubble']) putNear(t, DEN_POS.x + 1, DEN_POS.y + 1, 4);
+  base.layoutV = LAYOUT_V;
   return base;
+}
+
+// Old saves: strip the scattered small junk and old ruins (unless a clear is already under way), then lay
+// out the new district around whatever the player has built. Cleared ground stays cleared of small junk.
+export function relayoutDistrict(base) {
+  if (!base || base.layoutV === LAYOUT_V || !Array.isArray(base.obstacles)) return false;
+  const small = new Set(['bush', 'tyres', 'scrap', 'rubble', 'wreck', 'ruin2', 'ruin3']);
+  const kept = [];
+  const nearDenSmall = [];
+  const hadRuins = base.obstacles.some((o) => o.t === 'ruin3' || o.t === 'ruin2');
+  for (const o of base.obstacles) {
+    if (o.clr) { kept.push(o); continue; }
+    if (small.has(o.t)) {
+      const d = Math.max(Math.abs(o.x - DEN_POS.x), Math.abs(o.y - DEN_POS.y));
+      if (d <= 5 && ['bush', 'scrap', 'rubble', 'tyres'].includes(o.t)) nearDenSmall.push(o);
+      continue;
+    }
+    if ((o.t === 'tree' || o.t === 'deadtree') && edgeDist(o.x, o.y, OBSTACLES[o.t].size) > 3) continue;
+    kept.push(o);
+  }
+  base.obstacles = kept.concat(nearDenSmall.slice(0, 3));
+  if (hadRuins) base.obstacles.push({ id: '_ruinmark', t: 'ruin3', x: -9, y: -9, clr: null, _ruin: true });
+  layoutDistrict(base, { fresh: false });
+  base.obstacles = base.obstacles.filter((o) => o.id !== '_ruinmark');
+  return true;
 }
 
 // ---------------------------------------------------------------- occupancy
@@ -266,6 +309,10 @@ export const CLEAR_MATERIALS = {
   wreck: { metal: 4, parts: 2 },
   ruin2: { metal: 4, cloth: 3, parts: 2 },
   ruin3: { metal: 6, cloth: 4, parts: 4 },
+  garage: { metal: 6, cloth: 4, parts: 4 },
+  tenement: { metal: 6, cloth: 4, parts: 4 },
+  pub: { metal: 6, cloth: 4, parts: 4 },
+  dockwarehouse: { metal: 6, cloth: 4, parts: 4 },
 };
 
 export function startClear(state, id, now) {
@@ -337,6 +384,7 @@ export function maybeSpawnObstacle(state, now) {
   const occ = occupancy(base);
   for (let a = 0; a < 40; a++) {
     const x = rngInt(state, 0, N - 1), y = rngInt(state, 0, N - 1);
+    if (base.layoutV === LAYOUT_V && (edgeDist(x, y) > 3 || inQuayApron(x, y))) continue; // v0.29 keep the block open
     if (areaFree(occ, x, y, 1)) { const o = { id: 'o' + base.nextId++, t, x, y, clr: null }; base.obstacles.push(o); return o; }
   }
   return null;

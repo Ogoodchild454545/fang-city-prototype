@@ -1544,3 +1544,7 @@ html .hospmodal .clinicp .fachead .h{color:#30291f;text-shadow:none;transform:no
 html .hospmodal .clinicp .fachead .dim{color:#554a3b;text-shadow:none}
 html .hospmodal .clinicp .sect{color:#8d2e24;text-shadow:none}
 html .hospmodal .clinicp .medcard *{text-shadow:none}
+
+/* v0.29 textured banknote-stack cash icon */
+.ico-cashstack{object-fit:contain}
+.res .ico img.ico-cashstack{width:26px;height:24px}

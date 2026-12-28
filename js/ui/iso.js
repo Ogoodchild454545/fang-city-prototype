@@ -19,6 +19,7 @@ export const SPR = {
   turret: { w: 1.0 }, wall: { w: 1.0, dy: 0.08 },
   bush: { w: 1.25, dy: 0.15 }, tyres: { w: 0.9, dy: 0.2 }, scrap: { w: 1.1, dy: 0.15 }, rubble: { w: 1.1, dy: 0.15 },
   deadtree: { w: 1.7, dy: 0.25 }, tree: { w: 1.25, dy: 0.12 }, wreck: { w: 0.98, dy: 0.25 }, ruin2: { w: 1.04 }, ruin3: { w: 1.04 },
+  garage: { w: 1.06 }, tenement: { w: 1.0 }, pub: { w: 1.08 }, dockwarehouse: { w: 1.06 },
 };
 const ALL_SPRITES = ['hq1', 'hq2', 'hq3', ...Object.keys(BUILDINGS).filter((k) => k !== 'den' && k !== 'cannon'), 'turret', ...Object.keys(OBSTACLES)];
 
@@ -79,13 +80,13 @@ function buildGround(seed) {
   iso();
   // dirt base
   g.fillStyle = pat('ground', 5); g.fillRect(0, 0, N, N);
-  // grass blobs
+  // grass blobs (v0.29: kept faint, the block is wet asphalt)
   g.save(); g.fillStyle = pat('grass', 4.5);
   g.beginPath();
   let seedv = seed;
   const rnd = () => ((seedv = (seedv * 1664525 + 1013904223) >>> 0) / 4294967296);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (gm[j * N + i] === 1) { const r = 0.55 + rnd() * 0.45; g.moveTo(i + 0.5 + r, j + 0.5); g.arc(i + 0.5, j + 0.5, r, 0, Math.PI * 2); }
-  g.globalAlpha = 0.92; g.fill(); g.restore();
+  g.globalAlpha = 0.28; g.fill(); g.restore();
   // concrete lots (slabs) and roads (asphalt)
   g.fillStyle = pat('asphalt', 4);
   for (const lot of lotsFor(seed)) {
@@ -98,8 +99,11 @@ function buildGround(seed) {
   const roads = roadsFor(seed);
   for (const r of roads) for (const [x, y] of r.cells) { g.globalAlpha = 0.85 + rnd() * 0.15; g.fillRect(x - 0.02, y - 0.02, 1.04, 1.04); }
   g.globalAlpha = 1;
+  // v0.29: dark wet asphalt across the whole block
+  g.fillStyle = 'rgba(12,14,18,0.62)';
+  g.fillRect(0, 0, N, N);
   // weather the concrete down: darker, dustier
-  g.fillStyle = 'rgba(18,14,11,0.42)';
+  g.fillStyle = 'rgba(18,14,11,0.30)';
   for (const r of roads) for (const [x, y] of r.cells) g.fillRect(x - 0.02, y - 0.02, 1.04, 1.04);
   for (const lot of lotsFor(seed)) g.fillRect(lot.x, lot.y, lot.w, lot.h);
   // faded centre lines on the two long roads
@@ -164,7 +168,9 @@ export class BaseView {
   }
   resize() {
     const r = this.cv.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return; // hidden / mid-layout: keep the last good size
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (this.w === r.width && this.h === r.height && this.dpr === dpr && this.cv.width) return;
     this.dpr = dpr; this.w = r.width; this.h = r.height;
     this.cv.width = Math.max(1, Math.round(r.width * dpr)); this.cv.height = Math.max(1, Math.round(r.height * dpr));
     this.dirty = true;
@@ -208,6 +214,9 @@ export class BaseView {
   down(e) {
     this.cv.setPointerCapture?.(e.pointerId);
     const p = this.local(e);
+    // v0.29 camera fix: a mouse press while no button is held means an earlier release was missed
+    // (pointer lost outside the window). Drop stale pointers so the camera never pans on hover.
+    if (e.pointerType === 'mouse' && e.buttons === 1 && this.ptrs.size) { this.ptrs.clear(); this.drag = null; this.pinch = null; }
     this.ptrs.set(e.pointerId, p);
     if (this.ptrs.size === 1) {
       let mode = 'pan';
@@ -220,6 +229,8 @@ export class BaseView {
     }
   }
   move(e) {
+    // v0.29 camera fix: the button was released somewhere we never saw; end the drag instead of panning on hover
+    if (e.pointerType === 'mouse' && e.buttons === 0 && this.ptrs.has(e.pointerId)) { this.up(e, true); return; }
     if (!this.ptrs.has(e.pointerId)) {
       // desktop pointer: the preview follows the mouse without requiring a drag
       if (this.ghost && e.pointerType === 'mouse') {
@@ -254,6 +265,15 @@ export class BaseView {
     const p = this.ptrs.get(e.pointerId);
     this.ptrs.delete(e.pointerId);
     if (this.ptrs.size < 2) this.pinch = null;
+    // v0.29 camera fix: after a pinch, one finger often stays down. Re-anchor the drag on that finger's
+    // current position, otherwise the next move used the OTHER finger's last position and the camera jumped.
+    if (this.ptrs.size === 1 && this.drag) {
+      const [rem] = [...this.ptrs.values()];
+      this.drag.last = { x: rem.x, y: rem.y };
+      this.drag.start = { x: rem.x, y: rem.y };
+      this.drag.moved = Math.max(this.drag.moved, 99);
+      this.drag.mode = 'pan';
+    }
     const d = this.drag;
     if (this.ptrs.size === 0) this.drag = null;
     if (cancel || !d || !p || this.ptrs.size > 0) return;
@@ -310,6 +330,8 @@ export class BaseView {
     const ground = buildGround(st.base.seed);
     g.imageSmoothingEnabled = true;
     g.drawImage(ground, -N * TW / 2, 0, N * TW, (N * TH) + 40 / GS);
+    // v0.29 rainy dockside quay along the south-west edge (static stone wall, fenders, bollards)
+    HQ.drawQuay(g, N);
     // v0.28.3 walkways and curbs grow out of the building after it settles
     const clutter = HQ.clutterFor(st, this.items(st));
     const living = PL.layout(st, clutter, this.hidden);
@@ -732,6 +754,7 @@ export class BaseView {
     const g = this.g, dpr = this.dpr, z = this.cam.z, t = ts / 1000;
     g.save();
     g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (this.w / 2 - this.cam.x * z), dpr * (this.h / 2 - this.cam.y * z));
+    HQ.drawCanal(g, t, N);
     for (const o of this.sceneOver || []) if (o.roof) PL.drawSmoke(g, this, o);
     const clutter = this.clutter || [];
     const warm = HQ.softSprite('rgba(255,196,120,A)');

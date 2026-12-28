@@ -67,7 +67,7 @@ const CASH_SVG = `<svg class="ico-svg ico-cash" viewBox="0 0 24 24" aria-hidden=
   <path d="M13 8.3v4.4M11.9 9.5c0-.6.5-1 1.1-1s1.1.3 1.1.9c0 .6-.5.8-1.1 1-.6.2-1.1.4-1.1 1s.5.9 1.1.9 1.1-.4 1.1-1" fill="none" stroke="#f5d57a" stroke-width="1.15" stroke-linecap="round"/>
 </svg>`;
 export const ico = (r, cls = 'ico-img') => {
-  if (r === 'cash') return CASH_SVG.replace('ico-svg ico-cash', `ico-svg ico-cash ${cls}`);
+  if (r === 'cash') return `<img loading="lazy" decoding="async" class="${cls} ico-cashstack" src="assets/icons/cashstack.webp" alt="Cash">`;
   return `<img loading="lazy" decoding="async" class="${cls}" src="${ICO[r] || ICO.cash}" alt="${resName(r)}">`;
 };
 export function dur(sec) {

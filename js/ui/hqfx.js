@@ -66,7 +66,7 @@ export function dressGround(g, W, H, seed, isoScale, roads, lots, decals, N, til
   // 2. noir tone: cool the dirt toward blue-grey night, keep it readable
   g.save(); g.globalCompositeOperation = 'multiply';
   const tone = g.createLinearGradient(0, 0, W, H);
-  tone.addColorStop(0, 'rgba(205,200,205,1)'); tone.addColorStop(1, 'rgba(170,172,195,1)');
+  tone.addColorStop(0, 'rgba(150,156,172,1)'); tone.addColorStop(1, 'rgba(118,126,150,1)');
   g.fillStyle = tone; g.fillRect(0, 0, W, H + 40); g.restore();
   // 3. wet sheen streaks and kerb lines along the roads (tile space)
   g.save();
@@ -413,8 +413,10 @@ export function clutterFor(st, items) {
     if (!beside(x, y)) continue;
     const v = r();
     if (v > 0.62) continue;
-    const lampSlot = ((x + y) % 5) === 0;
-    const kind = lampSlot && v < 0.2 ? 'lamp' : (v < 0.16 ? kindsRoad[Math.floor(r() * kindsRoad.length)] : kindsEdge[Math.floor(r() * kindsEdge.length)]);
+    // v0.29: only streetlamps remain. The blocky dumpsters, crates, hydrants, bins, pallets and fences are gone.
+    const lampSlot = ((x + y) % 6) === 0;
+    if (!(lampSlot && v < 0.2)) continue;
+    const kind = 'lamp';
     out.push({ id: 'c' + x + '_' + y, kind, x: x + 0.5, y: y + 0.5, sc: kind === 'lamp' ? 1 : 0.85 + r() * 0.3, flip: r() < 0.5 });
   }
   clutterCache = { key, list: out };
@@ -454,4 +456,139 @@ export function shadowSprite() {
   g.fillStyle = a; g.save(); g.translate(64, 32); g.scale(1, 0.5); g.translate(-64, -32); g.beginPath(); g.arc(64, 32, 62, 0, Math.PI * 2); g.fill(); g.restore();
   shadowCv = cv;
   return cv;
+}
+
+// ---------------------------------------------------------------- v0.29 rainy dockside quay (south-west edge, j = N)
+// The canal runs outside the lower-left edge of the diamond. Geometry is in world px (tileToWorld space).
+export function quayGeom(N = 40, TW = 64, TH = 32) {
+  const L = { x: -N * TW / 2, y: N * TH / 2 }; // left corner
+  const B = { x: 0, y: N * TH };               // bottom corner
+  const ex = B.x - L.x, ey = B.y - L.y, el = Math.hypot(ex, ey);
+  const t = { x: ex / el, y: ey / el };
+  const n = { x: -t.y, y: t.x }; // outward (down-left)
+  return { L, B, t, n, len: el };
+}
+const QP = (q, s, d) => ({ x: q.L.x + q.t.x * s + q.n.x * d, y: q.L.y + q.t.y * s + q.n.y * d });
+function quad(g, pts) { g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y); g.closePath(); }
+
+// Static quay: stone wall face, coping, timber fenders. Drawn in world space after the ground.
+export function drawQuay(g, N = 40) {
+  const q = quayGeom(N);
+  const wallH = 26; // vertical drop of the wall face on screen
+  g.save();
+  // wall face (vertical)
+  const a0 = QP(q, -10, 2), a1 = QP(q, q.len + 10, 2);
+  g.beginPath(); g.moveTo(a0.x, a0.y); g.lineTo(a1.x, a1.y); g.lineTo(a1.x, a1.y + wallH); g.lineTo(a0.x, a0.y + wallH); g.closePath();
+  const wg = g.createLinearGradient(0, a0.y - 20, 0, a1.y + wallH);
+  wg.addColorStop(0, '#3a3a3c'); wg.addColorStop(0.5, '#2a2a2d'); wg.addColorStop(1, '#121316');
+  g.fillStyle = wg; g.fill();
+  // stone courses and block joints
+  g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 1;
+  for (let r = 1; r < 3; r++) { g.beginPath(); g.moveTo(a0.x, a0.y + r * 8); g.lineTo(a1.x, a1.y + r * 8); g.stroke(); }
+  g.strokeStyle = 'rgba(0,0,0,0.35)';
+  for (let s = 0, k = 0; s < q.len; s += 22, k++) {
+    for (let r = 0; r < 3; r++) {
+      const p = QP(q, s + (r % 2) * 11, 2);
+      g.beginPath(); g.moveTo(p.x, p.y + r * 8); g.lineTo(p.x, p.y + r * 8 + 8); g.stroke();
+    }
+  }
+  // wet sheen on the wall
+  g.strokeStyle = 'rgba(170,190,220,0.10)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(a0.x, a0.y + wallH - 3); g.lineTo(a1.x, a1.y + wallH - 3); g.stroke();
+  // coping stones along the top
+  const c0 = QP(q, -10, -7), c1 = QP(q, q.len + 10, -7);
+  quad(g, [c0, c1, a1, a0]);
+  const cg = g.createLinearGradient(c0.x, c0.y, a0.x, a0.y + 6);
+  cg.addColorStop(0, '#5a5854'); cg.addColorStop(1, '#3c3b39');
+  g.fillStyle = cg; g.fill();
+  g.strokeStyle = 'rgba(210,205,190,0.28)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(c0.x, c0.y); g.lineTo(c1.x, c1.y); g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,0.35)';
+  for (let s = 0; s < q.len; s += 26) { const p = QP(q, s, -7), p2 = QP(q, s, 2); g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p2.x, p2.y); g.stroke(); }
+  // timber fenders hanging on the wall face + iron mooring bollards on the coping
+  for (let s = 40, k = 0; s < q.len - 20; s += 118, k++) {
+    const p = QP(q, s, 3);
+    g.fillStyle = '#2b2118'; g.fillRect(p.x - 3, p.y + 1, 6, wallH - 2);
+    g.fillStyle = 'rgba(150,110,70,0.35)'; g.fillRect(p.x - 3, p.y + 1, 1.6, wallH - 2);
+    g.fillStyle = '#1a120c'; g.fillRect(p.x - 3, p.y + 8, 6, 1.5);
+  }
+  for (let s = 90; s < q.len - 20; s += 150) {
+    const p = QP(q, s, -2.5);
+    g.fillStyle = 'rgba(0,0,0,0.45)'; g.beginPath(); g.ellipse(p.x + 2, p.y + 2, 8, 3.5, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#15171a'; g.beginPath(); g.moveTo(p.x - 4, p.y); g.lineTo(p.x - 3, p.y - 11); g.lineTo(p.x + 3, p.y - 11); g.lineTo(p.x + 4, p.y); g.closePath(); g.fill();
+    g.fillStyle = '#2a2d31'; g.beginPath(); g.ellipse(p.x, p.y - 12, 6, 3, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(220,220,210,0.25)'; g.beginPath(); g.ellipse(p.x - 1.5, p.y - 12.6, 2.5, 1.1, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#0e0f11'; g.fillRect(p.x - 6, p.y - 2, 12, 2.5);
+  }
+  g.restore();
+}
+
+// Animated canal water outside the quay. Lightweight: gradient fill, scrolling ripple strokes,
+// shoreline foam, raindrop rings and warm lamp reflections. t in seconds.
+export function drawCanal(g, t, N = 40) {
+  const q = quayGeom(N);
+  const top = 26; // water starts at the foot of the wall
+  const depth = 520;
+  const P = (s, d) => { const p = QP(q, s, d); return { x: p.x, y: p.y + top }; };
+  const s0 = -900, s1 = q.len + 900;
+  g.save();
+  quad(g, [P(s0, 0), P(s1, 0), P(s1, depth), P(s0, depth)]);
+  const w0 = P(0, 0), w1 = P(0, depth);
+  const grd = g.createLinearGradient(w0.x, w0.y, w1.x, w1.y);
+  grd.addColorStop(0, '#122433'); grd.addColorStop(0.35, '#0a1622'); grd.addColorStop(1, '#04090e');
+  g.fillStyle = grd; g.fill();
+  g.clip();
+  // ripple strokes drifting along the canal
+  g.lineWidth = 1.2;
+  for (let k = 0; k < 46; k++) {
+    const d = 8 + ((k * 37) % depth) * 0.9;
+    if (d > depth - 10) continue;
+    const drift = (t * (10 + (k % 4) * 4) + k * 131) % (q.len + 300);
+    const s = -150 + drift;
+    const len = 26 + (k % 5) * 14;
+    const bob = Math.sin(t * 1.3 + k) * 1.5;
+    const p = P(s, d + bob), p2 = P(s + len, d + bob);
+    g.strokeStyle = `rgba(130,160,195,${(0.09 + 0.10 * (1 - d / depth)).toFixed(3)})`;
+    g.beginPath(); g.moveTo(p.x, p.y); g.quadraticCurveTo((p.x + p2.x) / 2, (p.y + p2.y) / 2 - 2, p2.x, p2.y); g.stroke();
+  }
+  // warm amber lamp reflections: vertical shimmering streaks near the quay
+  g.globalCompositeOperation = 'lighter';
+  for (let k = 0; k < 7; k++) {
+    const s = 60 + k * (q.len / 7);
+    const flick = 0.6 + 0.4 * Math.sin(t * 2.1 + k * 1.7);
+    for (let j = 0; j < 7; j++) {
+      const d = 10 + j * 13 + Math.sin(t * 1.8 + j + k) * 3;
+      const p = P(s + Math.sin(t * 1.2 + j * 0.8 + k) * 5, d);
+      const wdt = 16 - j * 1.4;
+      g.fillStyle = `rgba(255,176,84,${(0.34 * flick * (1 - j / 8)).toFixed(3)})`;
+      g.beginPath(); g.ellipse(p.x, p.y, wdt, 2.2, 0, 0, Math.PI * 2); g.fill();
+    }
+  }
+  // a red neon reflection further along
+  for (let j = 0; j < 6; j++) {
+    const d = 14 + j * 14 + Math.sin(t * 1.5 + j) * 3;
+    const p = P(q.len * 0.62 + Math.sin(t + j) * 4, d);
+    g.fillStyle = `rgba(255,60,60,${(0.13 * (1 - j / 7)).toFixed(3)})`;
+    g.beginPath(); g.ellipse(p.x, p.y, 12 - j, 2, 0, 0, Math.PI * 2); g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+  // raindrop rings
+  for (let k = 0; k < 16; k++) {
+    const ph = (t * 0.7 + k * 0.37) % 1;
+    const s = ((k * 173) % Math.floor(q.len + 200)) - 100;
+    const d = 20 + ((k * 71) % 300);
+    const p = P(s, d);
+    g.strokeStyle = `rgba(190,205,230,${(0.28 * (1 - ph)).toFixed(3)})`;
+    g.lineWidth = 1;
+    g.beginPath(); g.ellipse(p.x, p.y, 2 + ph * 9, 1 + ph * 4.5, 0, 0, Math.PI * 2); g.stroke();
+  }
+  // shoreline foam at the foot of the wall
+  g.strokeStyle = 'rgba(170,190,210,0.22)'; g.lineWidth = 2;
+  g.beginPath();
+  for (let s = s0; s <= s1; s += 12) {
+    const p = P(s, 2 + Math.sin(s * 0.05 + t * 1.6) * 1.6);
+    if (s === s0) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y);
+  }
+  g.stroke();
+  g.restore();
 }
