@@ -2,6 +2,8 @@
 // tap hit-testing and a drag-to-place ghost. Knows nothing about rules; hideout.js feeds it state.
 import { MAP_N, BUILDINGS, OBSTACLES, spriteFor } from '../core/buildings.js';
 import { groundMap, roadsFor, lotsFor, decalsFor } from '../core/base.js';
+import * as HQ from './hqfx.js';
+HQ.setRoadsFn(roadsFor);
 
 export const TW = 64, TH = 32;
 const N = MAP_N;
@@ -120,6 +122,9 @@ function buildGround(seed) {
     else { gr.addColorStop(0, 'rgba(5,5,8,0.6)'); gr.addColorStop(1, 'rgba(5,5,8,0)'); }
     g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, Math.PI * 2); g.fill(); g.restore();
   }
+  // v0.28 HQ overhaul: fBm relief, noir tone, wet sheen, kerbs, slab joints, mirror puddles, drains
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  HQ.dressGround(g, W, H, seed, TW / 2 * GS, roads, lotsFor(seed), decalsFor(seed), N);
   // edge fade into darkness
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalCompositeOperation = 'destination-in';
@@ -277,8 +282,17 @@ export class BaseView {
     this.dirty = false;
     this.draw(ts);
   }
-  drawScene(st, g) {
+  drawScene(st, g, M = 0) {
     const mainG = this.g; this.g = g;
+    const dpr = this.dpr, z = this.cam.z;
+    const rw = this.w, rh = this.h;
+    this.w = rw + 2 * M; this.h = rh + 2 * M; // render the overscan area
+    try { this.drawSceneInner(st, g); } finally { this.w = rw; this.h = rh; }
+    // tap boxes were recorded in overscan screen space: shift them back to viewport space
+    if (M) for (const b of this.lastBoxes || []) { b.x -= M; b.y -= M; }
+    this.g = mainG;
+  }
+  drawSceneInner(st, g) {
     const dpr = this.dpr, z = this.cam.z;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#0a0908'; g.fillRect(0, 0, this.w, this.h);
@@ -296,11 +310,16 @@ export class BaseView {
     // sprites (painter's order: back to front)
     const list = this.items(st).filter((it) => it.id !== this.hidden);
     if (this.ghost) list.push({ kind: 'ghost', id: '__ghost', x: this.ghost.x, y: this.ghost.y, s: BUILDINGS[this.ghost.type].size, ref: { t: this.ghost.type, lv: this.ghost.lv || 1 } });
+    // v0.28 street clutter (lamps, bins, crates, fences, weeds) joins the painter's sort; never tappable
+    const clutter = HQ.clutterFor(st, this.items(st));
+    for (const c of clutter) list.push({ kind: 'clutter', id: c.id, x: c.x, y: c.y, s: 0.6, ref: c });
     list.sort((a, b) => (a.x + a.y + a.s * 2) - (b.x + b.y + b.s * 2) || (a.x - a.y) - (b.x - b.y));
+    this.clutter = clutter;
     const boxes = [];
     const over = []; // bars, bubbles, labels drawn after sprites
     const now = this.hooks.now();
     for (const it of list) {
+      if (it.kind === 'clutter') { const c = it.ref; const wp = tileToWorld(c.x, c.y); const cs = this.toScreen(wp.x, wp.y); if (cs.x < -80 || cs.x > this.w + 80 || cs.y < -40 || cs.y > this.h + 140) continue; HQ.drawProp(g, c.kind, wp.x, wp.y, c.sc * (c.kind === 'lamp' ? 1 : 1.2), c.flip); continue; }
       const isB = it.kind === 'building' || it.kind === 'ghost';
       const type = it.ref.t;
       const lv = isB ? Math.max(1, it.ref.lv) : 1;
@@ -312,11 +331,19 @@ export class BaseView {
       const h = im && im.naturalWidth ? im.naturalHeight * w / im.naturalWidth : w;
       const x = bottom.x - w / 2, y = bottom.y - h + (tw.dy || 0) * TH * it.s;
       { const sc = this.toScreen(x, y); if (sc.x > this.w + 20 || sc.y > this.h + 30 || sc.x + w * z < -20 || sc.y + h * z < -60) continue; } // off screen
-      // contact shadow
-      g.save();
-      g.globalAlpha = 0.35; g.fillStyle = '#000';
-      g.beginPath(); g.ellipse(bottom.x + 4, bottom.y - it.s * TH * 0.5, it.s * TW * 0.42, it.s * TH * 0.4, 0, 0, Math.PI * 2); g.fill();
-      g.restore();
+      // contact shadow + tight ambient-occlusion ring, baked once into a soft sprite (no path fills per item)
+      {
+        const sh = HQ.shadowSprite();
+        g.globalAlpha = 0.62;
+        g.drawImage(sh, bottom.x + 1 - it.s * TW * 0.5, bottom.y - it.s * TH * 0.5 + 1 - it.s * TH * 0.46, it.s * TW * 1.0, it.s * TH * 0.92);
+        g.globalAlpha = 1;
+      }
+      // v0.28 wet-ground reflection: a faint flipped mirror of the building on the damp tarmac
+      if (isB && it.kind !== 'ghost' && im && im.complete && im.naturalWidth && type !== 'wall') {
+        // pre-baked flipped, faded mirror (built once per sprite)
+        const rf = HQ.reflection(name, im);
+        if (rf) { const prev = g.globalAlpha; g.globalAlpha = 0.2; g.drawImage(rf, bottom.x - w / 2, bottom.y - it.s * TH * 0.5 + 2 - h * 0.45 * 0.38, w, h * 0.55 * 0.38 + 1); g.globalAlpha = prev; }
+      }
       // a building going up for the first time stands inside a scaffold, with a faint preview of what's coming
       const site = isB && it.kind !== 'ghost' && it.ref.lv === 0;
       if (site) {
@@ -339,9 +366,39 @@ export class BaseView {
       // barricade segments face along the run: a wall with neighbours up/down its j axis is mirrored so a line reads as one wall
       if (type === 'wall' && isB && this.wallFlip(st, it.ref)) { g.translate(bottom.x * 2, 0); g.scale(-1, 1); }
       if (gs) g.drawImage(gs.cv, x - gs.pad, y - gs.pad, w + gs.pad * 2, h + gs.pad * 2);
-      else if (im && im.complete && im.naturalWidth) g.drawImage(im, x, y, w, h);
+      else if (im && im.complete && im.naturalWidth) {
+        const dr = it.kind !== 'ghost' ? HQ.dressed(name, im) : null;
+        if (dr) {
+          const k = w / im.naturalWidth;
+          g.drawImage(dr.cv, x - dr.pad * k, y - dr.pad * k, dr.cv.width * k, dr.cv.height * k);
+        } else g.drawImage(im, x, y, w, h);
+      }
       else { g.fillStyle = '#3a2e26'; g.fillRect(x, y + h * 0.4, w, h * 0.6); }
       g.restore();
+      // v0.28 per-building neon sign on the front face (clinic: crimson/emerald medical cross)
+      if (isB && it.kind !== 'ghost' && it.ref.lv > 0 && type !== 'wall') {
+        const spec = HQ.neonFor(type, name);
+        if (spec) {
+          const sg = HQ.signSprite(spec);
+          const ss = 0.62;
+          // mounted on the front-right wall, low, inside the building's own footprint
+          const sx = bottom.x + it.s * TW * 0.2, sy = bottom.y - it.s * TH * 0.62;
+          g.drawImage(sg.cv, sx - sg.w * ss / 2, sy - sg.h * ss / 2, sg.w * ss, sg.h * ss);
+          // neon spill on the ground in front
+          g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.35;
+          const pool = HQ.softSprite(HQ.rgbaOf(spec.col));
+          g.drawImage(pool, sx - 34, bottom.y - it.s * TH * 0.5 - 10, 68, 26);
+          g.restore();
+          it.neon = { x: sx, y: sy, col: spec.col };
+        }
+      }
+      // selection rim glow
+      if (it.id === this.sel && it.kind !== 'ghost' && im && im.complete && im.naturalWidth) {
+        g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.55;
+        const rim = this.fx.glow(name, im, 2, w, h, z * dpr);
+        if (rim) g.drawImage(rim.cv, x - rim.pad, y - rim.pad, w + rim.pad * 2, h + rim.pad * 2);
+        g.restore();
+      }
       if (it.kind !== 'ghost') {
         const sc = this.toScreen(x, y);
         boxes.push({ kind: it.kind, id: it.id, x: sc.x, y: sc.y, w: w * z, h: h * z });
@@ -355,14 +412,14 @@ export class BaseView {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     // dusk grade: warm from the top-left, cold in the shadows
     g.drawImage(this.fx.grade(this.w, this.h, dpr), 0, 0, this.w, this.h);
-    this.g = mainG;
+
   }
   // Everything up to the dusk grade (ground, highlights, sprites, glows) only changes when the camera,
   // the canvas size or the base layout does. It is rendered once into an offscreen layer; the 25fps idle
   // animation (bubbles bobbing, build timers) just blits that layer and redraws the overlays on top.
   sceneKey(st) {
     const c = this.cam, gh = this.ghost;
-    let k = `${c.x.toFixed(2)},${c.y.toFixed(2)},${c.z.toFixed(4)},${this.w}x${this.h}@${this.dpr}|${this.sel}|${this.hidden}|${gh ? `${gh.type},${gh.x},${gh.y},${gh.ok},${gh.lv}` : ''}|${st.base.seed}|${loaded}`;
+    let k = `${c.z.toFixed(4)},${this.w}x${this.h}@${this.dpr}|${this.sel}|${this.hidden}|${gh ? `${gh.type},${gh.x},${gh.y},${gh.ok},${gh.lv}` : ''}|${st.base.seed}|${loaded}`;
     for (const b of st.base.buildings) k += `|${b.id}${b.t}${b.x},${b.y},${b.lv}`;
     for (const o of st.base.obstacles) k += `|${o.id}${o.t}${o.x},${o.y}`;
     return k;
@@ -371,18 +428,32 @@ export class BaseView {
     const st = this.hooks.getState();
     if (!st) return;
     const g = this.g, dpr = this.dpr, z = this.cam.z;
+    // v0.28 overscan cache: the static scene is rendered with a margin around the viewport, so panning
+    // inside that margin just blits the cached layer shifted (cheap) instead of redrawing every sprite.
     const key = this.sceneKey(st);
-    if (key !== this.sceneK || !this.scene || this.scene.width !== this.cv.width || this.scene.height !== this.cv.height) {
+    const M = this.margin = 120; // CSS px
+    const sw = Math.round((this.w + 2 * M) * dpr), sh = Math.round((this.h + 2 * M) * dpr);
+    let ox = 0, oy = 0, reuse = false;
+    if (this.scene && this.sceneK === key && this.scene.width === sw && this.scene.height === sh && this.sceneCam) {
+      ox = (this.sceneCam.x - this.cam.x) * z; oy = (this.sceneCam.y - this.cam.y) * z;
+      reuse = Math.abs(ox) <= M - 1 && Math.abs(oy) <= M - 1;
+    }
+    if (!reuse) {
       if (!this.scene) this.scene = document.createElement('canvas');
-      if (this.scene.width !== this.cv.width || this.scene.height !== this.cv.height) { this.scene.width = this.cv.width; this.scene.height = this.cv.height; }
-      this.drawScene(st, this.scene.getContext('2d'));
+      if (this.scene.width !== sw || this.scene.height !== sh) { this.scene.width = sw; this.scene.height = sh; }
+      this.drawScene(st, this.scene.getContext('2d'), M);
       this.sceneK = key;
+      this.sceneCam = { x: this.cam.x, y: this.cam.y };
+      ox = 0; oy = 0;
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = 'copy';
-    g.drawImage(this.scene, 0, 0);
+    // crop the viewport out of the overscanned layer (device px)
+    const cx = Math.round((M - ox) * dpr), cy = Math.round((M - oy) * dpr);
+    g.drawImage(this.scene, cx, cy, this.cv.width, this.cv.height, 0, 0, this.cv.width, this.cv.height);
     g.globalCompositeOperation = 'source-over';
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.drawLive(st, ts);
     const byId = new Map();
     for (const x of st.base.buildings) byId.set(x.id, x);
     for (const x of st.base.obstacles) byId.set(x.id, x);
@@ -419,8 +490,11 @@ export class BaseView {
         g.font = '600 13px Oswald, sans-serif'; g.textAlign = 'center';
         const label = isB ? `${BUILDINGS[ref.t].name}${ref.lv ? ' · Lv ' + ref.lv : ''}` : OBSTACLES[ref.t].name;
         const tw2 = g.measureText(label).width + 14;
-        g.fillStyle = 'rgba(10,8,8,0.85)'; this.rr(sTop.x - tw2 / 2, sTop.y - 24, tw2, 20, 5); g.fill();
-        g.fillStyle = '#ffd98a'; g.fillText(label, sTop.x, sTop.y - 10);
+        g.font = '700 15px Oswald, sans-serif';
+        const tw3 = g.measureText(label).width + 18;
+        g.fillStyle = 'rgba(246,236,214,0.96)'; this.rr(sTop.x - tw3 / 2, sTop.y - 28, tw3, 24, 6); g.fill();
+        g.strokeStyle = 'rgba(255,200,110,0.95)'; g.lineWidth = 1.5; g.stroke();
+        g.fillStyle = '#1c140c'; g.fillText(label, sTop.x, sTop.y - 11);
       }
       // collect bubbles
       const bub = isB && it.kind !== 'ghost' ? this.hooks.bubble?.(ref) : null;
@@ -442,7 +516,76 @@ export class BaseView {
         this.hitBubbles.push({ id: it.id, x: bx, y: by, r: Math.max(s / 2 + 6, 18) });
       }
     }
-    this.anim = animating ? 1 : 0;
+    this.anim = 1; // v0.28 the night atmosphere (rain, steam, shimmer, lamp flicker) always drifts, capped ~25fps
+  }
+  // v0.28 live atmosphere, drawn over the cached scene in world space: streetlamp pools and volumetric
+  // cones, neon reflections shimmering in puddles, steam from bins / drains, drifting mist and soft rain.
+  drawLive(st, ts) {
+    const g = this.g, dpr = this.dpr, z = this.cam.z, t = ts / 1000;
+    g.save();
+    g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (this.w / 2 - this.cam.x * z), dpr * (this.h / 2 - this.cam.y * z));
+    const clutter = this.clutter || [];
+    const warm = HQ.softSprite('rgba(255,196,120,A)');
+    g.globalCompositeOperation = 'lighter';
+    for (const c of clutter) {
+      if (c.kind !== 'lamp' && c.kind !== 'bin') continue;
+      const p = tileToWorld(c.x, c.y);
+      if (c.kind === 'lamp') {
+        const fl = 0.85 + 0.15 * Math.sin(t * 7 + c.x * 3.1) * Math.sin(t * 2.3 + c.y);
+        const hx = p.x + 10 * c.sc, hy = p.y - 72 * c.sc;
+        g.globalAlpha = 0.55 * fl;
+        g.drawImage(warm, p.x - 46, p.y - 22, 100, 46);
+        g.globalAlpha = 0.9 * fl;
+        g.drawImage(warm, hx - 12, hy - 10, 24, 20);
+        // volumetric cone falling from the lamp head to the ground
+        g.globalAlpha = 0.5 * fl;
+        g.drawImage(HQ.coneSprite(), hx - 26, hy, 52, 74 * c.sc);
+      } else {
+        g.globalAlpha = 0.45 + 0.15 * Math.sin(t * 9 + c.x);
+        g.drawImage(HQ.softSprite('rgba(255,140,60,A)'), p.x - 16, p.y - 30, 32, 26);
+      }
+    }
+    // neon spill mirrored in the wet street: coloured streaks under each lit building, shimmering
+    for (const o of this.sceneOver || []) {
+      if (!o.it.neon || o.it.kind === 'ghost') continue;
+      const n = o.it.neon;
+      const sh = 0.5 + 0.5 * Math.sin(t * 1.7 + n.x * 0.05);
+      g.globalAlpha = 0.18 + 0.12 * sh;
+      g.drawImage(HQ.softSprite(HQ.rgbaOf(n.col)), n.x - 30, o.bottom.y - o.it.s * TH * 0.2, 60, 22 + 6 * sh);
+    }
+    g.globalCompositeOperation = 'source-over';
+    // steam wisps from burn bins
+    for (const c of clutter) {
+      if (c.kind !== 'bin') continue;
+      const p = tileToWorld(c.x, c.y);
+      for (let k = 0; k < 3; k++) {
+        const ph = (t * 0.35 + k / 3 + c.x * 0.13) % 1;
+        g.globalAlpha = 0.22 * (1 - ph);
+        g.fillStyle = '#cfd3d8';
+        g.beginPath(); g.ellipse(p.x + Math.sin(ph * 6 + k) * 4, p.y - 20 - ph * 34, 3 + ph * 7, 2 + ph * 5, 0, 0, Math.PI * 2); g.fill();
+      }
+    }
+    g.restore();
+    // screen-space weather: drifting mist bands and thin rain
+    g.save();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const mist = HQ.softSprite('rgba(150,160,185,A)');
+    for (let k = 0; k < 3; k++) {
+      const mx = ((t * (6 + k * 3) + k * 310) % (this.w + 400)) - 200;
+      const my = this.h * (0.25 + k * 0.28);
+      g.globalAlpha = 0.07;
+      g.drawImage(mist, mx - 180, my - 60, 360, 120);
+    }
+    g.globalAlpha = 0.16; g.strokeStyle = '#b9c6dc'; g.lineWidth = 1;
+    g.beginPath();
+    for (let k = 0; k < 46; k++) {
+      const sp = 380 + (k % 5) * 40;
+      const x = ((k * 197.3 + t * 60) % (this.w + 40)) - 20;
+      const y = ((k * 89.7 + t * sp) % (this.h + 40)) - 20;
+      g.moveTo(x, y); g.lineTo(x - 3, y + 11);
+    }
+    g.stroke();
+    g.restore();
   }
   diamond(x, y, s, fill, stroke) {
     const g = this.g;
@@ -465,7 +608,7 @@ class FxCache {
     cv.width = Math.max(1, Math.round(w * dpr)); cv.height = Math.max(1, Math.round(h * dpr));
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const grd = g.createLinearGradient(0, 0, w, h);
-    grd.addColorStop(0, 'rgba(255,140,60,0.10)'); grd.addColorStop(0.5, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(30,40,90,0.22)');
+    grd.addColorStop(0, 'rgba(255,150,70,0.12)'); grd.addColorStop(0.5, 'rgba(10,16,30,0.04)'); grd.addColorStop(1, 'rgba(20,40,90,0.26)');
     g.fillStyle = grd; g.fillRect(0, 0, w, h);
     const vg = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.45, w / 2, h / 2, Math.max(w, h) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)');
