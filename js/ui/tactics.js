@@ -12,6 +12,7 @@ import { money, fmt, ico, esc } from './fmt.js';
 import { formatDrop } from '../core/shards.js';
 import { PERKS, rankName, xpToNext } from '../core/progress.js';
 import * as Audio from './audio.js';
+import * as Barks from './barks.js';
 import * as Dock from './dockart.js';
 import { chooseAction, opponentLabel, leagueOf } from '../core/pvp.js';
 import * as Actors from './actors.js';
@@ -448,14 +449,32 @@ function syncTimer(u, b) {
 }
 function remainMs(u) { return u.deadline ? Math.max(0, u.deadline - performance.now()) : 0; }
 
-function say(u, b, uid, kind) {
-  const un = b.units.find((x) => x.uid === uid);
-  if (!un) return;
-  const list = defOf(un.hero).quips && defOf(un.hero).quips[kind];
-  if (!list || !list.length) return;
-  const text = list[Math.floor(Math.random() * list.length)];
-  u.bubbles = (u.bubbles || []).filter((bb) => bb.uid !== uid || kind === 'ko');
-  u.bubbles.push({ uid, text, t: performance.now(), until: performance.now() + 1700, kind });
+// v0.28.2 mid-fight banter: short noir barks with cooldowns (see barks.js) so bubbles
+// show up across the fight without ever crowding the screen.
+const barkDir = Barks.createBarkDirector();
+let barkFight = null;
+function say(u, b, uid, kind, opts = {}) {
+  const un = b && b.units.find((x) => x.uid === uid);
+  if (!un) return null;
+  if (barkFight !== b) { barkFight = b; barkDir.reset(); u.barkLog = []; }
+  if (un.hp <= 0 && kind !== 'ko') return null;
+  let d = {};
+  try { d = defOf(un.hero) || {}; } catch {}
+  const pool = Barks.barkPool(un.hero, kind, un.side, d.species || '');
+  const now = performance.now();
+  const text = barkDir.pick(now, uid, kind, pool, opts.once);
+  if (!text) return null;
+  u.bubbles = (u.bubbles || []).filter((bb) => bb.uid !== uid && now < bb.until);
+  u.bubbles.push({ uid, text, t: now, until: now + 2100, kind, side: un.side });
+  u.barkLog = (u.barkLog || []).concat([{ uid, hero: un.hero, side: un.side, kind, text, turn: b.turn || 1 }]).slice(-60);
+  return text;
+}
+
+// Turn 2+ / turn 4+ escalation lines, once each per fight, spoken by whoever is acting.
+function escalateBark(u, b, uid) {
+  const turn = b.turn || 1;
+  if (turn >= 4) { if (say(u, b, uid, 'escalate', { once: 'esc4' })) return; }
+  if (turn >= 2) say(u, b, uid, 'escalate', { once: 'esc2' });
 }
 
 function koAt(b, x, y) {
@@ -1604,16 +1623,19 @@ function drawTags(g, q, bars, z) {
 
 // Speech bubbles for small units: compact, and laid out greedily so bunched quips stack
 // upward instead of overprinting each other (or the HP bars beneath them).
-function drawBubbles(g, q, z, now, avoid = []) {
+function drawBubbles(g, q, z, now, avoid = [], off = { x: 0, y: 0 }) {
   if (!q.length) return;
   const dpr = tDpr();
-  const fs = Math.max(9 * dpr, 5.8 * z);
-  const pad = fs * 0.55, th = fs * 1.6, gap = 2 * dpr;
+  const fs = Math.max(11 * dpr, 6.4 * z);
+  const pad = fs * 0.6, th = fs * 1.7, gap = 2 * dpr;
+  const CW = g.canvas ? g.canvas.width : 1e9, CH = g.canvas ? g.canvas.height : 1e9, edge = 4 * dpr;
+  // stay clear of the top status bar / portraits and the bottom action tray (same insets as safeRect)
+  const topEdge = 50 * dpr, botEdge = CH - 72 * dpr;
   g.save();
-  g.font = `600 ${Math.round(fs)}px Inter, sans-serif`;
+  g.font = `700 ${Math.round(fs)}px Inter, sans-serif`;
   g.textAlign = 'center';
   const boxes = q.map((it) => {
-    const tw = Math.min(170 * dpr, g.measureText(it.bub.text).width + pad * 2);
+    const tw = Math.min(230 * dpr, g.measureText(it.bub.text).width + pad * 2 + 4 * dpr);
     return { ...it, tw, bx: it.x - tw / 2, by: it.y - 5 * dpr - th };
   }).sort((a, c) => c.y - a.y); // nearest (lowest on screen) first keeps its spot
   const placed = [];
@@ -1626,6 +1648,16 @@ function drawBubbles(g, q, z, now, avoid = []) {
     }
     placed.push(bx);
   }
+  // keep every bubble inside the screen
+  // Bubbles are laid out in world space but clamped in SCREEN space (the camera offset is applied
+  // by the canvas transform), so they always stay clear of the top bar and the bottom tray.
+  const sx0 = off.x || 0, sy0 = off.y || 0;
+  for (const bx of placed) {
+    bx.bx = Math.max(edge - sx0, Math.min(CW - bx.tw - edge - sx0, bx.bx));
+    bx.by = Math.max(topEdge - sy0, Math.min(botEdge - th - sy0, bx.by));
+    // if the spot above the speaker is behind the top bar, drop the bubble just below the speaker
+    if (bx.y + sy0 - 5 * dpr - th < topEdge && bx.by + sy0 <= topEdge + 1) bx.by = Math.min(botEdge - th - sy0, bx.y + 34 * dpr);
+  }
   for (const it of placed) {
     const age = now - it.bub.t;
     const enter = Math.min(1, age / 160);
@@ -1635,16 +1667,27 @@ function drawBubbles(g, q, z, now, avoid = []) {
     g.save();
     g.globalAlpha = fade;
     // leader from the bubble down to the speaker (tail when unshifted)
-    g.strokeStyle = it.side === 'player' ? 'rgba(111,168,255,0.7)' : 'rgba(255,90,72,0.7)';
+    const enemy = it.side === 'enemy';
+    g.strokeStyle = enemy ? 'rgba(150,40,30,0.9)' : 'rgba(40,70,130,0.9)';
     g.lineWidth = 1 * dpr;
     if (base < it.y - 6 * dpr) { g.beginPath(); g.moveTo(cxp, base); g.lineTo(it.x, it.y - 1 * dpr); g.stroke(); }
     g.translate(cxp, base); g.scale(pop, pop);
-    g.fillStyle = 'rgba(14,12,10,0.94)';
-    g.lineWidth = 1.2 * dpr;
-    g.beginPath(); g.roundRect(-it.tw / 2, -th, it.tw, th, 4 * dpr); g.fill(); g.stroke();
+    // cream paper bubble with dark ink: easy to read (never light text on black)
+    g.fillStyle = enemy ? '#f3dfd2' : '#f7eedb';
+    g.lineWidth = 1.6 * dpr;
+    g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 4 * dpr; g.shadowOffsetY = 1.5 * dpr;
+    g.beginPath(); g.roundRect(-it.tw / 2, -th, it.tw, th, 5 * dpr); g.fill();
+    g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+    g.stroke();
+    // side stripe: blue for the crew, red for enemy gangs
+    g.save(); g.beginPath(); g.roundRect(-it.tw / 2, -th, it.tw, th, 5 * dpr); g.clip();
+    g.fillStyle = enemy ? '#b5382a' : '#2f5aa8';
+    g.fillRect(-it.tw / 2, -th, 3.2 * dpr, th);
+    g.restore();
+    g.fillStyle = enemy ? '#f3dfd2' : '#f7eedb';
     g.beginPath(); g.moveTo(-3 * dpr, 0); g.lineTo(3 * dpr, 0); g.lineTo(0, 4.5 * dpr); g.closePath(); g.fill();
-    g.fillStyle = '#f3e7c9';
-    g.fillText(it.bub.text, 0, -th * 0.3, it.tw - pad);
+    g.fillStyle = '#1d1712';
+    g.fillText(it.bub.text, 1.5 * dpr, -th * 0.3, it.tw - pad * 1.4);
     g.restore();
   }
   g.restore();
@@ -2354,7 +2397,7 @@ function draw(ctx) {
   for (const f of lateQ) f();
   if (pv) drawThreats(g, b, pv, z, now);
   drawTags(g, tagQ, barR, z);
-  drawBubbles(g, bubQ, z, now, barR.concat(tagQ));
+  drawBubbles(g, bubQ, z, now, barR.concat(tagQ), { x: offX, y: offY });
 
   // v0.22.2 aim line: shooter -> inspected rival, with a shield where the shot meets his cover (red when flanked)
   if (sel && sel.side === 'player' && u.inspect && b.status === 'active' && !u.busy) {
@@ -3018,6 +3061,7 @@ async function playEvents(ctx, events) {
       const start = ev.from || ev.path[0];
       Audio.play('move');
       say(u, b, ev.uid, 'move');
+      escalateBark(u, b, ev.uid);
       const mover = b.units.find((x) => x.uid === ev.uid);
       if (mover && ev.path.length) {
         const dest = ev.path[ev.path.length - 1];
@@ -3067,12 +3111,18 @@ async function playEvents(ctx, events) {
         Actors.playClip(att, melee ? 'melee' : 'shoot', melee ? { lunge: { x: tw.x - a.x, y: tw.y - a.y } } : {});
         if (ev.typ === 'overwatch' && ev.target) {
           Vfx.spawnCallout(Vfx.ensure(u), a.x * zz, (a.y - 30) * zz, 'OVERWATCH', 'overwatch');
-          Audio.play('overwatch');
+          Audio.play('overwatchAlert');
         }
-        if (melee) Audio.playShoot(att.hero, true);
+        const melProf = melee ? Audio.meleeProfileFor(T.melOf(att), ev.mode, att.hero) : null;
+        if (melee) Audio.playMelee(melProf, false); // swing through the air; the impact lands below
+        const gunProf = melee ? null : Audio.gunProfileFor(gun, ev.mode);
         if (ev.mode === 'maul') { Audio.play('maul'); Vfx.spawnCallout(Vfx.ensure(u), a.x * zz, (a.y - Actors.actorHeight(att.hero) - 22) * zz, 'MAUL', 'crit'); }
         if (SIGNATURE[ev.mode]) { Audio.play(SIGNATURE[ev.mode].sfx); Vfx.spawnCallout(Vfx.ensure(u), a.x * zz, (a.y - Actors.actorHeight(att.hero) - 22) * zz, SIGNATURE[ev.mode].word, 'crit'); }
-        say(u, b, ev.uid, 'shoot');
+        // banter: overwatch snap-shot, enemy taunts back, otherwise a firing line
+        if (ev.typ === 'overwatch' && ev.target) say(u, b, ev.uid, 'owfire');
+        else if (att.side === 'enemy' && Math.random() < 0.45) say(u, b, ev.uid, Math.random() < 0.5 ? 'taunt' : 'laugh');
+        else say(u, b, ev.uid, 'shoot');
+        escalateBark(u, b, ev.uid);
         // v0.26.7 Core rule: if the target is ALREADY comfortably inside the visible safe rect,
         // DO NOT pan or zoom the camera away from where the player is looking!
         // Only pan smoothly (zoom=1.0) when the target is off-screen or tucked behind HUD.
@@ -3106,7 +3156,7 @@ async function playEvents(ctx, events) {
           // v0.26.4 Technique #1, #2, #4, #5, #6: same-frame starburst muzzle flash, randomized tracers,
           // brass/red shell ejection, shooter recoil pushback, directional camera kick & layered pitch-varied crack+whiz
           const tFire = performance.now();
-          Audio.playGunShot(prof.tier, { burst: prof.burst, crit: ev.crit });
+          Audio.playGunShot(prof.tier, { burst: prof.burst, crit: ev.crit, profile: gunProf });
           Vfx.spawnShot(u.fx, gx, gy, tx, ty, zz, {
             hit: ev.hit, pellets: prof.pellets, burst: prof.burst,
             flashScale: prof.flashScale * (b.map.backdrop ? 1.65 : 1), width: prof.width * (b.map.backdrop ? 1.55 : 1), smoke: prof.smoke,
@@ -3122,8 +3172,10 @@ async function playEvents(ctx, events) {
           const tHit = performance.now();
           u.camHoldUntil = Math.max(u.camHoldUntil || 0, tHit + Math.round((ev.ko ? 880 : 620) / Math.max(1, SPEED)));
           u.shake = Math.max(u.shake || 0, melee ? (ev.crit ? 12 : 8) : prof.shake);
-          if (melee) Audio.play('hit');
-          else Audio.playHitThud(prof.tier, ev.crit, ev.ko);
+          if (melee) Audio.playMelee(melProf, true);
+          else Audio.playHitThud(gunProf || prof.tier, ev.crit, 0);
+          if (ev.crit && !ev.ko) Audio.play('crit');
+          if (ev.ko) Audio.playKo();
           // v0.26.4 Technique #7: crisp hit-stop freeze frame (scaled by SPEED so fast/test mode never stalls)
           const stopMs = Math.round((ev.ko ? prof.killStop : ev.crit ? 95 : 55) / Math.max(1, SPEED));
           u.hitstop = tHit + stopMs;
@@ -3170,7 +3222,18 @@ async function playEvents(ctx, events) {
           // Callout word above the head, damage number lower and off to the side so they never overprint.
           Vfx.spawnCallout(u.fx, tx, (tw.y - tH - 22) * zz, ev.crit ? 'CRIT' : 'HIT', ev.crit ? 'crit' : 'hit');
           u.floats.push({ t: performance.now(), x: tx + fac * 13 * zz, y: (tw.y - tH * 0.7) * zz, z0: zz, text: ev.crit ? `-${ev.dmg}!` : `-${ev.dmg}`, heal: 0, crit: ev.crit, dmg: 1 });
-          if (ev.ko) say(u, b, ev.target, 'ko');
+          if (ev.ko) {
+            say(u, b, ev.target, 'ko');
+            setTimeout(() => say(u, b, ev.uid, att.side === 'enemy' && Math.random() < 0.5 ? 'laugh' : 'kill'), 650 / Math.max(1, SPEED));
+          } else if (ev.crit) {
+            say(u, b, ev.uid, att.side === 'enemy' && Math.random() < 0.4 ? 'laugh' : 'crit');
+          }
+          // the one taking the hit: hurt line, or a low-HP line under half health
+          if (ev.hit && !ev.ko && def.hp > 0) {
+            const lowNow = def.hp <= (def.maxHp || def.hp) * 0.5;
+            setTimeout(() => say(u, b, def.uid, lowNow ? 'low' : (ev.flanked ? 'flank' : 'hurt')), 420 / Math.max(1, SPEED));
+          }
+          if (ev.bleed && !ev.ko) Audio.play('bleed');
           if (ev.unhide) statusPop(u, att, 'REVEALED', 100);
           // v0.17: say when armour (or a shield, hide or a bodyguard) soaked part of the blow
           if (ev.blocked) Vfx.spawnCallout(u.fx, tx - fac * 18 * zz, (tw.y - tH * 0.35) * zz, `ARMOUR −${ev.blocked}`, 'armour');
@@ -3207,7 +3270,11 @@ async function playEvents(ctx, events) {
           await wait(Math.max(0, u.hitstop - performance.now() + 40));
         } else {
           if (!melee) Audio.playRicochet();
+          else Audio.playMelee(melProf, false);
           Vfx.spawnCallout(u.fx, tx, (tw.y - tH - 22) * zz, 'MISS', 'miss');
+          // miss: the shooter grumbles, or the target calls out a flank / close call
+          if (Math.random() < 0.55) say(u, b, ev.uid, 'miss');
+          else say(u, b, ev.target, ev.flanked ? 'flank' : 'miss');
         }
         await wait(att.side === 'enemy' ? 190 : 240);
       }
@@ -3280,16 +3347,21 @@ async function playEvents(ctx, events) {
     if (ev.typ === 'status') {
       const su = b.units.find((x) => x.uid === ev.uid);
       if (su) triggerStatusAnim(u, su, ev.status, ev.label, 0);
+      // v0.28.2 status trigger sounds
+      if (ev.status === 'burning') Audio.play('burn');
+      else if (ev.status === 'venom' || ev.status === 'poisoned') Audio.play('poison');
+      else if (ev.status === 'bleeding' || ev.status === 'bleed') Audio.play('bleed');
+      else if (ev.status === 'staggered' || ev.status === 'blinded') Audio.play('stagger');
     }
-    if (ev.typ === 'dot' || ev.typ === 'bleed') {
+    if (ev.typ === 'dot' || ev.typ === 'bleed' || ev.typ === 'venom') {
       const bu = b.units.find((x) => x.uid === ev.uid);
       if (bu && u.cam) {
         const q = toWorld(bu.x, bu.y), zz = u.cam.z;
         const bodyY = (q.y - Actors.actorHeight(bu.hero) * 0.52) * zz;
-        const kind = ev.kind || 'bleed';
+        const kind = ev.kind || (ev.typ === 'venom' ? 'venom' : 'bleed');
         const dmg = ev.dmg || 1;
         const fcol = BODY_FLASH_STATUS[kind] || '#ff2c2c';
-        Audio.play('bleed');
+        Audio.play(kind === 'burning' ? 'burn' : kind === 'venom' ? 'poison' : 'bleed');
         const lbl = kind === 'burning' ? `-${dmg} burn` : kind === 'venom' ? `-${dmg} poison` : `-${dmg} bleed`;
         u.floats.push({ t: performance.now(), x: q.x * zz, y: (q.y - Actors.actorHeight(bu.hero) * 0.72) * zz, z0: zz, text: lbl, heal: 0, dmg: 1 });
         if (kind === 'burning') Vfx.spawnFlameBurst(Vfx.ensure(u), q.x * zz, bodyY, zz, 13);
@@ -3297,6 +3369,8 @@ async function playEvents(ctx, events) {
         else Vfx.spawnBleedLeak(Vfx.ensure(u), q.x * zz, bodyY, q.y * zz, zz, 14);
         const a = Actors.ensureAnim(bu); a.flash = 1.0; a.flashCol = fcol;
         Actors.playClip(bu, bu.hp <= 0 ? 'ko' : 'hit', { flashCol: fcol });
+        if (bu.hp <= 0) { Audio.playKo(); say(u, b, ev.uid, 'ko'); }
+        else if (bu.hp <= (bu.maxHp || bu.hp) * 0.5) say(u, b, ev.uid, 'low');
         await wait(320);
       }
     }
@@ -3315,7 +3389,8 @@ async function playEvents(ctx, events) {
       if (def) {
         const t = toWorld(def.x, def.y);
         u.floats.push({ t: performance.now(), x: t.x * u.cam.z, y: (t.y - Actors.actorHeight(def.hero) * 0.7) * u.cam.z, text: `+${ev.heal}`, heal: 1, z0: u.cam.z });
-        Audio.play('collect');
+        Audio.play('heal');
+        say(u, b, ev.target, 'heal');
         await wait(280);
       }
     }
@@ -3328,7 +3403,7 @@ async function playEvents(ctx, events) {
         Actors.playClip(def, 'revive');
         const medic = b.units.find((x) => x.uid === ev.uid);
         if (medic) Actors.playClip(medic, 'ability');
-        Audio.play('collect');
+        Audio.play('heal');
         await wait(280);
       }
     }
@@ -3368,6 +3443,10 @@ async function playEvents(ctx, events) {
         Vfx.spawnCallout(fx, p0.x * u.cam.z, (p0.y - 70) * u.cam.z, `CHAIN ×${u.chainN}`, 'crit');
       }
       Audio.play('explosion');
+      {
+        const near = (b.units || []).filter((q) => q.hp > 0).sort((q, r) => Math.hypot(q.x - spots[0].x, q.y - spots[0].y) - Math.hypot(r.x - spots[0].x, r.y - spots[0].y))[0];
+        if (near) setTimeout(() => say(u, b, near.uid, 'boom'), 380 / Math.max(1, SPEED));
+      }
       await wait(u.chainN > 1 ? 380 : 280);
     }
     if (ev.typ === 'boomhit') {
@@ -3376,13 +3455,16 @@ async function playEvents(ctx, events) {
         const t = toWorld(un.x, un.y);
         u.floats.push({ t: performance.now(), x: t.x * u.cam.z, y: (t.y - Actors.actorHeight(un.hero) * 0.7) * u.cam.z, text: `-${ev.dmg}`, heal: 0, dmg: 1, z0: u.cam.z });
         Actors.playClip(un, un.hp <= 0 ? 'ko' : 'hit');
-        if (un.hp <= 0) say(u, b, ev.uid, 'ko');
+        Audio.playHitThud('heavy', 0, 0);
+        if (un.hp <= 0) { say(u, b, ev.uid, 'ko'); Audio.playKo(); }
+        else if (un.hp <= (un.maxHp || un.hp) * 0.5) say(u, b, ev.uid, 'low');
         u.hitstop = performance.now() + 70;
         u.shake = Math.max(u.shake, 10);
       }
     }
     if (ev.typ === 'overwatch' && !ev.target) {
       Audio.play('overwatch');
+      say(u, b, ev.uid, 'overwatch');
       const ow = b.units.find((x) => x.uid === ev.uid);
       if (ow) { Actors.playClip(ow, 'ability'); await wait(260); }
     }
@@ -3443,6 +3525,7 @@ async function playV019(ctx, u, b, ev, wait, cv) {
     if (h) Vfx.spawnLob(fx, h.fx, h.body, p.x * z, (p.y - 4) * z, z);
     await wait(300);
     Audio.play('explosion');
+    Audio.play('blind');
     Vfx.spawnFlashbang(fx, p.x * z, (p.y - 6) * z, z, ev.radius || 1);
     u.whiteout = { t0: performance.now(), until: performance.now() + 380 };
     u.shake = Math.max(u.shake || 0, 7);
@@ -3466,7 +3549,7 @@ async function playV019(ctx, u, b, ev, wait, cv) {
   if (ev.typ === 'trap') {
     const v = by; if (!v) return;
     const h = head(v);
-    Audio.play('hit'); u.shake = Math.max(u.shake || 0, 8);
+    Audio.play('stagger'); u.shake = Math.max(u.shake || 0, 8);
     Vfx.spawnSnap(fx, h.fx, h.fy, z);
     Vfx.spawnCallout(fx, h.x, h.y, 'TRIPWIRE', 'crit');
     u.floats.push({ t: performance.now(), x: h.fx, y: h.body, z0: z, text: `-${ev.dmg}`, heal: 0, dmg: 1 });
@@ -3475,7 +3558,7 @@ async function playV019(ctx, u, b, ev, wait, cv) {
     await wait(480); return;
   }
   if (ev.typ === 'stim' || ev.typ === 'resupply') {
-    call(by, ev.typ === 'stim' ? 'STIM SHOT' : 'RESUPPLY', 'overwatch'); Audio.play(ev.typ === 'stim' ? 'secondwind' : 'collect');
+    call(by, ev.typ === 'stim' ? 'STIM SHOT' : 'RESUPPLY', 'overwatch'); Audio.play(ev.typ === 'stim' ? 'secondwind' : 'heal');
     if (tg) {
       const h = head(tg);
       if (ev.typ === 'stim') { Vfx.spawnStim(fx, h.fx, h.body, z); if (ev.heal) u.floats.push({ t: performance.now() + 120, x: h.fx, y: h.body, z0: z, text: `+${ev.heal}`, heal: 1 }); statusPop(u, tg, 'STIMMED', 260); }
