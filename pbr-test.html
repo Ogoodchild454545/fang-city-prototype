@@ -19,43 +19,44 @@
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #07090d; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f2e8d5; touch-action: none; }
   #cv { display: block; width: 100%; height: 100%; }
 
-  .hud-tl {
-    position: fixed; top: var(--sat); left: var(--sal); z-index: 10;
-    display: flex; align-items: center; gap: 8px; pointer-events: none;
+  .hud-top {
+    position: fixed; top: var(--sat); left: var(--sal); right: var(--sar); z-index: 12;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    pointer-events: none;
   }
+  .hud-tl, .hud-tc, .hud-tr { display: flex; align-items: center; gap: 5px; }
+  .hud-tc, .hud-tr { pointer-events: auto; }
   .badge {
-    background: rgba(10, 12, 16, 0.78); border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(10, 12, 16, 0.80); border: 1px solid rgba(255,255,255,0.14);
     border-left: 3px solid var(--red); border-radius: 999px;
-    padding: 5px 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+    padding: 4px 10px; font-size: 10px; font-weight: 700; letter-spacing: 0.07em;
     text-transform: uppercase; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.45); white-space: nowrap;
   }
   .badge span { color: var(--gold); }
   .fps {
     background: rgba(10, 12, 16, 0.78); border: 1px solid rgba(255,255,255,0.12);
-    border-radius: 999px; padding: 5px 10px; font-size: 11px; font-weight: 700;
-    font-variant-numeric: tabular-nums; color: #8de6a4;
+    border-radius: 999px; padding: 4px 8px; font-size: 10px; font-weight: 700;
+    font-variant-numeric: tabular-nums; color: #8de6a4; white-space: nowrap;
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
-
-  .hud-tr {
-    position: fixed; top: var(--sat); right: var(--sar); z-index: 10;
-    display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
-  }
   .pill-row {
-    display: flex; align-items: center; gap: 5px;
-    background: rgba(10, 12, 16, 0.82); border: 1px solid rgba(255,255,255,0.14);
-    border-radius: 12px; padding: 4px;
+    display: flex; align-items: center; gap: 4px;
+    background: rgba(10, 12, 16, 0.84); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 11px; padding: 3px;
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.5);
   }
   .pill-row.collapsed .ctrl-btn { display: none; }
-  .ctrl-btn, .toggle-btn {
-    appearance: none; border: 1px solid rgba(255,255,255,0.1);
-    background: rgba(255,255,255,0.05); color: #e8decb;
-    border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 700;
-    letter-spacing: 0.04em; cursor: pointer; white-space: nowrap;
+  .map-btn, .ctrl-btn, .toggle-btn {
+    appearance: none; border: 1px solid rgba(255,255,255,0.09);
+    background: rgba(255,255,255,0.04); color: #e8decb;
+    border-radius: 7px; padding: 5px 8px; font-size: 10px; font-weight: 700;
+    letter-spacing: 0.03em; cursor: pointer; white-space: nowrap;
     transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .map-btn.on {
+    background: rgba(217, 56, 46, 0.28); border-color: rgba(235, 86, 74, 0.85); color: #ffd4cf;
   }
   .ctrl-btn.on {
     background: rgba(224, 165, 38, 0.22); border-color: rgba(224, 165, 38, 0.75); color: #ffe59e;
@@ -63,17 +64,17 @@
   .ctrl-btn.cyan.on {
     background: rgba(72, 214, 240, 0.2); border-color: rgba(72, 214, 240, 0.75); color: #b8f3ff;
   }
-  .toggle-btn { padding: 6px 9px; color: #c7bca6; }
+  .toggle-btn { padding: 5px 8px; color: #c7bca6; }
   .hud-bl {
     position: fixed; bottom: var(--sab); left: var(--sal); z-index: 10;
-    pointer-events: none; font-size: 11px; color: rgba(242,232,213,0.68);
-    background: rgba(10, 12, 16, 0.65); border: 1px solid rgba(255,255,255,0.08);
+    pointer-events: none; font-size: 10.5px; color: rgba(242,232,213,0.72);
+    background: rgba(10, 12, 16, 0.68); border: 1px solid rgba(255,255,255,0.09);
     border-radius: 999px; padding: 4px 11px; backdrop-filter: blur(6px);
   }
   .hud-bl b { color: var(--gold); }
-  @media (max-width: 720px) {
-    .badge { font-size: 10px; padding: 4px 9px; }
-    .ctrl-btn, .toggle-btn { font-size: 10px; padding: 5px 8px; }
+  @media (max-width: 760px) {
+    .badge { display: none; }
+    .map-btn, .ctrl-btn, .toggle-btn { font-size: 9.5px; padding: 4px 6px; }
   }
 </style>
 <script type="importmap">
@@ -88,22 +89,31 @@
 <body>
 <canvas id="cv"></canvas>
 
-<div class="hud-tl">
-  <div class="badge">Fang City · <span>3D WebGL PBR</span></div>
-  <div class="fps" id="fps">-- FPS</div>
-</div>
-
-<div class="hud-tr">
-  <div class="pill-row" id="ctrlPill">
-    <button class="ctrl-btn on" id="btnWeather" data-mode="storm">Storm</button>
-    <button class="ctrl-btn cyan on" id="btnBloom">Bloom: On</button>
-    <button class="ctrl-btn cyan on" id="btnDisp">Displacement: ON</button>
-    <button class="ctrl-btn on" id="btnCam">Wartales Close</button>
-    <button class="toggle-btn" id="btnFold" title="Collapse controls">✕</button>
+<div class="hud-top">
+  <div class="hud-tl">
+    <div class="badge">Fang City · <span>3D PBR</span></div>
+    <div class="fps" id="fps">-- FPS</div>
+  </div>
+  <div class="hud-tc">
+    <div class="pill-row" id="mapPill">
+      <button class="map-btn on" data-map="docklands">Docklands</button>
+      <button class="map-btn" data-map="canal">Canal Lock</button>
+      <button class="map-btn" data-map="clinic">Alley Clinic</button>
+      <button class="map-btn" data-map="scrapyard">Scrapyard</button>
+    </div>
+  </div>
+  <div class="hud-tr">
+    <div class="pill-row" id="ctrlPill">
+      <button class="ctrl-btn on" id="btnWeather" data-mode="storm">Storm</button>
+      <button class="ctrl-btn cyan on" id="btnBloom">Bloom</button>
+      <button class="ctrl-btn cyan on" id="btnDisp">Disp: ON</button>
+      <button class="ctrl-btn on" id="btnCam">Close</button>
+      <button class="toggle-btn" id="btnFold" title="Collapse controls">✕</button>
+    </div>
   </div>
 </div>
 
-<div class="hud-bl">Drag to orbit · Pinch to zoom · <b>Real PBR + Painted Figurines</b></div>
+<div class="hud-bl" id="mapCaption"><b>Docklands</b> · Wet Displaced Tarmac · Puddle Basins · Corrugated PBR</div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -597,220 +607,969 @@ function createNeonSign(text, colorHex, w = 2.6, h = 0.78) {
   return mesh;
 }
 
-// ---------- Ground, Wet Puddles & Tactical Grid ----------
-const tarmac = createWetTarmacPBR();
-const DISP_SCALE = 0.20;
-const DISP_BIAS = -0.105; // nominal asphalt (~0.54) sits right at y ≈ 0.00; puddle basins dip to -0.095
-const groundMat = new THREE.MeshStandardMaterial({
-  map: tarmac.map,
-  normalMap: tarmac.normalMap,
-  roughnessMap: tarmac.roughnessMap,
-  displacementMap: tarmac.displacementMap,
-  displacementScale: DISP_SCALE,
-  displacementBias: DISP_BIAS,
-  normalScale: new THREE.Vector2(1.35, 1.35),
-  roughness: 0.92,
-  metalness: 0.16,
-  envMapIntensity: 1.55,
-});
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(28, 24, 144, 128), groundMat);
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
-scene.add(ground);
 
-// Flat reflective water plane sitting inside the real 3D displaced puddle basins
-const rippleNormal1 = createRippleNormalMap();
-rippleNormal1.repeat.set(9, 8);
-const puddleMat = new THREE.MeshPhysicalMaterial({
-  color: new THREE.Color(0x070b13),
-  roughness: 0.11,
-  metalness: 0.20,
-  clearcoat: 0.90,
-  clearcoatRoughness: 0.12,
-  normalMap: rippleNormal1,
-  normalScale: new THREE.Vector2(0.32, 0.32),
-  envMapIntensity: 1.65,
-  transparent: true,
-  opacity: 0.86,
-  depthWrite: false,
-});
-// Water plane sits at y = -0.026 so it naturally pools ONLY inside the sunken 3D tarmac dips
-const waterPlane = new THREE.Mesh(new THREE.PlaneGeometry(26, 22), puddleMat);
-waterPlane.rotation.x = -Math.PI / 2;
-waterPlane.position.y = -0.026;
-waterPlane.receiveShadow = true;
-scene.add(waterPlane);
-
-// Subtle Tactical Grid (10x8 tiles, 1.5m each)
-const TILE = 1.5;
-const gridGroup = new THREE.Group();
-const gridLines = [];
-for (let i = -5; i <= 5; i++) {
-  gridLines.push(i * TILE, 0.038, -4 * TILE, i * TILE, 0.038, 4 * TILE);
-}
-for (let j = -4; j <= 4; j++) {
-  gridLines.push(-5 * TILE, 0.038, j * TILE, 5 * TILE, 0.038, j * TILE);
-}
-const gridGeo = new THREE.BufferGeometry();
-gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridLines, 3));
-const gridMesh = new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: 0x6ea8e8, transparent: true, opacity: 0.15 }));
-gridGroup.add(gridMesh);
-
-// Blue movement range tiles around Rook (-1.5, 0.75)
-const moveTileGeo = new THREE.PlaneGeometry(TILE - 0.09, TILE - 0.09);
-const moveTileMat = new THREE.MeshBasicMaterial({ color: 0x3b8dff, transparent: true, opacity: 0.14, depthWrite: false });
-[[-2, 1], [-1, 1], [0, 1], [-2, 0], [-1, 0], [0, 0], [-1, 2], [0, 2]].forEach(([gx, gz]) => {
-  const m = new THREE.Mesh(moveTileGeo, moveTileMat);
-  m.rotation.x = -Math.PI / 2;
-  m.position.set((gx + 0.5) * TILE, 0.036, (gz + 0.5) * TILE);
-  gridGroup.add(m);
-});
-scene.add(gridGroup);
-
-// ---------- Docklands / Neon Alley 3D Props ----------
-const brickMat = createBrickWallPBR();
-const backWall = new THREE.Mesh(new THREE.BoxGeometry(18, 5.4, 0.7), brickMat);
-backWall.position.set(-1.5, 2.7, -6.3);
-backWall.castShadow = true; backWall.receiveShadow = true;
-scene.add(backWall);
-
-// Corrugated Shipping Containers
-const cRed = createContainerPBR('#5a201c', 'MARROW BAY');
-const cTeal = createContainerPBR('#1d3b42', 'GREYWATER');
-const cOlive = createContainerPBR('#2c3926', 'NORDHAVN');
-
-const cont1 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.35, 2.1), cRed);
-cont1.position.set(5.4, 1.18, -3.5);
-cont1.rotation.y = -0.14;
-cont1.castShadow = true; cont1.receiveShadow = true;
-scene.add(cont1);
-
-const cont2 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.35, 2.1), cTeal);
-cont2.position.set(5.5, 3.53, -3.55);
-cont2.rotation.y = -0.10;
-cont2.castShadow = true; cont2.receiveShadow = true;
-scene.add(cont2);
-
-const cont3 = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.35, 2.05), cOlive);
-cont3.position.set(-6.0, 1.18, -2.1);
-cont3.rotation.y = Math.PI * 0.48;
-cont3.castShadow = true; cont3.receiveShadow = true;
-scene.add(cont3);
-
-// Cover Crates, Road Barriers & Explosive Red Barrel
-const crateMat = createCratePBR();
-[
-  [0.0, 0.46, -0.75, 0.92, 0.92, 0.92, 0.08],
-  [0.95, 0.38, -0.82, 0.76, 0.76, 0.76, -0.12],
-  [0.18, 1.25, -0.78, 0.66, 0.66, 0.66, 0.25],
-  [-3.2, 0.44, 1.8, 0.88, 0.88, 0.88, 0.2],
-].forEach(([x, y, z, w, h, d, ry]) => {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), crateMat);
-  m.position.set(x, y, z); m.rotation.y = ry;
-  m.castShadow = true; m.receiveShadow = true;
-  scene.add(m);
-});
-
-const barrierMat = createBarrierPBR();
-[
-  [-1.6, 0.42, -1.65, 1.9, 0.84, 0.38, 0.06],
-  [2.6, 0.42, 1.55, 1.9, 0.84, 0.38, -0.35],
-].forEach(([x, y, z, w, h, d, ry]) => {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), barrierMat);
-  m.position.set(x, y, z); m.rotation.y = ry;
-  m.castShadow = true; m.receiveShadow = true;
-  scene.add(m);
-});
-
-// Explosive Red Barrel (glossy painted steel)
-const barrelMat = new THREE.MeshStandardMaterial({ color: 0x9c1c18, roughness: 0.32, metalness: 0.62 });
-const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.94, 18), barrelMat);
-barrel.position.set(2.35, 0.47, -1.55);
-barrel.castShadow = true; barrel.receiveShadow = true;
-scene.add(barrel);
-
-// ---------- Emissive Neon Signs & Sodium Street Lamps ----------
-const signFang = createNeonSign('FANG CITY', '#ff2d68', 3.4, 0.95);
-signFang.position.set(-0.6, 3.65, -5.9);
-scene.add(signFang);
-
-const signPawn = createNeonSign('PAWN', '#26e2ff', 1.9, 0.68);
-signPawn.position.set(-4.3, 2.75, -5.9);
-scene.add(signPawn);
-
-const signOpen = createNeonSign('OPEN', '#ffaa2b', 1.35, 0.52);
-signOpen.position.set(2.4, 2.55, -5.9);
-scene.add(signOpen);
-
-// Street Lamp Posts with Volumetric Light Cones
+// ---------- Shared Volumetric Cone Shader & Lamp Builder ----------
 const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.45, metalness: 0.78 });
-const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffa63a, emissiveIntensity: 3.4 });
-const coneMat = new THREE.ShaderMaterial({
-  transparent: true,
-  depthWrite: false,
-  blending: THREE.AdditiveBlending,
-  side: THREE.FrontSide,
-  uniforms: {
-    uColor: { value: new THREE.Color(0xffb45c) },
-    uOpacity: { value: 0.085 },
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    varying vec3 vNormalView;
-    varying vec3 vViewDir;
-    void main() {
-      vUv = uv;
-      vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-      vNormalView = normalize(normalMatrix * normal);
-      vViewDir = normalize(-mvPos.xyz);
-      gl_Position = projectionMatrix * mvPos;
-    }
-  `,
-  fragmentShader: `
-    uniform vec3 uColor;
-    uniform float uOpacity;
-    varying vec2 vUv;
-    varying vec3 vNormalView;
-    varying vec3 vViewDir;
-    void main() {
-      // Smooth vertical fade: 0 at ground (vUv.y=0), soft peak near lamp, 0 at top cap (vUv.y=1)
-      float vert = smoothstep(0.0, 0.34, vUv.y) * smoothstep(1.0, 0.88, vUv.y) * pow(vUv.y, 1.35);
-      // Soft silhouette/fresnel edge fade so there are zero hard triangle edges
-      float edge = pow(clamp(abs(dot(normalize(vNormalView), normalize(vViewDir))), 0.0, 1.0), 2.3);
-      float a = vert * edge * uOpacity;
-      gl_FragColor = vec4(uColor * a, a);
-    }
-  `,
-});
+function makeVolumetricConeMat(colorHex, opacity = 0.085) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.FrontSide,
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uOpacity: { value: opacity },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormalView = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        float vert = smoothstep(0.0, 0.34, vUv.y) * smoothstep(1.0, 0.88, vUv.y) * pow(vUv.y, 1.35);
+        float edge = pow(clamp(abs(dot(normalize(vNormalView), normalize(vViewDir))), 0.0, 1.0), 2.3);
+        float a = vert * edge * uOpacity;
+        gl_FragColor = vec4(uColor * a, a);
+      }
+    `,
+  });
+}
 
-function addStreetLamp(x, z, armDirX = 1) {
+function addStreetLampTo(parent, x, z, armDirX = 1, colorHex = 0xffa43c, coneHex = 0xffb45c, coneOp = 0.085, height = 5.2, intensity = 22) {
   const g = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 5.2, 10), poleMat);
-  pole.position.set(0, 2.6, 0); pole.castShadow = true; g.add(pole);
+  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff4d8, emissive: colorHex, emissiveIntensity: 3.4 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, height, 10), poleMat);
+  pole.position.set(0, height * 0.5, 0); pole.castShadow = true; g.add(pole);
   const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.08), poleMat);
-  arm.position.set(armDirX * 0.5, 5.12, 0); g.add(arm);
+  arm.position.set(armDirX * 0.5, height - 0.08, 0); g.add(arm);
   const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.22), bulbMat);
-  bulb.position.set(armDirX * 0.95, 5.04, 0); g.add(bulb);
+  bulb.position.set(armDirX * 0.95, height - 0.16, 0); g.add(bulb);
 
-  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 2.85, 5.0, 32, 1, true), coneMat);
-  cone.position.set(armDirX * 0.95, 2.52, 0); g.add(cone);
+  const coneMat = makeVolumetricConeMat(coneHex, coneOp);
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 2.95, height - 0.2, 32, 1, true), coneMat);
+  cone.position.set(armDirX * 0.95, (height - 0.2) * 0.5, 0); g.add(cone);
 
-  const spot = new THREE.SpotLight(0xffa43c, 22, 15, Math.PI * 0.34, 0.65, 1.5);
-  spot.position.set(armDirX * 0.95, 4.95, 0);
+  const spot = new THREE.SpotLight(colorHex, intensity, 16, Math.PI * 0.36, 0.65, 1.45);
+  spot.position.set(armDirX * 0.95, height - 0.25, 0);
   spot.target.position.set(armDirX * 0.95, 0, 0.2);
   spot.castShadow = true;
   spot.shadow.mapSize.set(1024, 1024);
   spot.shadow.bias = -0.0006;
   g.add(spot); g.add(spot.target);
   g.position.set(x, 0, z);
-  scene.add(g);
+  parent.add(g);
   return spot;
 }
-addStreetLamp(-5.2, 0.8, 1);
-addStreetLamp(5.1, -0.6, -1);
 
-// ---------- Multi-Light Noir Rig ----------
-const hemi = new THREE.HemisphereLight(0x4b6a9c, 0x11131a, 0.55);
+// Shared Reusable Textures / Materials
+const rippleNormal1 = createRippleNormalMap();
+rippleNormal1.repeat.set(9, 8);
+const brickMatShared = createBrickWallPBR();
+const crateMatShared = createCratePBR();
+const barrierMatShared = createBarrierPBR();
+
+// ---------- Additional Procedural PBR Builders for New Maps ----------
+function createCobbleQuayPBR() {
+  const S = 512;
+  const [ac, ag] = makeCanvas(S, S);
+  const [hc, hg] = makeCanvas(S, S);
+  const [rc, rg] = makeCanvas(S, S);
+  const aImg = ag.createImageData(S, S), hImg = hg.createImageData(S, S), rImg = rg.createImageData(S, S);
+  const aD = aImg.data, hD = hImg.data, rD = rImg.data;
+
+  for (let py = 0; py < S; py++) {
+    const v = py / S;
+    const wz = (v - 0.5) * 16; // quay plane Z span
+    for (let px = 0; px < S; px++) {
+      const u = px / S;
+      const wx = (u - 0.5) * 28;
+      // Cobblestone grid with staggered rows
+      const row = Math.floor(v * 26);
+      const cu = (u * 38 + (row % 2) * 0.5) % 1;
+      const cv = (v * 26) % 1;
+      const edgeX = Math.min(cu, 1 - cu);
+      const edgeY = Math.min(cv, 1 - cv);
+      const joint = Math.min(edgeX * 6.5, edgeY * 5.0);
+      const stoneMask = Math.min(1, Math.max(0, (joint - 0.08) * 3.5));
+
+      const nCoarse = fbm2(u * 8 + 2.1, v * 6 + 4.3, 3);
+      const nMed = fbm2(u * 28 + 9.2, v * 22 + 1.4, 3);
+      const nFine = vnoise2(u * 120, v * 90);
+
+      // Height: raised cobbles + sunken mortar seams + wet moss near quay edge (v > 0.72)
+      let h = 0.28 + stoneMask * (0.34 + (nMed - 0.5) * 0.14) + (nCoarse - 0.5) * 0.18 + (nFine - 0.5) * 0.06;
+      // Subtle puddle dip near quay centre
+      const pd = Math.hypot((wx + 1.2) / 3.4, (wz - 1.5) / 2.2);
+      const wetPool = Math.max(0, 1 - pd);
+      h -= wetPool * wetPool * 0.22;
+      h = Math.max(0.05, Math.min(0.95, h));
+
+      const moss = (1 - stoneMask) * (0.35 + 0.65 * Math.max(0, v - 0.55) * 2.2) * nCoarse;
+      let ar = (24 + stoneMask * 20 + (nMed - 0.5) * 14 + (nFine - 0.5) * 10) * (1 - wetPool * 0.35);
+      let agC = (28 + stoneMask * 21 + moss * 34 + (nFine - 0.5) * 10) * (1 - wetPool * 0.32);
+      let ab = (34 + stoneMask * 24 + (nFine - 0.5) * 12) * (1 - wetPool * 0.28);
+
+      let rough = 0.22 + stoneMask * 0.36 - wetPool * 0.32 - (v > 0.78 ? 0.15 : 0);
+      rough = Math.max(0.06, Math.min(0.84, rough));
+
+      const idx = (py * S + px) * 4;
+      aD[idx] = Math.min(90, Math.max(8, ar)); aD[idx+1] = Math.min(95, Math.max(10, agC)); aD[idx+2] = Math.min(105, Math.max(12, ab)); aD[idx+3] = 255;
+      const hb = Math.round(h * 255); hD[idx] = hD[idx+1] = hD[idx+2] = hb; hD[idx+3] = 255;
+      const rb = Math.round(rough * 255); rD[idx] = rD[idx+1] = rD[idx+2] = rb; rD[idx+3] = 255;
+    }
+  }
+  ag.putImageData(aImg, 0, 0); hg.putImageData(hImg, 0, 0); rg.putImageData(rImg, 0, 0);
+  const map = new THREE.CanvasTexture(ac); map.colorSpace = THREE.SRGBColorSpace;
+  const displacementMap = new THREE.CanvasTexture(hc);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  const normalMap = heightToNormal(hc, 3.6);
+  normalMap.wrapS = normalMap.wrapT = THREE.ClampToEdgeWrapping;
+  return { map, displacementMap, roughnessMap, normalMap };
+}
+
+function createAlleyConcretePBR() {
+  const S = 512;
+  const [ac, ag] = makeCanvas(S, S);
+  const [hc, hg] = makeCanvas(S, S);
+  const [rc, rg] = makeCanvas(S, S);
+  const aImg = ag.createImageData(S, S), hImg = hg.createImageData(S, S), rImg = rg.createImageData(S, S);
+  const aD = aImg.data, hD = hImg.data, rD = rImg.data;
+  const basins = [
+    { x: -1.4, z: 0.9, rx: 2.3, rz: 1.4, d: 0.38 },
+    { x: 2.2, z: -0.6, rx: 2.1, rz: 1.5, d: 0.36 },
+    { x: 0.0, z: 3.1, rx: 2.6, rz: 1.3, d: 0.38 },
+  ];
+  for (let py = 0; py < S; py++) {
+    const v = py / S, wz = (v - 0.5) * 22;
+    for (let px = 0; px < S; px++) {
+      const u = px / S, wx = (u - 0.5) * 24;
+      const c = fbm2(u * 7 + 5.1, v * 7 + 2.2, 3);
+      const m = fbm2(u * 25 + 1.3, v * 25 + 8.7, 3);
+      const f = vnoise2(u * 130, v * 130);
+      let h = 0.55 + (c - 0.5) * 0.20 + (m - 0.5) * 0.14 + (f - 0.5) * 0.08;
+      // Concrete slab seams + diagonal cracks
+      const sx = Math.abs(((wx + 12) % 3.0) - 1.5);
+      const sz = Math.abs(((wz + 11) % 3.0) - 1.5);
+      if (sx < 0.04 || sz < 0.04) h -= 0.11;
+      const cr = Math.abs(fbm2(u * 16 + 13.0, v * 16 + 4.0, 3) - 0.5);
+      if (cr < 0.014) h -= (0.014 - cr) * 16;
+
+      let bf = 0;
+      for (const b of basins) {
+        const d2 = ((wx - b.x)/b.rx)**2 + ((wz - b.z)/b.rz)**2 + (c - 0.5) * 0.32;
+        if (d2 < 1.1) {
+          const t = Math.max(0, 1 - d2 / 1.1);
+          const bowl = t * t * (3 - 2 * t);
+          h -= bowl * b.d;
+          bf = Math.max(bf, bowl);
+        }
+      }
+      h = Math.max(0.05, Math.min(0.95, h));
+      const wet = 1 - bf * 0.45;
+      const base = (31 + (m - 0.5) * 18 + (f - 0.5) * 14 + (h - 0.55) * 24) * wet;
+      let rough = 0.48 + (h - 0.48) * 0.75;
+      if (bf > 0.22) rough = Math.min(rough, 0.07 + (1 - bf) * 0.18);
+      rough = Math.max(0.05, Math.min(0.88, rough));
+
+      const idx = (py * S + px) * 4;
+      aD[idx] = Math.max(9, Math.min(72, base * 0.96));
+      aD[idx+1] = Math.max(10, Math.min(74, base * 1.0));
+      aD[idx+2] = Math.max(12, Math.min(82, base * 1.08));
+      aD[idx+3] = 255;
+      const hb = Math.round(h * 255); hD[idx] = hD[idx+1] = hD[idx+2] = hb; hD[idx+3] = 255;
+      const rb = Math.round(rough * 255); rD[idx] = rD[idx+1] = rD[idx+2] = rb; rD[idx+3] = 255;
+    }
+  }
+  ag.putImageData(aImg, 0, 0); hg.putImageData(hImg, 0, 0); rg.putImageData(rImg, 0, 0);
+  const map = new THREE.CanvasTexture(ac); map.colorSpace = THREE.SRGBColorSpace;
+  const displacementMap = new THREE.CanvasTexture(hc);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  const normalMap = heightToNormal(hc, 3.4);
+  normalMap.wrapS = normalMap.wrapT = THREE.ClampToEdgeWrapping;
+  return { map, displacementMap, roughnessMap, normalMap };
+}
+
+function createScrapMudPBR() {
+  const S = 512;
+  const [ac, ag] = makeCanvas(S, S);
+  const [hc, hg] = makeCanvas(S, S);
+  const [rc, rg] = makeCanvas(S, S);
+  const aImg = ag.createImageData(S, S), hImg = hg.createImageData(S, S), rImg = rg.createImageData(S, S);
+  const aD = aImg.data, hD = hImg.data, rD = rImg.data;
+  for (let py = 0; py < S; py++) {
+    const v = py / S, wz = (v - 0.5) * 24;
+    for (let px = 0; px < S; px++) {
+      const u = px / S, wx = (u - 0.5) * 28;
+      const c = fbm2(u * 6.5 + 1.8, v * 6.5 + 7.4, 4);
+      const m = fbm2(u * 28 + 3.2, v * 28 + 9.1, 3);
+      const f = vnoise2(u * 140, v * 140);
+      // Heavy truck tyre ruts curving across the scrapyard
+      const rutCenter = Math.sin(wx * 0.22) * 1.4 + 0.5;
+      const dRut1 = Math.abs(wz - (rutCenter - 0.85));
+      const dRut2 = Math.abs(wz - (rutCenter + 0.85));
+      const rut = Math.max(Math.max(0, 1 - dRut1 / 0.65), Math.max(0, 1 - dRut2 / 0.65));
+      const rutBowl = rut * rut;
+
+      let h = 0.56 + (c - 0.5) * 0.30 + (m - 0.5) * 0.18 + (f - 0.5) * 0.10 - rutBowl * 0.34;
+      // Extra rainwater mud basins
+      const p1 = Math.max(0, 1 - (((wx + 2.2)/2.6)**2 + ((wz - 1.6)/1.6)**2));
+      const p2 = Math.max(0, 1 - (((wx - 2.6)/2.4)**2 + ((wz + 1.1)/1.5)**2));
+      const pool = Math.max(rutBowl * 0.85, p1 * p1, p2 * p2);
+      h -= Math.max(p1 * p1, p2 * p2) * 0.30;
+      h = Math.max(0.04, Math.min(0.96, h));
+
+      // Muddy brown-ochre & rusted gravel palette
+      const wet = 1 - pool * 0.48;
+      const rustFleck = m > 0.62 ? (m - 0.62) * 40 : 0;
+      const ar = (38 + (m - 0.5) * 24 + (f - 0.5) * 18 + rustFleck) * wet;
+      const agC = (30 + (m - 0.5) * 18 + (f - 0.5) * 14 + rustFleck * 0.45) * wet;
+      const ab = (24 + (m - 0.5) * 14 + (f - 0.5) * 12) * wet;
+
+      let rough = 0.58 + (h - 0.45) * 0.72 - pool * 0.52;
+      rough = Math.max(0.06, Math.min(0.94, rough));
+
+      const idx = (py * S + px) * 4;
+      aD[idx] = Math.max(10, Math.min(95, ar));
+      aD[idx+1] = Math.max(9, Math.min(78, agC));
+      aD[idx+2] = Math.max(8, Math.min(68, ab));
+      aD[idx+3] = 255;
+      const hb = Math.round(h * 255); hD[idx] = hD[idx+1] = hD[idx+2] = hb; hD[idx+3] = 255;
+      const rb = Math.round(rough * 255); rD[idx] = rD[idx+1] = rD[idx+2] = rb; rD[idx+3] = 255;
+    }
+  }
+  ag.putImageData(aImg, 0, 0); hg.putImageData(hImg, 0, 0); rg.putImageData(rImg, 0, 0);
+  const map = new THREE.CanvasTexture(ac); map.colorSpace = THREE.SRGBColorSpace;
+  const displacementMap = new THREE.CanvasTexture(hc);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  const normalMap = heightToNormal(hc, 3.8);
+  normalMap.wrapS = normalMap.wrapT = THREE.ClampToEdgeWrapping;
+  return { map, displacementMap, roughnessMap, normalMap };
+}
+
+// Animated GLSL Canal Water Shader (waves + shoreline foam + dynamic neon reflections)
+function createCanalWaterShader() {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uFoamZ: { value: 1.55 }, // quay wall Z edge
+      uDeepColor: { value: new THREE.Color(0x040b14) },
+      uShallowColor: { value: new THREE.Color(0x0a2232) },
+      uNeonCyan: { value: new THREE.Color(0x28e2ff) },
+      uNeonRed: { value: new THREE.Color(0xff3355) },
+      uAmber: { value: new THREE.Color(0xffa43c) },
+    },
+    vertexShader: `
+      uniform float uTime;
+      varying vec3 vWorldPos;
+      varying vec2 vUv;
+      varying float vWave;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        vec4 wp = modelMatrix * vec4(p, 1.0);
+        float w1 = sin(wp.x * 1.15 + uTime * 2.1) * cos(wp.z * 0.95 - uTime * 1.5) * 0.055;
+        float w2 = sin(wp.x * 2.8 - wp.z * 2.2 + uTime * 3.4) * 0.022;
+        p.z += w1 + w2; // PlaneGeometry is rotated -PI/2 around X, so local Z is world Y!
+        vWave = w1 + w2;
+        wp = modelMatrix * vec4(p, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uFoamZ;
+      uniform vec3 uDeepColor;
+      uniform vec3 uShallowColor;
+      uniform vec3 uNeonCyan;
+      uniform vec3 uNeonRed;
+      uniform vec3 uAmber;
+      varying vec3 vWorldPos;
+      varying vec2 vUv;
+      varying float vWave;
+      void main() {
+        float t = uTime;
+        float distShore = max(0.0, vWorldPos.z - uFoamZ);
+        // Animated ripple normals
+        float r1 = sin(vWorldPos.x * 4.5 + t * 2.6 + sin(vWorldPos.z * 3.2 - t * 1.7));
+        float r2 = cos(vWorldPos.x * 7.8 - vWorldPos.z * 6.4 - t * 3.4);
+        float rip = (r1 + r2) * 0.5;
+
+        vec3 col = mix(uShallowColor, uDeepColor, clamp(distShore / 4.5, 0.0, 1.0));
+        // Fresnel sky sheen
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
+        col += vec3(0.08, 0.14, 0.22) * fres * (0.65 + 0.35 * rip);
+
+        // Dynamic shimmering neon reflections on moving water
+        float cyanBand = exp(-pow((vWorldPos.x + 2.4 + rip * 0.32) * 0.65, 2.0)) * exp(-distShore * 0.22);
+        float redBand  = exp(-pow((vWorldPos.x - 3.8 + rip * 0.28) * 0.75, 2.0)) * exp(-distShore * 0.28);
+        float ambBand  = exp(-pow((vWorldPos.x + 0.4 + rip * 0.35) * 0.48, 2.0)) * exp(-distShore * 0.24);
+        float sparkle = smoothstep(0.15, 0.92, rip * 0.5 + 0.5);
+        col += uNeonCyan * cyanBand * (0.45 + 0.95 * sparkle);
+        col += uNeonRed  * redBand  * (0.40 + 0.85 * sparkle);
+        col += uAmber    * ambBand  * (0.35 + 0.75 * sparkle);
+
+        // Animated shoreline foam against quay wall
+        float foamWave = sin(vWorldPos.x * 3.6 + t * 2.4) * 0.16 + sin(vWorldPos.x * 8.2 - t * 3.1) * 0.07;
+        float foam = smoothstep(0.46 + foamWave, 0.02, distShore);
+        float foamBreak = smoothstep(0.2, 0.75, sin(vWorldPos.x * 6.0 + t * 1.9) * 0.5 + 0.5);
+        col = mix(col, vec3(0.76, 0.86, 0.94), foam * (0.42 + 0.40 * foamBreak));
+
+        gl_FragColor = vec4(col, 0.93);
+      }
+    `,
+  });
+}
+
+// Helper: Procedural Instanced Clutter / Foliage
+function addInstancedWeeds(parent, positions, colorHex = 0x1d3520) {
+  const geo = new THREE.ConeGeometry(0.08, 0.34, 5);
+  geo.translate(0, 0.17, 0);
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.88, metalness: 0.04 });
+  const inst = new THREE.InstancedMesh(geo, mat, positions.length);
+  const dummy = new THREE.Object3D();
+  positions.forEach(([x, y, z, s], i) => {
+    dummy.position.set(x, y, z);
+    dummy.rotation.set((rnd() - 0.5) * 0.35, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.35);
+    dummy.scale.set(s * (0.7 + rnd() * 0.6), s * (0.65 + rnd() * 0.85), s * (0.7 + rnd() * 0.6));
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  });
+  inst.instanceMatrix.needsUpdate = true;
+  inst.receiveShadow = true;
+  parent.add(inst);
+}
+
+function addInstancedRubble(parent, positions, colorHex = 0x2f3136) {
+  const geo = new THREE.DodecahedronGeometry(0.14, 0);
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.90, metalness: 0.12 });
+  const inst = new THREE.InstancedMesh(geo, mat, positions.length);
+  const dummy = new THREE.Object3D();
+  positions.forEach(([x, y, z, s], i) => {
+    dummy.position.set(x, y + 0.05 * s, z);
+    dummy.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+    dummy.scale.set(s * (0.8 + rnd() * 0.7), s * (0.45 + rnd() * 0.5), s * (0.8 + rnd() * 0.7));
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  });
+  inst.instanceMatrix.needsUpdate = true;
+  inst.castShadow = true; inst.receiveShadow = true;
+  parent.add(inst);
+}
+
+function addInstancedTyres(parent, positions) {
+  const geo = new THREE.TorusGeometry(0.32, 0.13, 8, 14);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.86, metalness: 0.08 });
+  const inst = new THREE.InstancedMesh(geo, mat, positions.length);
+  const dummy = new THREE.Object3D();
+  positions.forEach(([x, y, z, flat], i) => {
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(flat ? Math.PI / 2 : (rnd() - 0.5) * 0.35, rnd() * Math.PI, (rnd() - 0.5) * 0.25);
+    const s = 0.85 + rnd() * 0.35;
+    dummy.scale.set(s, s, s);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  });
+  inst.instanceMatrix.needsUpdate = true;
+  inst.castShadow = true; inst.receiveShadow = true;
+  parent.add(inst);
+}
+
+function addTacticalGridTo(parent, moveTiles, zMin = -4, zMax = 4) {
+  const TILE = 1.5;
+  const gridGroup = new THREE.Group();
+  const gridLines = [];
+  for (let i = -5; i <= 5; i++) gridLines.push(i * TILE, 0.042, zMin * TILE, i * TILE, 0.042, zMax * TILE);
+  for (let j = zMin; j <= zMax; j++) gridLines.push(-5 * TILE, 0.042, j * TILE, 5 * TILE, 0.042, j * TILE);
+  const gridGeo = new THREE.BufferGeometry();
+  gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridLines, 3));
+  gridGroup.add(new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: 0x6ea8e8, transparent: true, opacity: 0.14 })));
+  const moveTileGeo = new THREE.PlaneGeometry(TILE - 0.09, TILE - 0.09);
+  const moveTileMat = new THREE.MeshBasicMaterial({ color: 0x3b8dff, transparent: true, opacity: 0.13, depthWrite: false });
+  moveTiles.forEach(([gx, gz]) => {
+    const m = new THREE.Mesh(moveTileGeo, moveTileMat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set((gx + 0.5) * TILE, 0.040, (gz + 0.5) * TILE);
+    gridGroup.add(m);
+  });
+  parent.add(gridGroup);
+}
+
+// ---------- Map Builders (4 Distinct Tactical Maps) ----------
+function buildDocklandsMap() {
+  const group = new THREE.Group();
+  const bumpMats = [];
+  const tarmac = createWetTarmacPBR();
+  const dispScale = 0.20, dispBias = -0.105;
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: tarmac.map, normalMap: tarmac.normalMap, roughnessMap: tarmac.roughnessMap,
+    displacementMap: tarmac.displacementMap, displacementScale: dispScale, displacementBias: dispBias,
+    normalScale: new THREE.Vector2(1.35, 1.35), roughness: 0.92, metalness: 0.16, envMapIntensity: 1.55,
+  });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(28, 24, 144, 128), groundMat);
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; group.add(ground);
+
+  const puddleMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0x070b13), roughness: 0.11, metalness: 0.20, clearcoat: 0.90, clearcoatRoughness: 0.12,
+    normalMap: rippleNormal1, normalScale: new THREE.Vector2(0.32, 0.32), envMapIntensity: 1.65,
+    transparent: true, opacity: 0.86, depthWrite: false,
+  });
+  const waterPlane = new THREE.Mesh(new THREE.PlaneGeometry(26, 22), puddleMat);
+  waterPlane.rotation.x = -Math.PI / 2; waterPlane.position.y = -0.026; waterPlane.receiveShadow = true;
+  group.add(waterPlane);
+
+  addTacticalGridTo(group, [[-2, 1], [-1, 1], [0, 1], [-2, 0], [-1, 0], [0, 0], [-1, 2], [0, 2]]);
+
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(18, 5.4, 0.7), brickMatShared);
+  backWall.position.set(-1.5, 2.7, -6.3); backWall.castShadow = true; backWall.receiveShadow = true; group.add(backWall);
+
+  const cRed = createContainerPBR('#5a201c', 'MARROW BAY');
+  const cTeal = createContainerPBR('#1d3b42', 'GREYWATER');
+  const cOlive = createContainerPBR('#2c3926', 'NORDHAVN');
+  bumpMats.push(
+    { mat: cRed, bumpScale: 0.032, normalScale: 1.25 },
+    { mat: cTeal, bumpScale: 0.032, normalScale: 1.25 },
+    { mat: cOlive, bumpScale: 0.032, normalScale: 1.25 },
+  );
+
+  const cont1 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.35, 2.1), cRed);
+  cont1.position.set(5.4, 1.18, -3.5); cont1.rotation.y = -0.14; cont1.castShadow = true; cont1.receiveShadow = true; group.add(cont1);
+  const cont2 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.35, 2.1), cTeal);
+  cont2.position.set(5.5, 3.53, -3.55); cont2.rotation.y = -0.10; cont2.castShadow = true; cont2.receiveShadow = true; group.add(cont2);
+  const cont3 = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.35, 2.05), cOlive);
+  cont3.position.set(-6.0, 1.18, -2.1); cont3.rotation.y = Math.PI * 0.48; cont3.castShadow = true; cont3.receiveShadow = true; group.add(cont3);
+
+  [[0.0, 0.46, -0.75, 0.92, 0.92, 0.92, 0.08], [0.95, 0.38, -0.82, 0.76, 0.76, 0.76, -0.12],
+   [0.18, 1.25, -0.78, 0.66, 0.66, 0.66, 0.25], [-3.2, 0.44, 1.8, 0.88, 0.88, 0.88, 0.2]
+  ].forEach(([x, y, z, w, h, d, ry]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), crateMatShared);
+    m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; group.add(m);
+  });
+  [[-1.6, 0.42, -1.65, 1.9, 0.84, 0.38, 0.06], [2.6, 0.42, 1.55, 1.9, 0.84, 0.38, -0.35]].forEach(([x, y, z, w, h, d, ry]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), barrierMatShared);
+    m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; group.add(m);
+  });
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.94, 18), new THREE.MeshStandardMaterial({ color: 0x9c1c18, roughness: 0.32, metalness: 0.62 }));
+  barrel.position.set(2.35, 0.47, -1.55); barrel.castShadow = true; barrel.receiveShadow = true; group.add(barrel);
+
+  const s1 = createNeonSign('FANG CITY', '#ff2d68', 3.4, 0.95); s1.position.set(-0.6, 3.65, -5.9); group.add(s1);
+  const s2 = createNeonSign('PAWN', '#26e2ff', 1.9, 0.68); s2.position.set(-4.3, 2.75, -5.9); group.add(s2);
+  const s3 = createNeonSign('OPEN', '#ffaa2b', 1.35, 0.52); s3.position.set(2.4, 2.55, -5.9); group.add(s3);
+
+  addStreetLampTo(group, -5.2, 0.8, 1);
+  addStreetLampTo(group, 5.1, -0.6, -1);
+
+  const lRed = new THREE.PointLight(0xff2a68, 14, 14, 1.5); lRed.position.set(-0.6, 3.4, -4.6); group.add(lRed);
+  const lCyan = new THREE.PointLight(0x28e2ff, 7.5, 11.5, 1.65); lCyan.position.set(-4.1, 2.6, -4.6); group.add(lCyan);
+  const lAmb = new THREE.PointLight(0xffaa33, 9, 10, 1.5); lAmb.position.set(2.4, 2.4, -4.8); group.add(lAmb);
+
+  return {
+    id: 'docklands',
+    caption: '<b>Docklands</b> · fBm Displaced Tarmac · Puddle Basins · Corrugated PBR · Volumetric Lamps',
+    group, groundMat, waterPlane, dispScale, dispBias, propBumpMats: bumpMats,
+    baseBgHex: 0x070a10, fogHex: 0x080c14, fogMul: 1.0,
+    camClose: { pos: new THREE.Vector3(-4.1, 5.05, 8.75), target: new THREE.Vector3(-0.35, 1.25, -0.65) },
+    camHigh:  { pos: new THREE.Vector3(-6.2, 10.6, 11.2), target: new THREE.Vector3(0.0, 0.6, -0.5) },
+    unitPos: { rook: [-1.5, 0.75], sledge: [-3.15, -0.55], hook: [1.65, -0.35], ghound: [3.1, 0.75] },
+    onTick(t) {
+      const flick = 0.92 + Math.sin(t * 17.3) * 0.04 + (Math.sin(t * 43) > 0.96 ? -0.18 : 0);
+      lCyan.intensity = 7.5 * flick;
+      puddleMat.normalScale.set(0.26 + Math.sin(t * 3.1) * 0.07, 0.26 + Math.cos(t * 2.7) * 0.07);
+    },
+  };
+}
+
+function buildCanalLockMap() {
+  const group = new THREE.Group();
+  const cobble = createCobbleQuayPBR();
+  const dispScale = 0.16, dispBias = -0.075;
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: cobble.map, normalMap: cobble.normalMap, roughnessMap: cobble.roughnessMap,
+    displacementMap: cobble.displacementMap, displacementScale: dispScale, displacementBias: dispBias,
+    normalScale: new THREE.Vector2(1.45, 1.45), roughness: 0.85, metalness: 0.14, envMapIntensity: 1.5,
+  });
+  // Displaced cobblestone quay along z in [-14.5, 1.5]
+  const quay = new THREE.Mesh(new THREE.PlaneGeometry(28, 16, 128, 84), groundMat);
+  quay.rotation.x = -Math.PI / 2; quay.position.set(0, 0, -6.5); quay.receiveShadow = true; group.add(quay);
+
+  // Heavy stone quay coping + vertical canal retaining wall dropping into water
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x262c34, roughness: 0.74, metalness: 0.12 });
+  const coping = new THREE.Mesh(new THREE.BoxGeometry(28, 0.22, 0.55), stoneMat);
+  coping.position.set(0, 0.04, 1.42); coping.receiveShadow = true; coping.castShadow = true; group.add(coping);
+  const quayWall = new THREE.Mesh(new THREE.BoxGeometry(28, 2.2, 0.45), brickMatShared);
+  quayWall.position.set(0, -1.05, 1.48); quayWall.receiveShadow = true; group.add(quayWall);
+
+  // Animated GLSL Canal Water Shader (waves + shoreline foam + dynamic neon reflections)
+  const canalWaterMat = createCanalWaterShader();
+  const canalWater = new THREE.Mesh(new THREE.PlaneGeometry(30, 14, 96, 48), canalWaterMat);
+  canalWater.rotation.x = -Math.PI / 2;
+  canalWater.position.set(0, -0.42, 8.3);
+  group.add(canalWater);
+
+  // Opposite dark far canal wall silhouette
+  const farWall = new THREE.Mesh(new THREE.BoxGeometry(30, 2.4, 0.8), stoneMat);
+  farWall.position.set(0, 0.3, 12.2); group.add(farWall);
+
+  addTacticalGridTo(group, [[-2, 0], [-1, 0], [0, 0], [-2, -1], [-1, -1], [0, -1]], -4, 1);
+
+  // Procedural Brick Lockhouse (back-left) with recessed glowing frosted windows + corrugated roof + pipes
+  const lh = new THREE.Group();
+  const lhBody = new THREE.Mesh(new THREE.BoxGeometry(6.8, 4.4, 3.6), brickMatShared);
+  lhBody.position.set(0, 2.2, 0); lhBody.castShadow = true; lhBody.receiveShadow = true; lh.add(lhBody);
+  const roofMat = createContainerPBR('#2a313a', '');
+  const lhRoof = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.28, 4.2), roofMat);
+  lhRoof.position.set(0, 4.55, 0.08); lhRoof.rotation.x = 0.08; lhRoof.castShadow = true; lh.add(lhRoof);
+
+  // Recessed frosted emissive windows (Subsurface/frosted glow)
+  const winGlowMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffd28a, emissive: 0xff9b35, emissiveIntensity: 1.85,
+    roughness: 0.28, transmission: 0.35, thickness: 0.4,
+  });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.5, metalness: 0.7 });
+  [-1.9, 0.3, 2.1].forEach((wx) => {
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.38, 0.24), frameMat);
+    fr.position.set(wx, 2.55, 1.78); lh.add(fr);
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 1.16), winGlowMat);
+    pane.position.set(wx, 2.55, 1.91); lh.add(pane);
+  });
+  // Industrial pipe network running along lockhouse facade
+  const pipeMat = new THREE.MeshStandardMaterial({ color: 0x3b444c, roughness: 0.42, metalness: 0.78 });
+  const hPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 6.6, 10), pipeMat);
+  hPipe.rotation.z = Math.PI / 2; hPipe.position.set(0, 1.15, 1.92); lh.add(hPipe);
+  [-2.8, 2.9].forEach((px) => {
+    const vPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 4.1, 10), pipeMat);
+    vPipe.position.set(px, 2.05, 1.92); lh.add(vPipe);
+  });
+  lh.position.set(-2.8, 0, -6.4);
+  group.add(lh);
+
+  // Iron Lock-Gate Winch + Mooring Bollards along the canal edge
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e2329, roughness: 0.42, metalness: 0.82 });
+  [-5.2, -1.6, 2.0, 5.4].forEach((bx) => {
+    const bBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 0.52, 12), ironMat);
+    bBase.position.set(bx, 0.26, 1.15); bBase.castShadow = true; group.add(bBase);
+    const bCap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.14, 12), ironMat);
+    bCap.position.set(bx, 0.55, 1.15); group.add(bCap);
+  });
+  // Harbour beacon post (blinking red light on right edge)
+  const beaconPost = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 2.6, 10), ironMat);
+  beaconPost.position.set(4.1, 1.3, 1.1); group.add(beaconPost);
+  const beaconMat = new THREE.MeshStandardMaterial({ color: 0xff3344, emissive: 0xff1e38, emissiveIntensity: 3.6 });
+  const beaconBulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), beaconMat);
+  beaconBulb.position.set(4.1, 2.68, 1.1); group.add(beaconBulb);
+  const beaconLight = new THREE.PointLight(0xff2244, 11, 13, 1.5);
+  beaconLight.position.set(4.1, 2.75, 1.4); group.add(beaconLight);
+
+  // Tactical cover crates & barriers on the quay
+  [[0.15, 0.45, -1.6, 0.9, 0.9, 0.9, 0.12], [1.05, 0.36, -1.5, 0.72, 0.72, 0.72, -0.18],
+   [-3.4, 0.42, -0.4, 0.85, 0.85, 0.85, 0.24]
+  ].forEach(([x, y, z, w, h, d, ry]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), crateMatShared);
+    m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; group.add(m);
+  });
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.84, 0.38), barrierMatShared);
+  bar.position.set(3.2, 0.42, -0.7); bar.rotation.y = -0.22; bar.castShadow = true; bar.receiveShadow = true; group.add(bar);
+
+  // Emissive Neon LOCK 4 sign reflecting into the canal water
+  const signLock = createNeonSign('LOCK 4', '#28e2ff', 2.8, 0.82);
+  signLock.position.set(-2.4, 3.85, -4.48); group.add(signLock);
+  const signCanal = createNeonSign('CANAL QUAY', '#ff9d3b', 2.6, 0.62);
+  signCanal.position.set(3.6, 3.1, -5.2); signCanal.rotation.y = -0.25; group.add(signCanal);
+  const lCyan = new THREE.PointLight(0x28e2ff, 12, 15, 1.45); lCyan.position.set(-2.4, 3.5, -3.2); group.add(lCyan);
+  const lAmb = new THREE.PointLight(0xffa43c, 9, 13, 1.5); lAmb.position.set(3.5, 2.8, -4.0); group.add(lAmb);
+
+  // Volumetric Harbour Floodlights
+  addStreetLampTo(group, -5.4, -0.6, 1, 0x8cc8ff, 0x8cc8ff, 0.085, 5.6, 20);
+  addStreetLampTo(group, 5.0, -2.2, -1, 0xffa84c, 0xffb868, 0.09, 5.6, 24);
+
+  // Instanced Dock Weeds & Mossy Rubble along quay seams
+  const weedPos = [];
+  for (let i = 0; i < 110; i++) {
+    const alongEdge = i < 65;
+    const x = (rnd() - 0.5) * 16;
+    const z = alongEdge ? (0.85 + rnd() * 0.45) : (-4.6 + rnd() * 5.2);
+    weedPos.push([x, 0.0, z, 0.6 + rnd() * 0.9]);
+  }
+  addInstancedWeeds(group, weedPos, 0x1a3b26);
+  const rubPos = [];
+  for (let i = 0; i < 45; i++) rubPos.push([(rnd() - 0.5) * 15, 0.0, -4.5 + rnd() * 5.5, 0.5 + rnd() * 0.8]);
+  addInstancedRubble(group, rubPos, 0x262d36);
+
+  return {
+    id: 'canal',
+    caption: '<b>Canal Lock</b> · Animated GLSL Water + Foam · Displaced Cobbles · Instanced Weeds · Floodlight Rays',
+    group, groundMat, waterPlane: null, dispScale, dispBias, propBumpMats: [],
+    baseBgHex: 0x050912, fogHex: 0x070d18, fogMul: 0.95,
+    camClose: { pos: new THREE.Vector3(-4.5, 4.9, 8.2), target: new THREE.Vector3(0.0, 1.0, -0.6) },
+    camHigh:  { pos: new THREE.Vector3(-6.4, 10.4, 10.8), target: new THREE.Vector3(0.0, 0.5, -0.8) },
+    unitPos: { rook: [-1.8, -0.45], sledge: [-3.3, -1.9], hook: [1.85, -1.65], ghound: [3.2, -0.15] },
+    onTick(t) {
+      canalWaterMat.uniforms.uTime.value = t;
+      const blink = Math.sin(t * 3.8) > -0.15 ? 1.0 : 0.18;
+      beaconLight.intensity = 11 * blink;
+      beaconMat.emissiveIntensity = 3.6 * blink;
+    },
+  };
+}
+
+function buildAlleyClinicMap() {
+  const group = new THREE.Group();
+  const conc = createAlleyConcretePBR();
+  const dispScale = 0.18, dispBias = -0.098;
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: conc.map, normalMap: conc.normalMap, roughnessMap: conc.roughnessMap,
+    displacementMap: conc.displacementMap, displacementScale: dispScale, displacementBias: dispBias,
+    normalScale: new THREE.Vector2(1.35, 1.35), roughness: 0.90, metalness: 0.14, envMapIntensity: 1.5,
+  });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(24, 22, 128, 112), groundMat);
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; group.add(ground);
+
+  const puddleMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0x070c14), roughness: 0.11, metalness: 0.20, clearcoat: 0.88, clearcoatRoughness: 0.12,
+    normalMap: rippleNormal1, normalScale: new THREE.Vector2(0.30, 0.30), envMapIntensity: 1.6,
+    transparent: true, opacity: 0.84, depthWrite: false,
+  });
+  const waterPlane = new THREE.Mesh(new THREE.PlaneGeometry(22, 20), puddleMat);
+  waterPlane.rotation.x = -Math.PI / 2; waterPlane.position.y = -0.028; waterPlane.receiveShadow = true;
+  group.add(waterPlane);
+
+  addTacticalGridTo(group, [[-2, 1], [-1, 1], [0, 1], [-2, 0], [-1, 0], [0, 0]]);
+
+  // Procedural Tenement Brick Buildings (Back + Left L-wing) with recessed warm lit windows
+  const backBldg = new THREE.Mesh(new THREE.BoxGeometry(17, 7.6, 1.6), brickMatShared);
+  backBldg.position.set(0, 3.8, -6.2); backBldg.castShadow = true; backBldg.receiveShadow = true; group.add(backBldg);
+  const leftBldg = new THREE.Mesh(new THREE.BoxGeometry(1.8, 7.2, 11.5), brickMatShared);
+  leftBldg.position.set(-7.4, 3.6, -1.0); leftBldg.castShadow = true; leftBldg.receiveShadow = true; group.add(leftBldg);
+
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x16181e, roughness: 0.55, metalness: 0.72 });
+  const warmWinMat = new THREE.MeshPhysicalMaterial({ color: 0xffdca8, emissive: 0xff9b3d, emissiveIntensity: 2.1, roughness: 0.35 });
+  const coolWinMat = new THREE.MeshPhysicalMaterial({ color: 0xa4ecff, emissive: 0x35c8e8, emissiveIntensity: 1.4, roughness: 0.30 });
+  [[-4.2, 4.9, 1], [-1.5, 4.9, 0], [1.6, 4.9, 1], [4.5, 4.9, 1]].forEach(([wx, wy, warm]) => {
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.65, 0.28), frameMat);
+    fr.position.set(wx, wy, -5.35); group.add(fr);
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 1.40), warm ? warmWinMat : coolWinMat);
+    pane.position.set(wx, wy, -5.20); group.add(pane);
+    // Volumetric light shaft streaming down from upper lit windows
+    if (warm) {
+      const ray = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 1.6, 3.6, 16, 1, true), makeVolumetricConeMat(0xffae52, 0.055));
+      ray.position.set(wx, wy - 1.5, -3.9); ray.rotation.x = 0.55; group.add(ray);
+    }
+  });
+
+  // Procedural Metal Fire Escape (balconies, railings, and angled stair flight!)
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x1b1f25, roughness: 0.45, metalness: 0.82 });
+  [2.5, 4.6].forEach((fy) => {
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 1.15), ironMat);
+    deck.position.set(-4.1, fy, -4.85); deck.castShadow = true; group.add(deck);
+    const railTop = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.06, 0.06), ironMat);
+    railTop.position.set(-4.1, fy + 0.78, -4.3); group.add(railTop);
+    for (let px = -5.8; px <= -2.4; px += 0.68) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.78, 0.05), ironMat);
+      post.position.set(px, fy + 0.39, -4.3); group.add(post);
+    }
+  });
+  // Angled fire-escape stair stringers & steps between balconies
+  const stair = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 2.7), ironMat);
+  stair.position.set(-3.3, 3.55, -4.75); stair.rotation.z = 0.68; stair.rotation.y = Math.PI / 2; group.add(stair);
+
+  // Subsurface-Scattered Translucent Medical Plastic Tarps (Clinic Quarantine Canopy!)
+  const tarpFrame = new THREE.Group();
+  [[0, 0], [3.6, 0], [0, 2.3], [3.6, 2.3]].forEach(([px, pz]) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 2.65, 8), ironMat);
+    p.position.set(px, 1.32, pz); tarpFrame.add(p);
+  });
+  const sssTarpMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0x9be8e0),
+    emissive: new THREE.Color(0x28b8a8),
+    emissiveIntensity: 0.72,
+    roughness: 0.34,
+    metalness: 0.02,
+    transmission: 0.62,
+    thickness: 0.65,
+    ior: 1.42,
+    transparent: true,
+    opacity: 0.86,
+    side: THREE.DoubleSide,
+  });
+  const tarpRoof = new THREE.Mesh(new THREE.PlaneGeometry(3.85, 2.55, 16, 10), sssTarpMat);
+  tarpRoof.rotation.x = -Math.PI / 2 + 0.12;
+  tarpRoof.position.set(1.8, 2.62, 1.15);
+  tarpFrame.add(tarpRoof);
+  // Hanging backlit side plastic curtain glowing warmly from interior surgical lamp
+  const tarpSide = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.2, 14, 8), sssTarpMat);
+  tarpSide.position.set(1.8, 1.5, 0.02);
+  tarpFrame.add(tarpSide);
+  const clinicInteriorLight = new THREE.PointLight(0x55ffe8, 11, 9, 1.5);
+  clinicInteriorLight.position.set(1.8, 2.0, 1.0);
+  tarpFrame.add(clinicInteriorLight);
+  // Medical supply crate inside canopy
+  const medCrate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.72), new THREE.MeshStandardMaterial({ color: 0xd8ddd8, roughness: 0.55, metalness: 0.15 }));
+  medCrate.position.set(1.6, 0.36, 1.0); tarpFrame.add(medCrate);
+  tarpFrame.position.set(1.6, 0, -4.4);
+  group.add(tarpFrame);
+
+  // Frosted Glowing Red CLINIC Neon Sign
+  const signClinic = createNeonSign('CLINIC +', '#ff2d4f', 3.1, 0.88);
+  signClinic.position.set(0.2, 3.35, -5.25); group.add(signClinic);
+  const lClinic = new THREE.PointLight(0xff2d4f, 14, 14, 1.5); lClinic.position.set(0.2, 3.1, -4.0); group.add(lClinic);
+
+  // Cover barriers & crates in courtyard
+  [[-1.9, 0.42, -1.2, 1.85, 0.84, 0.36, 0.12], [2.4, 0.42, 1.4, 1.85, 0.84, 0.36, -0.28]].forEach(([x, y, z, w, h, d, ry]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), barrierMatShared);
+    m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; group.add(m);
+  });
+  const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.86, 0.86), crateMatShared);
+  c1.position.set(0.1, 0.43, -0.35); c1.rotation.y = 0.22; c1.castShadow = true; group.add(c1);
+
+  // Volumetric Streetlamps
+  addStreetLampTo(group, -5.4, 1.6, 1, 0xffaa44, 0xffb85e, 0.085, 5.2, 22);
+  addStreetLampTo(group, 5.3, 0.4, -1, 0x6ce8ff, 0x7ae8ff, 0.075, 5.0, 16);
+
+  // Rising Sewer Steam Vent Particles (grate + 26 billowing rising steam sprites)
+  const grate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.65), ironMat);
+  grate.position.set(-0.6, 0.03, 1.55); group.add(grate);
+  const steamTex = (() => {
+    const [c, g] = makeCanvas(64, 64);
+    const rg = g.createRadialGradient(32, 32, 4, 32, 32, 31);
+    rg.addColorStop(0, 'rgba(195,220,240,0.42)');
+    rg.addColorStop(0.55, 'rgba(160,190,215,0.16)');
+    rg.addColorStop(1, 'rgba(160,190,215,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const steamPuffs = [];
+  for (let i = 0; i < 24; i++) {
+    const sm = new THREE.Sprite(new THREE.SpriteMaterial({ map: steamTex, transparent: true, opacity: 0.25, depthWrite: false }));
+    group.add(sm);
+    steamPuffs.push({ s: sm, age: rnd(), speed: 0.28 + rnd() * 0.22, ox: (rnd() - 0.5) * 0.5, oz: (rnd() - 0.5) * 0.4 });
+  }
+
+  // Instanced Black Trash Bags & Alley Rubble
+  const bagGeo = new THREE.DodecahedronGeometry(0.26, 1);
+  const bagMat = new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.28, metalness: 0.15 });
+  const bagPos = [];
+  for (let i = 0; i < 36; i++) bagPos.push([-6.1 + rnd() * 1.4, 0.18, -4.5 + rnd() * 7.5, 0.7 + rnd() * 0.65]);
+  for (let i = 0; i < 20; i++) bagPos.push([-4.0 + rnd() * 9.0, 0.16, -4.9 + rnd() * 0.8, 0.65 + rnd() * 0.6]);
+  const bags = new THREE.InstancedMesh(bagGeo, bagMat, bagPos.length);
+  const dummy = new THREE.Object3D();
+  bagPos.forEach(([x, y, z, s], i) => {
+    dummy.position.set(x, y * s, z);
+    dummy.rotation.set(rnd(), rnd() * 3, rnd());
+    dummy.scale.set(s * 1.1, s * 0.78, s * 1.0);
+    dummy.updateMatrix(); bags.setMatrixAt(i, dummy.matrix);
+  });
+  bags.instanceMatrix.needsUpdate = true; bags.castShadow = true; bags.receiveShadow = true; group.add(bags);
+
+  const rubPos = [];
+  for (let i = 0; i < 65; i++) rubPos.push([(rnd() - 0.5) * 13, 0.0, -4.8 + rnd() * 9.0, 0.45 + rnd() * 0.75]);
+  addInstancedRubble(group, rubPos, 0x382826);
+
+  return {
+    id: 'clinic',
+    caption: '<b>Alley Clinic</b> · Subsurface Glowing Tarps · Procedural Fire Escapes · Sewer Steam · Instanced Trash',
+    group, groundMat, waterPlane, dispScale, dispBias, propBumpMats: [],
+    baseBgHex: 0x070811, fogHex: 0x0a0b15, fogMul: 1.05,
+    camClose: { pos: new THREE.Vector3(-4.0, 5.1, 8.6), target: new THREE.Vector3(-0.2, 1.35, -0.8) },
+    camHigh:  { pos: new THREE.Vector3(-5.8, 10.6, 11.0), target: new THREE.Vector3(0.0, 0.7, -0.8) },
+    unitPos: { rook: [-1.7, 0.85], sledge: [-3.3, -0.7], hook: [1.6, -0.55], ghound: [3.2, 0.8] },
+    onTick(t, dt) {
+      puddleMat.normalScale.set(0.24 + Math.sin(t * 3.0) * 0.06, 0.24 + Math.cos(t * 2.5) * 0.06);
+      // Gentle tarp interior lamp pulse + rising sewer steam
+      clinicInteriorLight.intensity = 10.5 + Math.sin(t * 5.2) * 1.1;
+      for (const p of steamPuffs) {
+        p.age += p.speed * dt;
+        if (p.age >= 1) p.age = 0;
+        p.s.position.set(-0.6 + p.ox + Math.sin(t * 1.2 + p.age * 4) * 0.22 - p.age * 0.35, 0.12 + p.age * 2.6, 1.55 + p.oz);
+        const sc = 0.65 + p.age * 1.9;
+        p.s.scale.set(sc, sc, 1);
+        p.s.material.opacity = Math.sin(p.age * Math.PI) * 0.30;
+      }
+    },
+  };
+}
+
+function buildScrapyardMap() {
+  const group = new THREE.Group();
+  const mud = createScrapMudPBR();
+  const dispScale = 0.26, dispBias = -0.135;
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: mud.map, normalMap: mud.normalMap, roughnessMap: mud.roughnessMap,
+    displacementMap: mud.displacementMap, displacementScale: dispScale, displacementBias: dispBias,
+    normalScale: new THREE.Vector2(1.55, 1.55), roughness: 0.94, metalness: 0.12, envMapIntensity: 1.45,
+  });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(28, 24, 144, 128), groundMat);
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; group.add(ground);
+
+  const puddleMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(0x0c0b09), roughness: 0.10, metalness: 0.18, clearcoat: 0.90, clearcoatRoughness: 0.12,
+    normalMap: rippleNormal1, normalScale: new THREE.Vector2(0.32, 0.32), envMapIntensity: 1.6,
+    transparent: true, opacity: 0.85, depthWrite: false,
+  });
+  const waterPlane = new THREE.Mesh(new THREE.PlaneGeometry(26, 22), puddleMat);
+  waterPlane.rotation.x = -Math.PI / 2; waterPlane.position.y = -0.025; waterPlane.receiveShadow = true;
+  group.add(waterPlane);
+
+  addTacticalGridTo(group, [[-2, 1], [-1, 1], [0, 1], [-2, 0], [-1, 0], [0, 0]]);
+
+  // Procedural Corrugated Iron Crusher Shed (back-right)
+  const rustWallMat = createContainerPBR('#4c281b', 'CRUSHER');
+  const rustRoofMat = createContainerPBR('#382924', '');
+  const shed = new THREE.Group();
+  const sBack = new THREE.Mesh(new THREE.BoxGeometry(6.6, 3.6, 0.3), rustWallMat);
+  sBack.position.set(0, 1.8, -1.6); sBack.castShadow = true; sBack.receiveShadow = true; shed.add(sBack);
+  const sSide = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.6, 3.4), rustWallMat);
+  sSide.position.set(3.2, 1.8, 0); sSide.castShadow = true; shed.add(sSide);
+  const sRoof = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.24, 4.1), rustRoofMat);
+  sRoof.position.set(0, 3.72, 0.1); sRoof.rotation.x = 0.10; sRoof.castShadow = true; shed.add(sRoof);
+  // Steel I-beam front posts
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x2a2422, roughness: 0.62, metalness: 0.78 });
+  [-3.1, 0.0].forEach((px) => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.65, 0.2), steelMat);
+    p.position.set(px, 1.82, 1.6); p.castShadow = true; shed.add(p);
+  });
+  shed.position.set(3.5, 0, -4.6); shed.rotation.y = -0.14;
+  group.add(shed);
+
+  // Corrugated Perimeter Scrap Fence along back-left
+  const fenceMat = createContainerPBR('#2f353b', 'SCRAP');
+  const fence = new THREE.Mesh(new THREE.BoxGeometry(10.5, 2.7, 0.22), fenceMat);
+  fence.position.set(-4.2, 1.35, -5.8); fence.castShadow = true; fence.receiveShadow = true; group.add(fence);
+
+  // Stacked Crushed Car Hulks (tactical cover)
+  const carRust1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.85, 1.45), createContainerPBR('#4a2d24', ''));
+  carRust1.position.set(-3.8, 0.42, -2.5); carRust1.rotation.y = 0.35; carRust1.castShadow = true; group.add(carRust1);
+  const carRust2 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.78, 1.38), createContainerPBR('#26363c', ''));
+  carRust2.position.set(-3.7, 1.20, -2.45); carRust2.rotation.y = 0.22; carRust2.rotation.z = 0.05; carRust2.castShadow = true; group.add(carRust2);
+
+  // Cover barrier & crate
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.84, 0.38), barrierMatShared);
+  bar.position.set(2.4, 0.42, 1.2); bar.rotation.y = -0.32; bar.castShadow = true; group.add(bar);
+
+  // Flickering Emissive Burning Oil Drum + Sparks & Rising Smoke Particles!
+  const drumMat = new THREE.MeshStandardMaterial({ color: 0x3b231b, roughness: 0.75, metalness: 0.65 });
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 1.02, 16, 1, true), drumMat);
+  drum.position.set(0.25, 0.51, -0.55); drum.castShadow = true; group.add(drum);
+  const emberCoreMat = new THREE.MeshStandardMaterial({ color: 0xffdd66, emissive: 0xff5a12, emissiveIntensity: 4.2 });
+  const emberCore = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.24, 14), emberCoreMat);
+  emberCore.position.set(0.25, 0.90, -0.55); group.add(emberCore);
+  const fireLight = new THREE.PointLight(0xff6b1a, 18, 15, 1.45);
+  fireLight.position.set(0.25, 1.35, -0.55); fireLight.castShadow = true; group.add(fireLight);
+
+  // Rising fire sparks + smoke plumes from the burning oil drum
+  const sparkTex = (() => {
+    const [c, g] = makeCanvas(32, 32);
+    const rg = g.createRadialGradient(16, 16, 1, 16, 16, 15);
+    rg.addColorStop(0, 'rgba(255,245,180,1)');
+    rg.addColorStop(0.4, 'rgba(255,115,24,0.85)');
+    rg.addColorStop(1, 'rgba(255,60,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 32, 32);
+    return new THREE.CanvasTexture(c);
+  })();
+  const smokeTex = (() => {
+    const [c, g] = makeCanvas(64, 64);
+    const rg = g.createRadialGradient(32, 32, 4, 32, 32, 31);
+    rg.addColorStop(0, 'rgba(70,64,62,0.45)');
+    rg.addColorStop(0.6, 'rgba(42,40,46,0.18)');
+    rg.addColorStop(1, 'rgba(30,30,36,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const fireSparks = [];
+  for (let i = 0; i < 34; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    group.add(sp);
+    fireSparks.push({ s: sp, age: rnd(), speed: 0.75 + rnd() * 0.85, vx: (rnd() - 0.5) * 0.6, vz: (rnd() - 0.5) * 0.6, flame: i < 10 });
+  }
+  const fireSmoke = [];
+  for (let i = 0; i < 16; i++) {
+    const sm = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0.3, depthWrite: false }));
+    group.add(sm);
+    fireSmoke.push({ s: sm, age: rnd(), speed: 0.24 + rnd() * 0.16, ox: (rnd() - 0.5) * 0.28 });
+  }
+
+  // Emissive SCRAPYARD Neon Sign + Floodlight Tower
+  const signScrap = createNeonSign('SCRAPYARD', '#ff9d2b', 3.3, 0.84);
+  signScrap.position.set(-2.6, 3.15, -5.55); group.add(signScrap);
+  const lScrap = new THREE.PointLight(0xff9d2b, 10, 13, 1.5); lScrap.position.set(-2.6, 3.0, -4.4); group.add(lScrap);
+
+  // Tall Floodlight Tower (back-left) with wide volumetric beam + cool indigo contrast fill
+  addStreetLampTo(group, -5.5, -0.5, 1, 0xffb354, 0xffbc62, 0.095, 6.2, 26);
+  addStreetLampTo(group, 5.4, 0.6, -1, 0x5c7eff, 0x6c8cff, 0.075, 5.8, 18);
+
+  // Instanced Rusted Tyres, Debris & Overgrown Scrapyard Weeds (~180 instances!)
+  const tyrePos = [];
+  for (let i = 0; i < 32; i++) {
+    const cluster = i < 14 ? [-4.8, 2.1] : (i < 24 ? [4.2, -1.8] : [-0.8, -3.9]);
+    tyrePos.push([cluster[0] + (rnd() - 0.5) * 2.4, 0.15 + (i % 3) * 0.22, cluster[1] + (rnd() - 0.5) * 2.0, true]);
+  }
+  addInstancedTyres(group, tyrePos);
+
+  const weedPos = [];
+  for (let i = 0; i < 95; i++) weedPos.push([(rnd() - 0.5) * 16, -0.02, -5.4 + rnd() * 10.2, 0.65 + rnd() * 1.1]);
+  addInstancedWeeds(group, weedPos, 0x2a3a1e);
+
+  const rubPos = [];
+  for (let i = 0; i < 60; i++) rubPos.push([(rnd() - 0.5) * 15, -0.02, -5.0 + rnd() * 9.5, 0.5 + rnd() * 0.9]);
+  addInstancedRubble(group, rubPos, 0x4a2f24);
+
+  return {
+    id: 'scrapyard',
+    caption: '<b>Scrapyard</b> · Rutted Mud Displacement · Burning Oil Drum + Sparks · Instanced Tyres &amp; Weeds',
+    group, groundMat, waterPlane, dispScale, dispBias, propBumpMats: [],
+    baseBgHex: 0x090713, fogHex: 0x0c0918, fogMul: 1.0,
+    camClose: { pos: new THREE.Vector3(-4.2, 5.05, 8.7), target: new THREE.Vector3(-0.2, 1.2, -0.65) },
+    camHigh:  { pos: new THREE.Vector3(-6.2, 10.6, 11.2), target: new THREE.Vector3(0.0, 0.6, -0.5) },
+    unitPos: { rook: [-1.55, 0.95], sledge: [-3.1, -0.45], hook: [1.85, -0.65], ghound: [3.3, 0.7] },
+    onTick(t, dt) {
+      puddleMat.normalScale.set(0.28 + Math.sin(t * 3.1) * 0.06, 0.28 + Math.cos(t * 2.6) * 0.06);
+      const flick = 0.84 + Math.sin(t * 14.5) * 0.14 + Math.sin(t * 29.3) * 0.08;
+      fireLight.intensity = 18 * flick;
+      emberCoreMat.emissiveIntensity = 4.2 * flick;
+      for (const p of fireSparks) {
+        p.age += p.speed * dt;
+        if (p.age >= 1) p.age = 0;
+        if (p.flame) {
+          p.s.position.set(0.25 + Math.sin(t * 9 + p.age * 6) * 0.14, 0.96 + p.age * 0.65, -0.55 + Math.cos(t * 7 + p.age * 5) * 0.14);
+          const sc = (1 - p.age * 0.55) * 0.52;
+          p.s.scale.set(sc, sc * 1.4, 1);
+          p.s.material.opacity = (1 - p.age) * 0.92;
+        } else {
+          p.s.position.set(0.25 + p.vx * p.age * 2.1 - p.age * 0.45, 1.02 + p.age * 2.8, -0.55 + p.vz * p.age * 1.8);
+          const sc = (1 - p.age) * 0.16;
+          p.s.scale.set(sc, sc, 1);
+          p.s.material.opacity = (1 - p.age) * 0.95;
+        }
+      }
+      for (const p of fireSmoke) {
+        p.age += p.speed * dt;
+        if (p.age >= 1) p.age = 0;
+        p.s.position.set(0.25 + p.ox - p.age * 0.8, 1.35 + p.age * 3.1, -0.55 + Math.sin(t + p.age * 4) * 0.25);
+        const sc = 0.7 + p.age * 2.1;
+        p.s.scale.set(sc, sc, 1);
+        p.s.material.opacity = Math.sin(p.age * Math.PI) * 0.34;
+      }
+    },
+  };
+}
+
+// ---------- Shared Noir Lighting Rig ----------
+const hemi = new THREE.HemisphereLight(0x4b6a9c, 0x11131a, 0.58);
 scene.add(hemi);
 
 const moon = new THREE.DirectionalLight(0x7aa4e0, 1.45);
@@ -823,18 +1582,6 @@ moon.shadow.camera.top = 12; moon.shadow.camera.bottom = -12;
 moon.shadow.bias = -0.0005;
 scene.add(moon);
 
-const neonRedLight = new THREE.PointLight(0xff2a68, 14, 14, 1.5);
-neonRedLight.position.set(-0.6, 3.4, -4.6);
-scene.add(neonRedLight);
-
-const neonCyanLight = new THREE.PointLight(0x28e2ff, 7.5, 11.5, 1.65);
-neonCyanLight.position.set(-4.1, 2.6, -4.6);
-scene.add(neonCyanLight);
-
-const neonAmberLight = new THREE.PointLight(0xffaa33, 9, 10, 1.5);
-neonAmberLight.position.set(2.4, 2.4, -4.8);
-scene.add(neonAmberLight);
-
 const lightningLight = new THREE.DirectionalLight(0xd4e8ff, 0);
 lightningLight.position.set(6, 16, -6);
 scene.add(lightningLight);
@@ -846,90 +1593,66 @@ const UNIT_SPECS = [
   { id: 'rook',   name: 'Rook',   img: './assets/actors/rook-fig.webp',   aspect: 0.512, h: 2.38, x: -1.5, z: 0.75, side: 'crew',  active: true },
   { id: 'sledge', name: 'Sledge', img: './assets/actors/sledge-fig.webp', aspect: 0.663, h: 2.55, x: -3.15, z: -0.55, side: 'crew', active: false },
   { id: 'hook',   name: 'Hook',   img: './assets/actors/hook-fig.webp',   aspect: 0.583, h: 2.32, x: 1.65, z: -0.35, side: 'rival', active: false },
-  { id: 'ash',    name: 'Ash',    img: './assets/actors/ash-fig.webp',    aspect: 0.443, h: 2.24, x: 3.1,  z: 0.75,  side: 'rival', active: false },
+  { id: 'ghound', name: 'Hound',  img: './assets/actors/ghound-fig.webp', aspect: 0.451, h: 2.28, x: 3.1,  z: 0.75,  side: 'rival', active: false },
 ];
 
 const baseMetalMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.35, metalness: 0.75 });
 const loadedUnits = [];
 
-UNIT_SPECS.forEach((sp, idx) => {
+for (const sp of UNIT_SPECS) {
   const grp = new THREE.Group();
   grp.position.set(sp.x, 0, sp.z);
-
-  // Dark bevelled tabletop base
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.62, 0.14, 28), baseMetalMat);
-  base.position.y = 0.07;
-  base.castShadow = true; base.receiveShadow = true;
-  grp.add(base);
-
-  // Glowing side / active selection ring on base rim
-  const ringCol = sp.active ? 0xffcb47 : (sp.side === 'crew' ? 0x4ca6ff : 0xe84438);
+  base.position.y = 0.07; base.castShadow = true; base.receiveShadow = true; grp.add(base);
+  const ringColor = sp.active ? 0xf5cb5c : (sp.side === 'crew' ? 0x4db3ff : 0xf04e45);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.58, 0.69, 32),
-    new THREE.MeshBasicMaterial({ color: ringCol, transparent: true, opacity: sp.active ? 0.92 : 0.65, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: ringColor, transparent: true, opacity: sp.active ? 0.92 : 0.65, side: THREE.DoubleSide, depthWrite: false })
   );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.028;
-  grp.add(ring);
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.045; grp.add(ring);
 
-  // Real painted figurine sprite as PBR-lit alpha-cut standee
-  const tex = loader.load(sp.img, () => { loadedUnits.push(sp.id); });
+  const tex = loader.load(sp.img, () => loadedUnits.push(sp.id));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-
-  const w = sp.h * sp.aspect;
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex,
-    emissive: new THREE.Color(0xffffff),
-    emissiveMap: tex,
-    emissiveIntensity: 0.38,
-    alphaTest: 0.35,
-    transparent: false,
-    roughness: 0.52,
-    metalness: 0.06,
-    side: THREE.DoubleSide,
-    envMapIntensity: 1.0,
+  const figMat = new THREE.MeshStandardMaterial({
+    map: tex, emissive: new THREE.Color(0xffffff), emissiveMap: tex, emissiveIntensity: 0.36,
+    transparent: true, alphaTest: 0.18, roughness: 0.52, metalness: 0.06, side: THREE.DoubleSide,
   });
-  const card = new THREE.Mesh(new THREE.PlaneGeometry(w, sp.h), mat);
-  card.position.y = 0.12 + sp.h * 0.5;
-  card.castShadow = true;
-  card.receiveShadow = true;
+  const w = sp.h * sp.aspect;
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(w, sp.h), figMat);
+  card.position.y = sp.h * 0.5 + 0.09;
+  card.castShadow = true; card.receiveShadow = true;
+  card.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.25 });
   grp.add(card);
-
   scene.add(grp);
-  figurines.push({ grp, card, ring, sp, phase: idx * 1.4 });
-});
+  figurines.push({ grp, card, ring, sp, phase: rnd() * Math.PI * 2 });
+}
 
-// ---------- Volumetric Mist, 3D Angled Rain & Ground Splashes ----------
-function makeMistTexture() {
+// ---------- Shared Volumetric Mist, Angled 3D Rain & Ground Splashes ----------
+function createMistTex() {
   const [c, g] = makeCanvas(128, 128);
-  const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
-  gr.addColorStop(0, 'rgba(130,158,185,0.22)');
-  gr.addColorStop(0.5, 'rgba(95,120,148,0.09)');
-  gr.addColorStop(1, 'rgba(60,80,105,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  const rg = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+  rg.addColorStop(0, 'rgba(130,165,210,0.22)');
+  rg.addColorStop(0.55, 'rgba(90,120,165,0.08)');
+  rg.addColorStop(1, 'rgba(70,95,130,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
 }
-const mistTex = makeMistTexture();
-const mistGroup = new THREE.Group();
+const mistTex = createMistTex();
 const mistPlanes = [];
-for (let i = 0; i < 12; i++) {
-  const m = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: mistTex, transparent: true, opacity: 0.24, depthWrite: false
-  }));
-  m.scale.set(5.5 + rnd() * 4.5, 2.2 + rnd() * 1.4, 1);
-  m.position.set((rnd() - 0.5) * 16, 0.8 + rnd() * 1.1, (rnd() - 0.5) * 12);
-  mistGroup.add(m);
-  mistPlanes.push({ m, speed: 0.18 + rnd() * 0.28 });
+for (let i = 0; i < 8; i++) {
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: mistTex, transparent: true, opacity: 0.24, depthWrite: false }));
+  m.scale.set(8 + rnd() * 5, 3.2 + rnd() * 1.8, 1);
+  m.position.set((rnd() - 0.5) * 16, 1.3 + rnd() * 1.4, (rnd() - 0.5) * 10);
+  scene.add(m);
+  mistPlanes.push({ m, speed: 0.22 + rnd() * 0.25 });
 }
-scene.add(mistGroup);
 
-// Angled 3D Rain streaks
 const RAIN_N = 900;
 const rainPos = new Float32Array(RAIN_N * 6);
 const rainVel = new Float32Array(RAIN_N);
 for (let i = 0; i < RAIN_N; i++) {
-  const x = (rnd() - 0.5) * 24, y = rnd() * 13, z = (rnd() - 0.5) * 20;
+  const x = (rnd() - 0.5) * 24, y = rnd() * 12, z = (rnd() - 0.5) * 20;
   rainVel[i] = 15 + rnd() * 9;
   rainPos[i * 6] = x; rainPos[i * 6 + 1] = y; rainPos[i * 6 + 2] = z;
   rainPos[i * 6 + 3] = x - 0.22; rainPos[i * 6 + 4] = y - 0.85; rainPos[i * 6 + 5] = z + 0.08;
@@ -940,7 +1663,6 @@ const rainMat = new THREE.LineBasicMaterial({ color: 0xb8d4f2, transparent: true
 const rainLines = new THREE.LineSegments(rainGeo, rainMat);
 scene.add(rainLines);
 
-// Ground Rain Splash Rings
 const SPLASH_N = 40;
 const splashes = [];
 const splashGeo = new THREE.RingGeometry(0.046, 0.051, 20);
@@ -948,7 +1670,7 @@ for (let i = 0; i < SPLASH_N; i++) {
   const mat = new THREE.MeshBasicMaterial({ color: 0x8bb2da, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
   const m = new THREE.Mesh(splashGeo, mat);
   m.rotation.x = -Math.PI / 2;
-  m.position.set((rnd() - 0.5) * 14, 0.042, (rnd() - 0.5) * 10);
+  m.position.set((rnd() - 0.5) * 14, 0.046, (rnd() - 0.5) * 10);
   scene.add(m);
   splashes.push({ m, age: rnd(), speed: 1.4 + rnd() * 1.1 });
 }
@@ -958,86 +1680,132 @@ const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.48, // strength
-  0.40, // radius
-  0.86  // threshold: only emissive neon & bulbs bloom cleanly without specular blowout
+  0.48, 0.40, 0.86
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 
-// ---------- Interactive Controls ----------
+// ---------- Map Switcher & Interactive Controls ----------
+const MAP_BUILDERS = {
+  docklands: buildDocklandsMap,
+  canal: buildCanalLockMap,
+  clinic: buildAlleyClinicMap,
+  scrapyard: buildScrapyardMap,
+};
+const MAP_CACHE = {};
+let activeMap = null;
 const WEATHERS = ['storm', 'rain', 'fog'];
 let weatherIdx = 0;
 let bloomOn = true;
+let dispOn = true;
 let camPreset = 'close';
 let camTween = null;
+
+function applyDisplacementState() {
+  if (!activeMap) return;
+  activeMap.groundMat.displacementScale = dispOn ? activeMap.dispScale : 0;
+  activeMap.groundMat.displacementBias = dispOn ? activeMap.dispBias : 0;
+  activeMap.groundMat.normalScale.set(dispOn ? 1.4 : 0.4, dispOn ? 1.4 : 0.4);
+  if (activeMap.waterPlane) activeMap.waterPlane.visible = dispOn;
+  for (const p of activeMap.propBumpMats) {
+    p.mat.bumpScale = dispOn ? p.bumpScale : 0;
+    p.mat.normalScale.set(dispOn ? p.normalScale : 0.35, dispOn ? p.normalScale : 0.35);
+  }
+}
 
 function applyWeather(mode) {
   const btn = document.getElementById('btnWeather');
   btn.textContent = mode[0].toUpperCase() + mode.slice(1);
   btn.dataset.mode = mode;
+  const fm = activeMap ? activeMap.fogMul : 1.0;
   if (mode === 'storm') {
-    scene.fog.density = 0.042;
+    scene.fog.density = 0.040 * fm;
     rainLines.visible = true; rainMat.opacity = 0.36;
     mistPlanes.forEach(p => p.m.material.opacity = 0.24);
   } else if (mode === 'rain') {
-    scene.fog.density = 0.032;
+    scene.fog.density = 0.030 * fm;
     rainLines.visible = true; rainMat.opacity = 0.24;
     mistPlanes.forEach(p => p.m.material.opacity = 0.16);
     lightningLight.intensity = 0;
   } else {
-    scene.fog.density = 0.072;
+    scene.fog.density = 0.068 * fm;
     rainLines.visible = false;
     mistPlanes.forEach(p => p.m.material.opacity = 0.42);
     lightningLight.intensity = 0;
   }
 }
 
+function switchMap(id, instantCam = false) {
+  if (!MAP_BUILDERS[id]) return;
+  if (activeMap && activeMap.id === id) return;
+  if (activeMap) scene.remove(activeMap.group);
+  if (!MAP_CACHE[id]) MAP_CACHE[id] = MAP_BUILDERS[id]();
+  activeMap = MAP_CACHE[id];
+  scene.add(activeMap.group);
+
+  // Update background, fog, caption, figurine positions & camera preset
+  scene.background.setHex(activeMap.baseBgHex);
+  scene.fog.color.setHex(activeMap.fogHex);
+  document.getElementById('mapCaption').innerHTML = activeMap.caption;
+  document.querySelectorAll('#mapPill .map-btn').forEach((b) => b.classList.toggle('on', b.dataset.map === id));
+
+  for (const f of figurines) {
+    const pos = activeMap.unitPos[f.sp.id];
+    if (pos) f.grp.position.set(pos[0], 0, pos[1]);
+  }
+  applyDisplacementState();
+  applyWeather(WEATHERS[weatherIdx]);
+
+  const dst = camPreset === 'close' ? activeMap.camClose : activeMap.camHigh;
+  if (instantCam) {
+    camTween = null;
+    camera.position.copy(dst.pos);
+    controls.target.copy(dst.target);
+    controls.update();
+  } else {
+    camTween = { p0: camera.position.clone(), p1: dst.pos.clone(), c0: controls.target.clone(), c1: dst.target.clone(), t0: performance.now(), dur: 420 };
+  }
+}
+
+document.querySelectorAll('#mapPill .map-btn').forEach((btn) => {
+  btn.addEventListener('click', () => switchMap(btn.dataset.map, false));
+});
 document.getElementById('btnWeather').addEventListener('click', () => {
   weatherIdx = (weatherIdx + 1) % WEATHERS.length;
   applyWeather(WEATHERS[weatherIdx]);
 });
 document.getElementById('btnBloom').addEventListener('click', (e) => {
   bloomOn = !bloomOn;
-  e.currentTarget.textContent = bloomOn ? 'Bloom: On' : 'Bloom: Off';
+  e.currentTarget.textContent = bloomOn ? 'Bloom' : 'Bloom: Off';
   e.currentTarget.classList.toggle('on', bloomOn);
 });
-let dispOn = true;
 document.getElementById('btnDisp').addEventListener('click', (e) => {
   dispOn = !dispOn;
-  e.currentTarget.textContent = dispOn ? 'Displacement: ON' : 'Displacement: OFF';
+  e.currentTarget.textContent = dispOn ? 'Disp: ON' : 'Disp: OFF';
   e.currentTarget.classList.toggle('on', dispOn);
-  groundMat.displacementScale = dispOn ? DISP_SCALE : 0;
-  groundMat.displacementBias = dispOn ? DISP_BIAS : 0;
-  groundMat.normalScale.set(dispOn ? 1.35 : 0.40, dispOn ? 1.35 : 0.40);
-  waterPlane.visible = dispOn;
-  for (const p of propBumpMats) {
-    p.mat.bumpScale = dispOn ? p.bumpScale : 0;
-    p.mat.normalScale.set(dispOn ? p.normalScale : 0.35, dispOn ? p.normalScale : 0.35);
-  }
+  applyDisplacementState();
 });
 document.getElementById('btnCam').addEventListener('click', (e) => {
   camPreset = camPreset === 'close' ? 'high' : 'close';
-  e.currentTarget.textContent = camPreset === 'close' ? 'Wartales Close' : 'Tactical High';
-  const dst = CAM_PRESETS[camPreset];
-  camTween = {
-    t0: performance.now(), dur: 520,
-    p0: camera.position.clone(), p1: dst.pos.clone(),
-    c0: controls.target.clone(), c1: dst.target.clone(),
-  };
+  e.currentTarget.textContent = camPreset === 'close' ? 'Close' : 'High';
+  const dst = camPreset === 'close' ? activeMap.camClose : activeMap.camHigh;
+  camTween = { p0: camera.position.clone(), p1: dst.pos.clone(), c0: controls.target.clone(), c1: dst.target.clone(), t0: performance.now(), dur: 520 };
 });
 document.getElementById('btnFold').addEventListener('click', (e) => {
   const pill = document.getElementById('ctrlPill');
-  const folded = pill.classList.toggle('collapsed');
-  e.currentTarget.textContent = folded ? '⚙' : '✕';
+  const collapsed = pill.classList.toggle('collapsed');
+  e.currentTarget.textContent = collapsed ? '⚙' : '✕';
 });
 
-// Expose clean test hook for automated verification
-window.__pbr = {
-  setCam(name) {
-    const dst = CAM_PRESETS[name]; if (!dst) return;
+// Initialize default map (Docklands)
+switchMap('docklands', true);
+
+window.__PBR_TEST = {
+  setMap(id) { switchMap(id, true); },
+  setPreset(name) {
     camPreset = name;
-    document.getElementById('btnCam').textContent = name === 'close' ? 'Wartales Close' : 'Tactical High';
+    document.getElementById('btnCam').textContent = name === 'close' ? 'Close' : 'High';
+    const dst = name === 'close' ? activeMap.camClose : activeMap.camHigh;
     camTween = null;
     camera.position.copy(dst.pos);
     controls.target.copy(dst.target);
@@ -1046,6 +1814,7 @@ window.__pbr = {
   setWeather(mode) { weatherIdx = Math.max(0, WEATHERS.indexOf(mode)); applyWeather(mode); },
   triggerLightning() { lightningTimer = 0.01; },
   loadedUnits: () => loadedUnits.slice(),
+  activeMap: () => activeMap ? activeMap.id : null,
 };
 
 window.addEventListener('resize', () => {
@@ -1059,7 +1828,7 @@ window.addEventListener('resize', () => {
 // ---------- Animation Loop ----------
 let prevT = performance.now();
 let fpsFrames = 0, fpsLast = prevT;
-let lightningTimer = 4.2, lightningFlash = 0;
+let lightningTimer = 4.6, lightningFlash = 0;
 
 function tick(now) {
   requestAnimationFrame(tick);
@@ -1067,7 +1836,6 @@ function tick(now) {
   prevT = now;
   const t = now / 1000;
 
-  // Smooth camera preset glide
   if (camTween) {
     const k = Math.min(1, (now - camTween.t0) / camTween.dur);
     const e = 1 - Math.pow(1 - k, 3);
@@ -1084,30 +1852,19 @@ function tick(now) {
     f.card.rotation.y = Math.atan2(dx, dz);
     const breath = 1 + Math.sin(t * 2.3 + f.phase) * 0.012;
     f.card.scale.set(1, breath, 1);
-    if (f.sp.active) {
-      f.ring.material.opacity = 0.72 + Math.sin(t * 4.2) * 0.22;
-    }
+    if (f.sp.active) f.ring.material.opacity = 0.72 + Math.sin(t * 4.2) * 0.22;
   }
 
-  // Animated puddle normal ripples
+  // Animated puddle normal ripples + active map tick (canal shader, steam, fire sparks)
   rippleNormal1.offset.x = (t * 0.035) % 1;
   rippleNormal1.offset.y = (t * 0.022) % 1;
-  puddleMat.normalScale.set(
-    0.26 + Math.sin(t * 3.1) * 0.07,
-    0.26 + Math.cos(t * 2.7) * 0.07
-  );
+  if (activeMap && activeMap.onTick) activeMap.onTick(t, dt);
 
-  // Subtle neon flicker
-  const flick = 0.92 + Math.sin(t * 17.3) * 0.04 + (Math.sin(t * 43) > 0.96 ? -0.18 : 0);
-  neonCyanLight.intensity = 7.5 * flick;
-
-  // Drifting volumetric mist
   for (const p of mistPlanes) {
     p.m.position.x += p.speed * dt;
     if (p.m.position.x > 10) p.m.position.x = -10;
   }
 
-  // Angled 3D rain + ground splashes
   const mode = WEATHERS[weatherIdx];
   if (mode !== 'fog') {
     const windX = mode === 'storm' ? -4.2 : -2.1;
@@ -1130,7 +1887,7 @@ function tick(now) {
       s.age += s.speed * dt;
       if (s.age >= 1) {
         s.age = 0;
-        s.m.position.set((rnd() - 0.5) * 14, 0.042, (rnd() - 0.5) * 10);
+        s.m.position.set((rnd() - 0.5) * 14, 0.046, (rnd() - 0.5) * 10);
       }
       const sc = 0.5 + s.age * 1.45;
       s.m.scale.set(sc, sc, 1);
@@ -1141,6 +1898,7 @@ function tick(now) {
   }
 
   // Periodic thunderstorm lightning flash
+  const bgHex = activeMap ? activeMap.baseBgHex : 0x070a10;
   if (mode === 'storm') {
     lightningTimer -= dt;
     if (lightningTimer <= 0) {
@@ -1151,28 +1909,27 @@ function tick(now) {
       lightningFlash = Math.max(0, lightningFlash - dt * 3.4);
       const pulse = lightningFlash > 0.65 ? lightningFlash : (lightningFlash > 0.4 && lightningFlash < 0.52 ? 0.85 : lightningFlash * 0.5);
       lightningLight.intensity = pulse * 6.5;
-      scene.background.setRGB(0.027 + pulse * 0.14, 0.039 + pulse * 0.17, 0.063 + pulse * 0.24);
+      const baseC = new THREE.Color(bgHex);
+      scene.background.setRGB(baseC.r + pulse * 0.14, baseC.g + pulse * 0.17, baseC.b + pulse * 0.24);
     } else {
       lightningLight.intensity = 0;
-      scene.background.setHex(0x070a10);
+      scene.background.setHex(bgHex);
     }
   } else {
-    scene.background.setHex(0x070a10);
+    lightningLight.intensity = 0;
+    scene.background.setHex(bgHex);
   }
 
   if (bloomOn) composer.render();
   else renderer.render(scene, camera);
 
-  // Live FPS badge
   fpsFrames++;
-  if (now - fpsLast >= 450) {
+  if (now - fpsLast >= 500) {
     const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
-    document.getElementById('fps').textContent = `${fps} FPS`;
+    document.getElementById('fps').textContent = fps + ' FPS';
     fpsFrames = 0; fpsLast = now;
   }
 }
-
-applyWeather('storm');
 requestAnimationFrame(tick);
 </script>
 </body>
