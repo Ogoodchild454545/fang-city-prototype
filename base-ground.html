@@ -1,0 +1,1918 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Fang City · Base Ground (Stage 1)</title>
+<style>
+  :root {
+    --sal: max(10px, env(safe-area-inset-left));
+    --sar: max(10px, env(safe-area-inset-right));
+    --sat: max(8px, env(safe-area-inset-top));
+    --sab: max(8px, env(safe-area-inset-bottom));
+    --cream: rgba(248, 244, 236, 0.90);
+    --cream-hi: rgba(255, 252, 245, 0.97);
+    --ink: #1c2026;
+    --ink-muted: #49505a;
+    --accent: #9c2b23;
+    --border: rgba(28, 32, 38, 0.16);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #6c7c89;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    touch-action: none;
+  }
+  #cv { display: block; width: 100%; height: 100%; cursor: grab; }
+  #cv:active { cursor: grabbing; }
+
+  .hud-top {
+    position: fixed; top: var(--sat); left: var(--sal); right: var(--sar); z-index: 12;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    pointer-events: none;
+  }
+  .hud-tl, .hud-tr { display: flex; align-items: center; gap: 5px; pointer-events: auto; }
+  .pill {
+    display: flex; align-items: center; gap: 4px;
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 4px 6px;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 4px 16px rgba(15, 20, 28, 0.18);
+  }
+  .badge {
+    padding: 4px 10px;
+    border-left: 3px solid var(--accent);
+    border-radius: 999px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+    color: var(--ink); white-space: nowrap;
+  }
+  .badge span { color: var(--accent); }
+  .fps {
+    border-radius: 999px; padding: 4px 9px;
+    font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+    color: #1f5c35; white-space: nowrap;
+  }
+  .btn {
+    appearance: none;
+    border: 1px solid rgba(28, 32, 38, 0.14);
+    background: rgba(255, 255, 255, 0.62);
+    color: var(--ink);
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 10.5px; font-weight: 600;
+    cursor: pointer; white-space: nowrap;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .btn:hover { background: var(--cream-hi); }
+  .btn.on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #faf6ef;
+  }
+  .pill.collapsed .btn:not(.toggle-btn) { display: none; }
+  .hud-bl {
+    position: fixed; bottom: var(--sab); left: var(--sal); z-index: 10;
+    pointer-events: none;
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 10.5px; font-weight: 500; color: var(--ink-muted);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 3px 12px rgba(15, 20, 28, 0.15);
+  }
+  .hud-bl b { color: var(--ink); font-weight: 700; }
+  .loading {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: center;
+    background: #eef1f4; color: var(--ink);
+    font-size: 14px; font-weight: 600; letter-spacing: 0.03em;
+    transition: opacity 0.35s ease;
+  }
+  .loading.done { opacity: 0; pointer-events: none; }
+  @media (max-width: 760px) {
+    .badge { display: none; }
+    .btn { font-size: 9.5px; padding: 4px 6px; }
+    .hud-bl { font-size: 9.5px; padding: 3px 9px; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://esm.sh/three@0.170.0",
+    "three/addons/": "https://esm.sh/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div class="loading" id="loading">Loading Fang City ground…</div>
+<canvas id="cv"></canvas>
+
+<div class="hud-top">
+  <div class="hud-tl">
+    <div class="pill badge">Fang City · <span>Base Ground</span></div>
+    <div class="pill fps" id="fps">-- FPS</div>
+  </div>
+  <div class="hud-tr">
+    <div class="pill" id="viewPill">
+      <button class="btn on" data-view="default">Default</button>
+      <button class="btn" data-view="overview">Overview</button>
+      <button class="btn" data-view="dock">Dock</button>
+      <button class="btn" data-view="forest">Forest</button>
+      <button class="btn" data-view="close">Close</button>
+      <button class="btn on" id="btnRain">Rain</button>
+      <button class="btn toggle-btn" id="btnFold" title="Toggle controls">–</button>
+    </div>
+  </div>
+</div>
+
+<div class="hud-bl" id="caption"><b>Stage 1 Ground</b> · Drag to pan · Pinch or scroll to zoom</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// ============================================================================
+// 1. RENDERER & SCENE SETUP
+// ============================================================================
+const canvas = document.getElementById('cv');
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance',
+  alpha: false,
+});
+const MAX_DPR = Math.min(window.devicePixelRatio || 1, 2);
+renderer.setPixelRatio(MAX_DPR);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.localClippingEnabled = true;
+
+const scene = new THREE.Scene();
+const MIST_COLOR = new THREE.Color('#7c8d9b');
+scene.background = MIST_COLOR;
+
+// ============================================================================
+// 2. ISOMETRIC ORTHOGRAPHIC CAMERA (SW = +Z = BOTTOM-LEFT)
+// ============================================================================
+const BASE_FRUSTUM = 34;
+const aspect = window.innerWidth / window.innerHeight;
+const camera = new THREE.OrthographicCamera(
+  -BASE_FRUSTUM * aspect * 0.5,
+   BASE_FRUSTUM * aspect * 0.5,
+   BASE_FRUSTUM * 0.5,
+  -BASE_FRUSTUM * 0.5,
+  -140,
+  280
+);
+
+const CAM_DIR = new THREE.Vector3(1.0, 1.02, 1.0).normalize();
+const CAM_DIST = 64;
+
+const camState = {
+  target: new THREE.Vector3(0, 0, 2.5),
+  desiredTarget: new THREE.Vector3(0, 0, 2.5),
+  zoom: 0.98,
+  desiredZoom: 0.98,
+  minZoom: 0.60,
+  maxZoom: 3.4,
+};
+
+function applyCamera(instant = false) {
+  const lerp = instant ? 1.0 : 0.16;
+  camState.target.lerp(camState.desiredTarget, lerp);
+  camState.zoom += (camState.desiredZoom - camState.zoom) * lerp;
+  camera.zoom = camState.zoom;
+  camera.position.copy(camState.target).addScaledVector(CAM_DIR, CAM_DIST);
+  camera.lookAt(camState.target);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld(true);
+}
+applyCamera(true);
+
+// ============================================================================
+// 3. OVERCAST CLOUD SKY DOME (SHARED BY PMREM ENV & PLANAR REFLECTION PASSES!)
+// ============================================================================
+function createSkyShaderMat() {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec3 vDir;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        f = f*f*(3.0-2.0*f);
+        return mix(mix(hash(i), hash(i+vec2(1,0)), f.x),
+                   mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+      }
+      float fbm(vec2 p){
+        float s = 0.0, a = 0.5;
+        mat2 rot = mat2(0.8, -0.6, 0.6, 0.8);
+        for(int i=0;i<5;i++){ s += a*noise(p); p = rot * p * 2.04; a *= 0.5; }
+        return s;
+      }
+      void main() {
+        vec3 d = normalize(vDir);
+        float y = abs(d.y);
+        // Dramatic overcast daylight clouds so puddles & harbour water reflect real sky texture!
+        vec3 horizon = vec3(0.56, 0.64, 0.72);
+        vec3 zenith  = vec3(0.32, 0.42, 0.54);
+        vec3 col = mix(horizon, zenith, pow(y, 0.55));
+
+        vec2 uv = d.xz / (y + 0.30) * 1.65 + vec2(uTime * 0.015, -uTime * 0.008);
+        float cl1 = fbm(uv + vec2(1.4, -0.8));
+        float cl2 = fbm(uv * 2.3 - vec2(0.6, 2.2));
+        float cloudVal = cl1 * 0.65 + cl2 * 0.35;
+
+        // Storm-cloud dark bellies & bright silver-cream cloud breaks
+        vec3 darkCloud = vec3(0.26, 0.32, 0.39);
+        vec3 brightBreak = vec3(1.18, 1.22, 1.25);
+        col = mix(darkCloud, col, smoothstep(0.28, 0.55, cloudVal));
+        col = mix(col, brightBreak, smoothstep(0.52, 0.80, cloudVal) * 0.82);
+
+        // Soft sun glow behind clouds (matching directional light)
+        vec3 sunDir = normalize(vec3(0.52, 0.68, -0.48));
+        float sunDot = max(dot(normalize(vec3(d.x, abs(d.y), d.z)), sunDir), 0.0);
+        col += vec3(1.25, 1.18, 1.04) * pow(sunDot, 10.0) * 0.42;
+        col += vec3(1.45, 1.38, 1.25) * pow(sunDot, 44.0) * 0.55;
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `
+  });
+}
+
+function buildOvercastEnv(renderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envScene = new THREE.Scene();
+  const skyGeo = new THREE.SphereGeometry(50, 32, 24);
+  const skyMat = createSkyShaderMat();
+  envScene.add(new THREE.Mesh(skyGeo, skyMat));
+  const rt = pmrem.fromScene(envScene, 0.015);
+  skyGeo.dispose();
+  skyMat.dispose();
+  pmrem.dispose();
+  return rt.texture;
+}
+
+scene.environment = buildOvercastEnv(renderer);
+scene.environmentIntensity = 0.94;
+
+// Reflection-only cloud sky dome (rendered into puddle & harbour planar reflection RTs!)
+const reflSkyMat = createSkyShaderMat();
+const reflSkyDome = new THREE.Mesh(new THREE.SphereGeometry(180, 24, 16), reflSkyMat);
+reflSkyDome.visible = false;
+scene.add(reflSkyDome);
+
+// ============================================================================
+// 4. LIGHTING (CRISP OVERCAST DAYLIGHT + GI BOUNCE + SOFT DIRECTIONAL SHADOWS)
+// ============================================================================
+const hemiLight = new THREE.HemisphereLight('#c4d6e8', '#33362e', 0.72);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight('#fff2dc', 2.48);
+sunLight.position.set(28, 38, -26);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 4;
+sunLight.shadow.camera.far = 115;
+const S = 42;
+sunLight.shadow.camera.left = -S;
+sunLight.shadow.camera.right = S;
+sunLight.shadow.camera.top = S;
+sunLight.shadow.camera.bottom = -S;
+sunLight.shadow.bias = -0.00045;
+sunLight.shadow.normalBias = 0.032;
+sunLight.shadow.radius = 2.4;
+scene.add(sunLight);
+
+const fillLight = new THREE.DirectionalLight('#8eb0d4', 0.54);
+fillLight.position.set(-28, 18, 30);
+scene.add(fillLight);
+
+// ============================================================================
+// 5. DUAL PLANAR REFLECTION RENDER TARGETS (CLEAN CLIPPING FOR PUDDLES & WATER)
+// ============================================================================
+const REFL_SCALE = 0.38;
+const reflW = Math.max(256, Math.floor(window.innerWidth * REFL_SCALE));
+const reflH = Math.max(256, Math.floor(window.innerHeight * REFL_SCALE));
+const puddleReflRT = new THREE.WebGLRenderTarget(reflW, reflH, {
+  minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat
+});
+const waterReflRT = new THREE.WebGLRenderTarget(reflW, reflH, {
+  minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat
+});
+const reflCamera = camera.clone();
+const puddleReflMatrix = new THREE.Matrix4();
+const waterReflMatrix = new THREE.Matrix4();
+const clipAboveZero = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.02)];
+const clipAboveWater = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 1.23)];
+
+function updateReflectionCamera(planeY, outMat) {
+  reflCamera.left = camera.left;
+  reflCamera.right = camera.right;
+  reflCamera.top = camera.top;
+  reflCamera.bottom = camera.bottom;
+  reflCamera.near = camera.near;
+  reflCamera.far = camera.far;
+  reflCamera.zoom = camera.zoom;
+  reflCamera.updateProjectionMatrix();
+
+  const pos = camera.position.clone();
+  pos.y = 2 * planeY - pos.y;
+  const tgt = camState.target.clone();
+  tgt.y = 2 * planeY - tgt.y;
+
+  reflCamera.position.copy(pos);
+  reflCamera.up.set(0, -1, 0);
+  reflCamera.lookAt(tgt);
+  reflCamera.updateMatrixWorld(true);
+
+  outMat.set(
+    0.5, 0, 0, 0.5,
+    0, 0.5, 0, 0.5,
+    0, 0, 0.5, 0.5,
+    0, 0, 0, 1
+  );
+  outMat.multiply(reflCamera.projectionMatrix);
+  outMat.multiply(reflCamera.matrixWorldInverse);
+}
+
+// ============================================================================
+// 6. LOAD PBR TEXTURE SETS + ALPHA-CUTOUT FOLIAGE CLUSTERS
+// ============================================================================
+const texLoader = new THREE.TextureLoader();
+const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+function loadTex(url, srgb = false, repeatX = 1, repeatY = 1, wrapX = THREE.RepeatWrapping, wrapY = THREE.RepeatWrapping) {
+  return new Promise((resolve, reject) => {
+    texLoader.load(
+      url,
+      (t) => {
+        t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        t.wrapS = wrapX;
+        t.wrapT = wrapY;
+        t.repeat.set(repeatX, repeatY);
+        t.anisotropy = maxAniso;
+        t.needsUpdate = true;
+        resolve(t);
+      },
+      undefined,
+      (err) => reject(new Error('Failed loading ' + url + ': ' + err))
+    );
+  });
+}
+
+async function loadAllTextures() {
+  const base = './assets/base3d/';
+  const names = [
+    ['concSlabAlb',  'concrete_slab_albedo.webp',  true,  1, 1, THREE.RepeatWrapping, THREE.RepeatWrapping],
+    ['concSlabNrm',  'concrete_slab_normal.webp',  false, 1, 1, THREE.RepeatWrapping, THREE.RepeatWrapping],
+    ['concSlabOrm',  'concrete_slab_orm.webp',     false, 1, 1, THREE.RepeatWrapping, THREE.RepeatWrapping],
+
+    ['concRghAlb',   'concrete_rough_albedo.webp', true,  1, 1, THREE.RepeatWrapping, THREE.RepeatWrapping],
+    ['concRghNrm',   'concrete_rough_normal.webp', false, 1, 1, THREE.RepeatWrapping, THREE.RepeatWrapping],
+    ['concRghOrm',   'concrete_rough_orm.webp',    false, 1, 1, THREE.RepeatWrapping, THREE.RepeatWrapping],
+
+    ['quayAlb',      'quay_stone_albedo.webp',     true,  1, 1, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping],
+    ['quayNrm',      'quay_stone_normal.webp',     false, 1, 1, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping],
+    ['quayOrm',      'quay_stone_orm.webp',        false, 1, 1, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping],
+
+    ['wallAlb',      'quay_wall_albedo.webp',      true,  16, 1, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping],
+    ['wallNrm',      'quay_wall_normal.webp',      false, 16, 1, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping],
+    ['wallOrm',      'quay_wall_orm.webp',         false, 16, 1, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping],
+
+    ['forestAlb',    'forest_floor_albedo.webp',   true,  1, 1, THREE.RepeatWrapping, THREE.RepeatWrapping],
+    ['forestNrm',    'forest_floor_normal.webp',   false, 1, 1, THREE.RepeatWrapping, THREE.RepeatWrapping],
+    ['forestOrm',    'forest_floor_orm.webp',      false, 1, 1, THREE.RepeatWrapping, THREE.RepeatWrapping],
+
+    ['barkAlb',      'bark_albedo.webp',           true,  1, 2, THREE.RepeatWrapping, THREE.RepeatWrapping],
+    ['barkNrm',      'bark_normal.webp',           false, 1, 2, THREE.RepeatWrapping, THREE.RepeatWrapping],
+    ['barkOrm',      'bark_orm.webp',              false, 1, 2, THREE.RepeatWrapping, THREE.RepeatWrapping],
+
+    ['oakRgba',      'oak_cluster_rgba.webp',      true,  1, 1, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping],
+    ['oakNrm',       'oak_cluster_normal.webp',    false, 1, 1, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping],
+
+    ['pineRgba',     'pine_cluster_rgba.webp',     true,  1, 1, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping],
+    ['pineNrm',      'pine_cluster_normal.webp',   false, 1, 1, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping],
+  ];
+  const loaded = await Promise.all(
+    names.map(([, file, srgb, rx, ry, wx, wy]) => loadTex(base + file, srgb, rx, ry, wx, wy))
+  );
+  const out = {};
+  names.forEach(([k], i) => { out[k] = loaded[i]; });
+  return out;
+}
+
+// ============================================================================
+// 7. NOISE & MAP LAYOUT CONSTANTS (44x44 CoC-SCALE BASE)
+// ============================================================================
+function hash2(x, y) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+function vnoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy);
+  const b = hash2(ix + 1, iy);
+  const c = hash2(ix, iy + 1);
+  const d = hash2(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm2(x, y) {
+  let s = 0, a = 0.5;
+  for (let i = 0; i < 4; i++) {
+    s += a * vnoise(x, y);
+    x *= 2.04; y *= 2.04; a *= 0.5;
+  }
+  return s;
+}
+function smoothstep(e0, e1, x) {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+const YARD_X = 19.0;       // concrete yard X: [-19, +19] (38 wide)
+const YARD_Z_MIN = -19.0;  // concrete yard NE edge: -19
+const YARD_Z_MAX = 15.5;   // concrete yard meets quay apron at +15.5
+const QUAY_Z_EDGE = 22.0;  // quay drops to water at +22.0
+const WATER_Y = -1.25;
+
+const DRAIN_COORDS = [
+  [-11.5, -11.5], [11.5, -11.5],
+  [-11.5,   2.5], [11.5,   2.5],
+  [ -6.0,  14.0], [ 6.0,  14.0],
+];
+
+function getTerrainHeight(x, z) {
+  if (z > QUAY_Z_EDGE + 0.15) {
+    const sideBank = smoothstep(23.5, 31.5, Math.abs(x));
+    const bankSlope = smoothstep(QUAY_Z_EDGE + 0.5, QUAY_Z_EDGE + 14.0, z);
+    const seaFloor = -2.6 - 0.5 * fbm2(x * 0.08, z * 0.08);
+    if (sideBank > 0.001) {
+      const bankH = 0.2 + sideBank * (1.8 + 1.6 * fbm2(x * 0.085, z * 0.085)) * (1.0 - bankSlope * 0.55);
+      return seaFloor * (1.0 - sideBank) + bankH * sideBank;
+    }
+    return seaFloor;
+  }
+
+  if (z >= YARD_Z_MAX && Math.abs(x) <= YARD_X + 3.5) {
+    return 0.04 + (fbm2(x * 0.18, z * 0.18) - 0.5) * 0.025;
+  }
+
+  const dx = Math.max(0, Math.abs(x) - YARD_X);
+  const dzNE = Math.max(0, YARD_Z_MIN - z);
+  const outDist = Math.hypot(dx, dzNE);
+
+  if (outDist <= 0.001 && z < YARD_Z_MAX) {
+    return (fbm2(x * 0.12 + 3.1, z * 0.12 - 1.7) - 0.5) * 0.045;
+  }
+
+  const verge = smoothstep(0.0, 2.5, outDist);
+  const hill = smoothstep(2.0, 15.0, outDist);
+  const n1 = fbm2(x * 0.07 + 4.2, z * 0.07 + 1.9);
+  const n2 = fbm2(x * 0.22 - 2.1, z * 0.22 + 5.4);
+  return verge * 0.20 + hill * (0.75 + n1 * 2.5 + (n2 - 0.5) * 0.45);
+}
+
+const sharedUniforms = {
+  uTime: { value: 0 },
+  uRain: { value: 1.0 },
+  uPuddleReflMap: { value: puddleReflRT.texture },
+  uPuddleReflMatrix: { value: puddleReflMatrix },
+  uWaterReflMap: { value: waterReflRT.texture },
+  uWaterReflMatrix: { value: waterReflMatrix },
+};
+
+// ============================================================================
+// 8. BUILD MAIN GROUND TERRAIN (HIGH-CONTRAST WET CRACKED CONCRETE + QUAY + FOREST)
+// ============================================================================
+function buildGroundMesh(tex) {
+  const SIZE = 176;
+  const SEGS = 224;
+  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEGS, SEGS);
+  geo.rotateX(-Math.PI / 2);
+
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    let y = getTerrainHeight(x, z);
+    if (z > QUAY_Z_EDGE && z < QUAY_Z_EDGE + 0.9 && Math.abs(x) < YARD_X + 4.5) {
+      y = -2.4;
+    }
+    pos.setY(i, y);
+  }
+  geo.computeVertexNormals();
+  geo.setAttribute('uv2', geo.attributes.uv.clone());
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 1.0,
+    metalness: 0.0,
+    envMapIntensity: 1.38,
+  });
+
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      uTime: sharedUniforms.uTime,
+      uRain: sharedUniforms.uRain,
+      uReflMap: sharedUniforms.uPuddleReflMap,
+      uReflMatrix: sharedUniforms.uPuddleReflMatrix,
+      uMistColor: { value: MIST_COLOR },
+
+      tConcSlabAlb: { value: tex.concSlabAlb },
+      tConcSlabNrm: { value: tex.concSlabNrm },
+      tConcSlabOrm: { value: tex.concSlabOrm },
+
+      tConcRghAlb: { value: tex.concRghAlb },
+      tConcRghNrm: { value: tex.concRghNrm },
+      tConcRghOrm: { value: tex.concRghOrm },
+
+      tQuayAlb: { value: tex.quayAlb },
+      tQuayNrm: { value: tex.quayNrm },
+      tQuayOrm: { value: tex.quayOrm },
+
+      tForestAlb: { value: tex.forestAlb },
+      tForestNrm: { value: tex.forestNrm },
+      tForestOrm: { value: tex.forestOrm },
+    });
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        varying vec4 vReflCoord;
+        uniform mat4 uReflMatrix;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 wp = modelMatrix * vec4(transformed, 1.0);
+        vWorldPos = wp.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+        vReflCoord = uReflMatrix * wp;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNormal;
+        varying vec4 vReflCoord;
+
+        uniform float uTime;
+        uniform float uRain;
+        uniform sampler2D uReflMap;
+        uniform vec3 uMistColor;
+
+        uniform sampler2D tConcSlabAlb;
+        uniform sampler2D tConcSlabNrm;
+        uniform sampler2D tConcSlabOrm;
+
+        uniform sampler2D tConcRghAlb;
+        uniform sampler2D tConcRghNrm;
+        uniform sampler2D tConcRghOrm;
+
+        uniform sampler2D tQuayAlb;
+        uniform sampler2D tQuayNrm;
+        uniform sampler2D tQuayOrm;
+
+        uniform sampler2D tForestAlb;
+        uniform sampler2D tForestNrm;
+        uniform sampler2D tForestOrm;
+
+        float gHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float gNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x),
+            mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        float gFbm(vec2 p) {
+          float s = 0.0, a = 0.5;
+          mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+          for (int i = 0; i < 4; i++) {
+            s += a * gNoise(p);
+            p = rot * p * 2.03;
+            a *= 0.5;
+          }
+          return s;
+        }
+
+        // Natural sparse gentle-rain ripples in concrete puddles (no bubble-wrap density!)
+        vec3 puddleRipples(vec2 wp, float time) {
+          vec2 grad = vec2(0.0);
+          float crest = 0.0;
+          for (int layer = 0; layer < 2; layer++) {
+            float scale = layer == 0 ? 0.82 : 1.38;
+            vec2 p = wp * scale + vec2(float(layer) * 19.3, float(layer) * 7.7);
+            vec2 cell = floor(p);
+            vec2 f = fract(p);
+            float rnd = gHash(cell + float(layer) * 41.3);
+            // Only ~45% of cells have an active drop at any moment
+            float life = fract(time * (0.48 + rnd * 0.28) + rnd * 6.283);
+            float activeDrop = step(life, 0.55) * step(0.32, rnd);
+            float t = life / 0.55;
+            vec2 center = vec2(0.24 + 0.52 * gHash(cell + 1.7), 0.24 + 0.52 * gHash(cell + 8.3));
+            vec2 d = f - center;
+            float dist = length(d);
+            float radius = t * 0.44;
+            float env = activeDrop * exp(-abs(dist - radius) * 22.0) * (1.0 - t) * smoothstep(0.0, 0.08, t);
+            float wave = sin((dist - radius) * 44.0) * env;
+            grad += normalize(d + 1e-4) * wave * 0.28;
+            crest += max(0.0, cos((dist - radius) * 44.0)) * env * 0.42;
+          }
+          return vec3(grad, crest);
+        }
+        `
+      )
+      .replace(
+        '#include <map_fragment>',
+        `
+        vec2 wp = vWorldPos.xz;
+
+        float dxYard = max(0.0, abs(wp.x) - 19.0);
+        float dzNE   = max(0.0, -19.0 - wp.y);
+        float edgeJitter = (gFbm(wp * 0.35) - 0.5) * 1.1;
+        float forestDist = length(vec2(dxYard, dzNE));
+        float forestMask = smoothstep(-0.35, 1.25, forestDist + edgeJitter * 0.42);
+        float inQuayZone = smoothstep(15.25, 15.75, wp.y) * (1.0 - smoothstep(22.1, 22.6, wp.y)) * (1.0 - smoothstep(21.2, 23.2, abs(wp.x)));
+        forestMask *= (1.0 - inQuayZone);
+        float underwater = smoothstep(22.0, 23.0, wp.y) * (1.0 - smoothstep(23.0, 28.0, abs(wp.x)));
+
+        // Multi-scale concrete UVs (domain-broken so zero grid repeats)
+        vec2 uvSlab = wp * 0.14;
+        vec2 uvRgh  = (mat2(0.866, -0.5, 0.5, 0.866) * wp) * 0.125 + vec2(3.7, -2.1);
+        vec2 uvFor  = wp * 0.16;
+        vec2 uvQuay = vec2(clamp((22.0 - wp.y) / 6.5, 0.0, 1.0), wp.x * 0.16);
+
+        vec3 albSlab = texture2D(tConcSlabAlb, uvSlab).rgb;
+        vec3 ormSlab = texture2D(tConcSlabOrm, uvSlab).rgb;
+
+        vec3 albRgh  = texture2D(tConcRghAlb, uvRgh).rgb;
+        vec3 ormRgh  = texture2D(tConcRghOrm, uvRgh).rgb;
+
+        vec3 albQuay = texture2D(tQuayAlb, uvQuay).rgb;
+        vec3 ormQuay = texture2D(tQuayOrm, uvQuay).rgb;
+
+        vec3 albFor  = texture2D(tForestAlb, uvFor).rgb;
+        vec3 ormFor  = texture2D(tForestOrm, uvFor).rgb;
+
+        // Stronger organic breakup between slab concrete & rough continuous cracked concrete
+        float concMix = smoothstep(0.18, 0.68, gFbm(wp * 0.085 + vec2(2.4, -5.1)));
+        vec3 concAlb = mix(albSlab, albRgh, concMix);
+        vec3 concOrm = mix(ormSlab, ormRgh, concMix);
+
+        // Rich noir-gritty concrete contrast & crisp dark cracks
+        concAlb = pow(concAlb, vec3(1.16)) * 0.88;
+        float deepCrack = smoothstep(0.38, 0.14, concOrm.b);
+        concAlb *= mix(1.0, 0.45, deepCrack * 0.78);
+
+        // Procedural noise dirt, grime, soot & oil stains (Technique 1)
+        float macroGrime = gFbm(wp * 0.062 + vec2(11.3, 4.7));
+        float midGrime   = gFbm(wp * 0.23  - vec2(6.2, 8.9));
+        float oilSpot    = smoothstep(0.64, 0.79, gFbm(wp * 0.18 + vec2(-3.5, 14.2)));
+        concAlb *= mix(0.76, 1.12, macroGrime);
+        concAlb *= mix(0.86, 1.08, midGrime);
+        concAlb = mix(concAlb, concAlb * vec3(0.32, 0.31, 0.30), oilSpot * 0.60);
+
+        // Dark wet drainage stain halos around the 6 storm drains
+        float drainHalo = 0.0;
+        drainHalo = max(drainHalo, exp(-length(wp - vec2(-11.5, -11.5)) * 0.52));
+        drainHalo = max(drainHalo, exp(-length(wp - vec2( 11.5, -11.5)) * 0.52));
+        drainHalo = max(drainHalo, exp(-length(wp - vec2(-11.5,   2.5)) * 0.52));
+        drainHalo = max(drainHalo, exp(-length(wp - vec2( 11.5,   2.5)) * 0.52));
+        drainHalo = max(drainHalo, exp(-length(wp - vec2( -6.0,  14.0)) * 0.52));
+        drainHalo = max(drainHalo, exp(-length(wp - vec2(  6.0,  14.0)) * 0.52));
+        concAlb *= mix(1.0, 0.62, drainHalo * 0.72);
+
+        // Moss creep in concrete cracks near forest kerbs
+        float kerbNear = smoothstep(5.8, 0.0, max(0.0, 19.0 - max(abs(wp.x), -wp.y)));
+        float crackMoss = kerbNear * smoothstep(0.46, 0.18, concOrm.b) * smoothstep(0.32, 0.68, midGrime);
+        concAlb = mix(concAlb, vec3(0.13, 0.22, 0.08), crackMoss * 0.75);
+
+        // Weathered broken ochre safety line along quay transition
+        float paintWear = smoothstep(0.28, 0.66, gFbm(wp * 0.62 + vec2(4.1, 2.2)));
+        float quayStripe = smoothstep(0.18, 0.04, abs(wp.y - 15.15)) * step(abs(wp.x), 18.8) * (1.0 - paintWear * 0.72);
+        concAlb = mix(concAlb, vec3(0.64, 0.48, 0.17), quayStripe * 0.58);
+
+        // Subtle worn bay cross-marks
+        float inInnerYard = step(abs(wp.x), 16.5) * step(-16.5, wp.y) * step(wp.y, 13.5);
+        float bayGridX = smoothstep(0.08, 0.02, abs(mod(wp.x + 16.0, 8.0) - 4.0));
+        float bayGridZ = smoothstep(0.08, 0.02, abs(mod(wp.y + 16.0, 8.0) - 4.0));
+        float bayLine = max(bayGridX * step(abs(mod(wp.y + 16.0, 8.0) - 4.0), 0.65),
+                            bayGridZ * step(abs(mod(wp.x + 16.0, 8.0) - 4.0), 0.65)) * inInnerYard * (1.0 - paintWear * 0.72);
+        concAlb = mix(concAlb, vec3(0.54, 0.52, 0.45), bayLine * 0.22);
+
+        albQuay = pow(albQuay, vec3(1.12)) * 0.90;
+        albFor  = pow(albFor,  vec3(1.10)) * 0.85;
+
+        vec3 baseAlb = mix(concAlb, albQuay, inQuayZone);
+        vec3 baseOrm = mix(concOrm, ormQuay, inQuayZone);
+        baseAlb = mix(baseAlb, albFor, forestMask);
+        baseOrm = mix(baseOrm, ormFor, forestMask);
+        baseAlb = mix(baseAlb, vec3(0.05, 0.07, 0.07), underwater);
+
+        // Crevice / Edge Ambient Occlusion (Technique 4)
+        float kerbAO = 1.0 - 0.48 * exp(-abs(forestDist) * 1.9) * (1.0 - inQuayZone);
+        float quaySeamAO = 1.0 - 0.36 * exp(-abs(wp.y - 15.5) * 3.8) * step(abs(wp.x), 21.0);
+        float quayEdgeAO = 1.0 - 0.28 * smoothstep(21.2, 22.0, wp.y) * inQuayZone;
+        float combinedAO = baseOrm.r * kerbAO * quaySeamAO * quayEdgeAO;
+
+        // Well-distributed organic puddle basins + dark wet concrete rim halo!
+        float wetMacro  = gFbm(wp * 0.095 + vec2(-3.2, 6.4));
+        float wetDetail = gFbm(wp * 0.27  + vec2(5.4, -8.8));
+        float cavity    = 1.0 - baseOrm.b;
+        float puddleField = wetMacro * 0.66 + wetDetail * 0.28 + cavity * 0.14 + drainHalo * 0.14;
+        float hardSurface = (1.0 - forestMask) * (1.0 - underwater);
+        float puddleMask = smoothstep(0.570, 0.625, puddleField) * hardSurface;
+        // Dark porous wet rim right around each puddle edge
+        float puddleRim  = smoothstep(0.505, 0.575, puddleField) * (1.0 - puddleMask) * hardSurface;
+        float dampMask   = smoothstep(0.32, 0.56, puddleField) * (1.0 - underwater);
+
+        baseAlb *= mix(1.0, 0.62, dampMask * 0.72);
+        baseAlb *= mix(1.0, 0.56, puddleRim * 0.75);
+        baseAlb *= mix(1.0, 0.58, puddleMask);
+
+        diffuseColor.rgb = baseAlb * mix(0.42, 1.0, combinedAO);
+        `
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `
+        float roughnessFactor = baseOrm.g;
+        roughnessFactor = mix(roughnessFactor, 0.22, dampMask * 0.80 * hardSurface);
+        roughnessFactor = mix(roughnessFactor, 0.14, puddleRim);
+        roughnessFactor = mix(roughnessFactor, 0.025, puddleMask);
+        roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.72, forestMask * dampMask * 0.65);
+        `
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `
+        vec3 nSlab = texture2D(tConcSlabNrm, uvSlab).xyz * 2.0 - 1.0;
+        vec3 nRgh  = texture2D(tConcRghNrm, uvRgh).xyz * 2.0 - 1.0;
+        vec3 nQuay = texture2D(tQuayNrm, uvQuay).xyz * 2.0 - 1.0;
+        vec3 nFor  = texture2D(tForestNrm, uvFor).xyz * 2.0 - 1.0;
+
+        vec3 nConc = normalize(mix(nSlab, nRgh, concMix));
+        vec3 nMap  = normalize(mix(nConc, nQuay, inQuayZone));
+        nMap       = normalize(mix(nMap, nFor, forestMask));
+
+        vec3 ripData = puddleRipples(wp, uTime) * uRain * puddleMask;
+        vec3 nPuddle = normalize(vec3(ripData.x, ripData.y, 1.0));
+        nMap = normalize(mix(nMap, nPuddle, puddleMask * 0.94));
+
+        vec3 worldT = vec3(1.0, 0.0, 0.0);
+        vec3 worldB = vec3(0.0, 0.0, -1.0);
+        vec3 worldN = normalize(vWorldNormal);
+        float nStrength = mix(1.18, 0.95, puddleMask);
+        vec3 perturbedWorldN = normalize(worldT * nMap.x * nStrength + worldB * nMap.y * nStrength + worldN * nMap.z);
+        normal = normalize((viewMatrix * vec4(perturbedWorldN, 0.0)).xyz);
+        `
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `
+        // Cloud-sky & tree Planar Reflection + Fresnel Rim + Gentle Raindrop Rings
+        vec3 viewDirW = normalize(cameraPosition - vWorldPos);
+        vec3 wNorm = normalize(mix(vWorldNormal, vec3(0.0, 1.0, 0.0), puddleMask));
+        float ndotv = clamp(dot(wNorm, viewDirW), 0.0, 1.0);
+        float fresnel = 0.05 + 0.95 * pow(1.0 - ndotv, 4.0);
+
+        vec2 reflUV = vReflCoord.xy / max(vReflCoord.w, 0.0001);
+        reflUV += ripData.xy * 0.065;
+        vec3 reflCol = texture2D(uReflMap, clamp(reflUV, 0.003, 0.997)).rgb;
+
+        float reflStrength = puddleMask * mix(0.24, 0.64, fresnel);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, reflCol * 0.76, reflStrength);
+
+        // Delicate specular ring glint on puddle raindrops
+        gl_FragColor.rgb += vec3(0.80, 0.86, 0.92) * ripData.z * puddleMask * 0.34;
+
+        // Wet concrete grazing Fresnel sheen
+        float wetRim = dampMask * (1.0 - puddleMask) * hardSurface * fresnel * 0.17;
+        gl_FragColor.rgb += vec3(0.70, 0.78, 0.86) * wetRim;
+
+        // Outer-edge atmospheric mist (0% over playable yard!)
+        float edgeRad = length(wp * vec2(0.85, 0.85));
+        float farMist = smoothstep(34.0, 76.0, edgeRad) * 0.45;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistColor, farMist);
+
+        #include <dithering_fragment>
+        `
+      );
+  };
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+// ============================================================================
+// 9. HARBOUR QUAY WALL, COPING STONES, WET RECESSED STEPS & LADDERS
+// ============================================================================
+function buildQuayStructure(tex) {
+  const group = new THREE.Group();
+
+  const wallLen = 46.0;
+  const wallH = 2.6;
+  const wallGeo = new THREE.PlaneGeometry(wallLen, wallH, 48, 4);
+  wallGeo.setAttribute('uv2', wallGeo.attributes.uv.clone());
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: tex.wallAlb,
+    normalMap: tex.wallNrm,
+    normalScale: new THREE.Vector2(1.4, 1.4),
+    aoMap: tex.wallOrm,
+    aoMapIntensity: 0.95,
+    roughnessMap: tex.wallOrm,
+    roughness: 0.65,
+    metalness: 0.0,
+    color: new THREE.Color('#d2d6d8'),
+  });
+  const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+  wallMesh.position.set(0, 0.04 - wallH * 0.5, QUAY_Z_EDGE + 0.02);
+  wallMesh.receiveShadow = true;
+  wallMesh.castShadow = true;
+  group.add(wallMesh);
+
+  const copingCount = 30;
+  const blockLen = wallLen / copingCount;
+  const copingGeo = new THREE.BoxGeometry(blockLen - 0.05, 0.24, 0.82);
+  copingGeo.setAttribute('uv2', copingGeo.attributes.uv.clone());
+  const copingMat = new THREE.MeshStandardMaterial({
+    map: tex.concSlabAlb,
+    normalMap: tex.concSlabNrm,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    roughnessMap: tex.concSlabOrm,
+    roughness: 0.48,
+    color: new THREE.Color('#7c8186'),
+  });
+  const copingInst = new THREE.InstancedMesh(copingGeo, copingMat, copingCount);
+  copingInst.castShadow = true;
+  copingInst.receiveShadow = true;
+  const dummy = new THREE.Object3D();
+  const cCol = new THREE.Color();
+  for (let i = 0; i < copingCount; i++) {
+    const x = -wallLen * 0.5 + (i + 0.5) * blockLen;
+    const inSteps = (Math.abs(x - (-10.5)) < 1.5) || (Math.abs(x - 10.5) < 1.5);
+    dummy.position.set(x, inSteps ? -6.0 : 0.05 + (hash2(i, 3.1) - 0.5) * 0.018, QUAY_Z_EDGE - 0.08);
+    dummy.rotation.set(0, (hash2(i, 7.7) - 0.5) * 0.014, (hash2(i, 9.2) - 0.5) * 0.012);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    copingInst.setMatrixAt(i, dummy.matrix);
+    const shade = 0.82 + hash2(i, 12.3) * 0.26;
+    cCol.setRGB(shade * 0.88, shade * 0.90, shade * 0.92);
+    copingInst.setColorAt(i, cCol);
+  }
+  copingInst.instanceMatrix.needsUpdate = true;
+  copingInst.instanceColor.needsUpdate = true;
+  group.add(copingInst);
+
+  const dryStepMat = new THREE.MeshStandardMaterial({
+    map: tex.concRghAlb, normalMap: tex.concRghNrm, normalScale: new THREE.Vector2(1.2, 1.2),
+    roughness: 0.45, color: new THREE.Color('#6b7074'),
+  });
+  const wetStepMat = new THREE.MeshStandardMaterial({
+    map: tex.concRghAlb, normalMap: tex.concRghNrm, normalScale: new THREE.Vector2(1.2, 1.2),
+    roughness: 0.22, color: new THREE.Color('#3a453b'),
+  });
+  for (const sx of [-10.5, 10.5]) {
+    const stepGroup = new THREE.Group();
+    for (let s = 0; s < 7; s++) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 0.34), s >= 4 ? wetStepMat : dryStepMat);
+      st.position.set(sx, -0.05 - s * 0.21, QUAY_Z_EDGE + 0.12 + s * 0.26);
+      st.castShadow = true;
+      st.receiveShadow = true;
+      stepGroup.add(st);
+    }
+    for (const side of [-1.42, 1.42]) {
+      const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.45, 2.25), copingMat);
+      cheek.position.set(sx + side, -0.58, QUAY_Z_EDGE + 0.95);
+      cheek.castShadow = true;
+      cheek.receiveShadow = true;
+      stepGroup.add(cheek);
+    }
+    group.add(stepGroup);
+  }
+
+  const rustMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#473024'), roughness: 0.65, metalness: 0.72,
+  });
+  for (const lx of [-2.2, 17.5]) {
+    const railGeo = new THREE.CylinderGeometry(0.032, 0.032, 2.15, 6);
+    for (const rx of [-0.24, 0.24]) {
+      const rail = new THREE.Mesh(railGeo, rustMat);
+      rail.position.set(lx + rx, -0.78, QUAY_Z_EDGE + 0.12);
+      rail.castShadow = true;
+      group.add(rail);
+    }
+    const rungGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.48, 6);
+    rungGeo.rotateZ(Math.PI / 2);
+    for (let r = 0; r < 6; r++) {
+      const rung = new THREE.Mesh(rungGeo, rustMat);
+      rung.position.set(lx, -0.05 - r * 0.32, QUAY_Z_EDGE + 0.12);
+      group.add(rung);
+    }
+  }
+
+  return group;
+}
+
+// ============================================================================
+// 10. CONCRETE YARD KERBS & HIGH-CONTRAST RECESSED STORM DRAINS
+// ============================================================================
+function buildYardDetails(tex) {
+  const group = new THREE.Group();
+
+  const kerbMat = new THREE.MeshStandardMaterial({
+    map: tex.concSlabAlb,
+    normalMap: tex.concSlabNrm,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    roughnessMap: tex.concSlabOrm,
+    roughness: 0.56,
+    color: new THREE.Color('#7c8084'),
+  });
+  const kerbGeo = new THREE.BoxGeometry(1.42, 0.24, 0.36);
+  const kerbTransforms = [];
+
+  for (let x = -18.3; x <= 18.4; x += 1.48) kerbTransforms.push({ x, z: -19.15, rotY: 0 });
+  for (let z = -18.3; z <= 15.0; z += 1.48) kerbTransforms.push({ x: -19.15, z, rotY: Math.PI / 2 });
+  for (let z = -18.3; z <= 15.0; z += 1.48) kerbTransforms.push({ x: 19.15, z, rotY: Math.PI / 2 });
+
+  const kerbInst = new THREE.InstancedMesh(kerbGeo, kerbMat, kerbTransforms.length);
+  kerbInst.castShadow = true;
+  kerbInst.receiveShadow = true;
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  kerbTransforms.forEach((k, i) => {
+    const h = getTerrainHeight(k.x, k.z);
+    dummy.position.set(k.x, h + 0.06, k.z);
+    dummy.rotation.set(
+      (hash2(i, 1.1) - 0.5) * 0.03,
+      k.rotY + (hash2(i, 2.3) - 0.5) * 0.025,
+      (hash2(i, 3.7) - 0.5) * 0.03
+    );
+    dummy.scale.set(1, 0.90 + hash2(i, 4.9) * 0.18, 1);
+    dummy.updateMatrix();
+    kerbInst.setMatrixAt(i, dummy.matrix);
+    const s = 0.76 + hash2(i, 8.1) * 0.28;
+    col.setRGB(s * 0.90, s * 0.92, s * 0.90);
+    kerbInst.setColorAt(i, col);
+  });
+  kerbInst.instanceMatrix.needsUpdate = true;
+  kerbInst.instanceColor.needsUpdate = true;
+  group.add(kerbInst);
+
+  const drainRimMat = new THREE.MeshStandardMaterial({
+    color: '#4c5258', roughness: 0.36, metalness: 0.82
+  });
+  const drainPitMat = new THREE.MeshStandardMaterial({
+    color: '#06080a', roughness: 0.95, metalness: 0.05
+  });
+  for (const [dx, dz] of DRAIN_COORDS) {
+    const y = getTerrainHeight(dx, dz) + 0.015;
+    const dg = new THREE.Group();
+    dg.position.set(dx, y, dz);
+    const pit = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.016, 0.84), drainPitMat);
+    dg.add(pit);
+    for (const s of [-0.46, 0.46]) {
+      const rx = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.032, 0.10), drainRimMat);
+      rx.position.set(0, 0.008, s);
+      dg.add(rx);
+      const rz = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.032, 0.84), drainRimMat);
+      rz.position.set(s, 0.008, 0);
+      dg.add(rz);
+    }
+    for (let b = -3; b <= 3; b++) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.024, 0.042), drainRimMat);
+      bar.position.set(0, 0.010, b * 0.115);
+      dg.add(bar);
+    }
+    group.add(dg);
+  }
+
+  return group;
+}
+
+// ============================================================================
+// 11. HARBOUR WATER (DEEP SLATE-TEAL + CLOUD/SEAWALL REFLECTION + SPARSE RIPPLES)
+// ============================================================================
+function buildHarbourWater() {
+  const geo = new THREE.PlaneGeometry(185, 86, 72, 36);
+  geo.rotateX(-Math.PI / 2);
+
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    uniforms: {
+      uTime: sharedUniforms.uTime,
+      uRain: sharedUniforms.uRain,
+      uReflMap: sharedUniforms.uWaterReflMap,
+      uReflMatrix: sharedUniforms.uWaterReflMatrix,
+      uMistColor: { value: MIST_COLOR },
+      uQuayZ: { value: QUAY_Z_EDGE },
+      uSunDir: { value: new THREE.Vector3(28, 38, -26).normalize() },
+    },
+    vertexShader: `
+      uniform float uTime;
+      uniform mat4 uReflMatrix;
+      varying vec3 vWorldPos;
+      varying vec4 vReflCoord;
+
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        float wave = sin(wp.x * 0.48 + uTime * 1.45) * 0.038 + cos(wp.z * 0.58 - uTime * 1.15) * 0.032;
+        wp.y += wave;
+        vWorldPos = wp.xyz;
+        vReflCoord = uReflMatrix * wp;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uRain;
+      uniform sampler2D uReflMap;
+      uniform vec3 uMistColor;
+      uniform float uQuayZ;
+      uniform vec3 uSunDir;
+
+      varying vec3 vWorldPos;
+      varying vec4 vReflCoord;
+
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        f = f*f*(3.0-2.0*f);
+        return mix(mix(hash(i), hash(i+vec2(1,0)), f.x),
+                   mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+      }
+      float fbm(vec2 p){
+        float s = 0.0, a = 0.5;
+        for(int i=0;i<4;i++){ s += a*noise(p); p *= 2.04; a *= 0.5; }
+        return s;
+      }
+
+      // Natural sparse gentle rain ripples on harbour water
+      vec3 waterRipples(vec2 wp, float time) {
+        vec2 grad = vec2(0.0);
+        float crest = 0.0;
+        for (int l = 0; l < 2; l++) {
+          float sc = l == 0 ? 0.58 : 0.96;
+          vec2 p = wp * sc + vec2(float(l) * 13.7, float(l) * 5.3);
+          vec2 cell = floor(p);
+          vec2 f = fract(p);
+          float rnd = hash(cell + float(l) * 29.1);
+          float life = fract(time * (0.45 + rnd * 0.25) + rnd * 6.283);
+          float activeDrop = step(life, 0.52) * step(0.36, rnd);
+          float t = life / 0.52;
+          vec2 c = vec2(0.24 + 0.52 * hash(cell + 2.1), 0.24 + 0.52 * hash(cell + 6.7));
+          vec2 d = f - c;
+          float dist = length(d);
+          float rad = t * 0.43;
+          float env = activeDrop * exp(-abs(dist - rad) * 18.0) * (1.0 - t) * smoothstep(0.0, 0.08, t);
+          grad += normalize(d + 1e-4) * sin((dist - rad) * 38.0) * env * 0.24;
+          crest += max(0.0, cos((dist - rad) * 38.0)) * env * 0.36;
+        }
+        return vec3(grad, crest);
+      }
+
+      void main() {
+        vec2 wp = vWorldPos.xz;
+        float distWall = max(0.0, wp.y - uQuayZ);
+
+        vec2 w1 = wp * 0.58 + vec2(uTime * 0.36, -uTime * 0.24);
+        vec2 w2 = wp * 1.25 + vec2(-uTime * 0.30, uTime * 0.42);
+        float h1 = fbm(w1), h2 = fbm(w2);
+        float eps = 0.11;
+        float hx = fbm(w1 + vec2(eps, 0.0)) + 0.55 * fbm(w2 + vec2(eps, 0.0)) - (h1 + 0.55 * h2);
+        float hz = fbm(w1 + vec2(0.0, eps)) + 0.55 * fbm(w2 + vec2(0.0, eps)) - (h1 + 0.55 * h2);
+
+        vec3 rip = waterRipples(wp, uTime) * uRain;
+        vec3 N = normalize(vec3(-hx * 1.9 + rip.x * 0.7, 1.0, -hz * 1.9 + rip.y * 0.7));
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float ndotv = clamp(dot(N, V), 0.0, 1.0);
+        float fresnel = 0.06 + 0.94 * pow(1.0 - ndotv, 4.0);
+
+        float shallow = exp(-distWall * 0.28);
+        vec3 deepCol    = vec3(0.042, 0.082, 0.108);
+        vec3 shallowCol = vec3(0.082, 0.142, 0.132);
+        vec3 waterBody  = mix(deepCol, shallowCol, shallow);
+
+        float c1 = noise(wp * 2.5 + vec2(uTime * 0.48, -uTime * 0.34));
+        float c2 = noise(wp * 3.2 - vec2(uTime * 0.38,  uTime * 0.44));
+        float caustic = pow(clamp(1.0 - abs(c1 - c2) * 3.4, 0.0, 1.0), 3.0);
+        waterBody += vec3(0.14, 0.22, 0.20) * caustic * shallow * 0.52;
+
+        vec2 reflUV = vReflCoord.xy / max(vReflCoord.w, 0.0001);
+        reflUV += N.xz * 0.052;
+        vec3 reflCol = texture2D(uReflMap, clamp(reflUV, 0.003, 0.997)).rgb;
+
+        vec3 col = mix(waterBody, reflCol * 0.78, clamp(0.24 + fresnel * 0.60, 0.0, 0.80));
+
+        vec3 H = normalize(uSunDir + V);
+        float spec = pow(max(dot(N, H), 0.0), 110.0);
+        col += vec3(0.88, 0.92, 0.96) * spec * 0.68;
+
+        col += vec3(0.62, 0.70, 0.76) * rip.z * 0.28;
+
+        float wallAO = 1.0 - 0.44 * exp(-distWall * 1.5);
+        col *= wallAO;
+        float foamNoise = fbm(vec2(wp.x * 1.3 + uTime * 0.25, wp.y * 2.2 - uTime * 0.65));
+        float foamBand = exp(-distWall * 3.1) * smoothstep(0.36, 0.70, foamNoise + 0.18 * sin(uTime * 1.8 + wp.x * 0.7));
+        float inQuaySpan = 1.0 - smoothstep(22.0, 25.0, abs(wp.x));
+        col = mix(col, vec3(0.66, 0.72, 0.74), foamBand * 0.54 * inQuaySpan);
+
+        float farMist = smoothstep(28.0, 68.0, distWall) * 0.58;
+        col = mix(col, uMistColor, farMist);
+
+        gl_FragColor = vec4(col, 0.97);
+      }
+    `
+  });
+
+  const water = new THREE.Mesh(geo, mat);
+  water.position.set(0, WATER_Y, QUAY_Z_EDGE + 42.8);
+  return water;
+}
+
+// ============================================================================
+// 12. AAA DENSE 3D FOREST (EXTENDED TO +/- 76 SO ZERO BARE CORNERS IN OVERVIEW)
+// ============================================================================
+function buildOakCrownGeo() {
+  const configs = [
+    [ 0.00, 3.65,  0.00, -1.15,  0.2,  0.1, 2.55],
+    [ 0.85, 3.10,  0.55, -0.78,  0.8, -0.2, 2.35],
+    [-0.85, 3.15,  0.50, -0.75, -0.9,  0.2, 2.30],
+    [ 0.55, 3.05, -0.85, -0.82,  2.3, -0.1, 2.35],
+    [-0.60, 2.95, -0.75, -0.80, -2.4,  0.1, 2.25],
+    [ 1.15, 2.35, -0.15, -0.45,  1.5,  0.15, 2.15],
+    [-1.15, 2.40, -0.10, -0.45, -1.5, -0.15, 2.15],
+    [ 0.05, 2.30,  1.10, -0.48,  0.0,  0.0, 2.10],
+    [ 0.00, 2.45, -1.05, -0.48,  3.14, 0.0, 2.10],
+  ];
+  return mergeCrownCards(configs, 2.85, 1.55);
+}
+
+function buildPineCrownGeo() {
+  const configs = [
+    [ 0.00, 1.85, 0.00, -1.25, 0.0,  0.08, 2.95],
+    [ 0.00, 2.45, 0.00, -1.22, 1.05, -0.06, 2.65],
+    [ 0.00, 3.05, 0.00, -1.20, 2.10,  0.07, 2.30],
+    [ 0.00, 3.65, 0.00, -1.18, 3.15, -0.05, 1.95],
+    [ 0.00, 4.20, 0.00, -1.15, 4.20,  0.05, 1.55],
+    [ 0.00, 4.70, 0.00, -1.10, 5.25, -0.04, 1.15],
+    [ 0.00, 3.40, 0.00,  0.05, 0.78,  0.00, 2.35],
+  ];
+  return mergeCrownCards(configs, 3.1, 1.8);
+}
+
+function buildBushGeo() {
+  const configs = [
+    [ 0.00, 0.52,  0.00, -1.25, 0.3, 0.0, 1.70],
+    [ 0.34, 0.38,  0.22, -0.65, 0.9, 0.1, 1.40],
+    [-0.32, 0.40, -0.20, -0.65, -2.1, -0.1, 1.40],
+  ];
+  return mergeCrownCards(configs, 0.35, 0.75);
+}
+
+function mergeCrownCards(configs, centerY, radius) {
+  const positions = [], normals = [], uvs = [], colors = [], indices = [];
+  const q = new THREE.Quaternion(), e = new THREE.Euler(), m = new THREE.Matrix4();
+  const v = new THREE.Vector3(), n = new THREE.Vector3();
+  let vOffset = 0;
+
+  const baseQuad = new THREE.PlaneGeometry(1, 1, 2, 2);
+  const bPos = baseQuad.attributes.position;
+  for (let i = 0; i < bPos.count; i++) {
+    const x = bPos.getX(i), y = bPos.getY(i);
+    bPos.setZ(i, -(x * x + y * y) * 0.22);
+  }
+  const bUv = baseQuad.attributes.uv;
+  const bIdx = baseQuad.index;
+
+  for (const [cx, cy, cz, rx, ry, rz, sc] of configs) {
+    e.set(rx, ry, rz, 'YXZ');
+    q.setFromEuler(e);
+    m.compose(new THREE.Vector3(cx, cy, cz), q, new THREE.Vector3(sc, sc, sc));
+
+    for (let i = 0; i < bPos.count; i++) {
+      v.fromBufferAttribute(bPos, i).applyMatrix4(m);
+      positions.push(v.x, v.y, v.z);
+      n.set(v.x, (v.y - centerY) * 1.25 + 0.45, v.z).normalize();
+      normals.push(n.x, n.y, n.z);
+      uvs.push(bUv.getX(i), bUv.getY(i));
+      const hFrac = smoothstep(centerY - radius * 1.15, centerY + radius * 1.15, v.y);
+      const rFrac = smoothstep(0.2, radius * 1.1, Math.hypot(v.x, v.z));
+      const ao = 0.36 + hFrac * 0.52 + rFrac * 0.16;
+      colors.push(ao, ao * 1.03, ao * 0.94);
+    }
+    for (let i = 0; i < bIdx.count; i++) indices.push(bIdx.getX(i) + vOffset);
+    vOffset += bPos.count;
+  }
+
+  baseQuad.dispose();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  return geo;
+}
+
+// Natural dark damp moss-olive weed tufts (no bright white-green spikes!)
+function buildWeedTuftGeo() {
+  const positions = [], normals = [], colors = [], indices = [];
+  let vOff = 0;
+  const blades = 9;
+  for (let b = 0; b < blades; b++) {
+    const ang = (b / blades) * Math.PI * 2 + hash2(b, 3.1) * 0.5;
+    const lean = 0.16 + hash2(b, 7.2) * 0.22;
+    const h = 0.22 + hash2(b, 5.4) * 0.22;
+    const w = 0.038;
+    const dx = Math.cos(ang), dz = Math.sin(ang);
+    const px = -dz * w, pz = dx * w;
+    const ox = dx * 0.04, oz = dz * 0.04;
+
+    positions.push(ox - px, 0, oz - pz);
+    positions.push(ox + px, 0, oz + pz);
+    positions.push(ox + dx * lean, h, oz + dz * lean);
+
+    normals.push(dx * 0.4, 0.9, dz * 0.4);
+    normals.push(dx * 0.4, 0.9, dz * 0.4);
+    normals.push(dx * 0.3, 0.95, dz * 0.3);
+
+    // Rich dark damp urban weed green
+    colors.push(0.08, 0.13, 0.05);
+    colors.push(0.08, 0.13, 0.05);
+    colors.push(0.22, 0.33, 0.12);
+
+    indices.push(vOff, vOff + 1, vOff + 2);
+    vOff += 3;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  return geo;
+}
+
+function makeFoliageMaterial(rgbaTex, nrmTex) {
+  const mat = new THREE.MeshStandardMaterial({
+    map: rgbaTex,
+    normalMap: nrmTex,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    alphaTest: 0.42,
+    side: THREE.DoubleSide,
+    roughness: 0.54,
+    metalness: 0.0,
+    vertexColors: true,
+  });
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = sharedUniforms.uTime;
+    shader.uniforms.uSunDir = { value: new THREE.Vector3(28, 38, -26).normalize() };
+    shader.uniforms.uMistColor = { value: MIST_COLOR };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;
+        varying vec3 vFolWPos;
+        varying vec3 vFolWNorm;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec4 instW = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+        float sway = sin(uTime * 1.4 + instW.x * 0.42 + instW.z * 0.34) * 0.075 * smoothstep(0.4, 3.6, transformed.y);
+        transformed.x += sway;
+        transformed.z += sway * 0.55;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 fw = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+        vFolWPos = fw.xyz;
+        vFolWNorm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uSunDir;
+        uniform vec3 uMistColor;
+        varying vec3 vFolWPos;
+        varying vec3 vFolWNorm;`
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `
+        // Subsurface Scattering (Technique 6)
+        vec3 V = normalize(cameraPosition - vFolWPos);
+        vec3 N = normalize(vFolWNorm);
+        float backLight = pow(clamp(dot(V, -uSunDir + N * 0.45), 0.0, 1.0), 2.2);
+        float rimUp = smoothstep(-0.1, 0.9, N.y) * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.0);
+        gl_FragColor.rgb += vec3(0.28, 0.48, 0.14) * (backLight * 0.44 + rimUp * 0.22);
+
+        float farMist = smoothstep(34.0, 74.0, length(vFolWPos.xz * 0.85)) * 0.46;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistColor, farMist);
+        #include <dithering_fragment>
+        `
+      );
+  };
+  return mat;
+}
+
+function buildForest(tex) {
+  const group = new THREE.Group();
+  const oaks = [], pines = [], bushes = [], rocks = [];
+
+  // Dense coverage all the way to +/- 76 so Overview has ZERO bare corners!
+  const STEP = 2.7;
+  for (let gx = -76; gx <= 76; gx += STEP) {
+    for (let gz = -76; gz <= 52; gz += STEP) {
+      const jx = (hash2(gx * 0.7, gz * 1.3) - 0.5) * 2.2;
+      const jz = (hash2(gx * 1.9, gz * 0.5) - 0.5) * 2.2;
+      const x = gx + jx;
+      const z = gz + jz;
+
+      const inYardBuf = Math.abs(x) < YARD_X + 2.0 && z > YARD_Z_MIN - 2.0 && z < QUAY_Z_EDGE + 1.0;
+      const inQuayBuf = Math.abs(x) < YARD_X + 4.8 && z >= YARD_Z_MAX - 1.0 && z <= QUAY_Z_EDGE + 2.2;
+      const inWater   = z > QUAY_Z_EDGE + 0.5 && Math.abs(x) < 25.5;
+      if (inYardBuf || inQuayBuf || inWater) continue;
+
+      const dx = Math.max(0, Math.abs(x) - YARD_X);
+      const dzNE = Math.max(0, YARD_Z_MIN - z);
+      const edgeDist = Math.hypot(dx, dzNE);
+      const rnd = hash2(x * 3.1, z * 2.7);
+      if (edgeDist < 2.8 && rnd < 0.30) {
+        bushes.push({ x, z, s: 0.85 + hash2(x, z) * 0.85 });
+        continue;
+      }
+      if (rnd < 0.11) continue;
+
+      const y = getTerrainHeight(x, z);
+      if (y < -0.5) continue;
+
+      const isPine = hash2(x * 1.7 + 9.2, z * 2.3 - 4.1) < 0.36;
+      const scale = 0.88 + hash2(x * 5.3, z * 4.1) * 0.68 + Math.min(0.35, edgeDist * 0.010);
+      const item = { x, y, z, scale, rot: hash2(x, z) * Math.PI * 2, hue: hash2(x + 11, z - 7) };
+      if (isPine) pines.push(item);
+      else oaks.push(item);
+
+      // Rich lush undergrowth along the inner woodland verge & mid-forest
+      if (edgeDist < 14.0 && hash2(x * 2.1, z * 3.9) < 0.55) {
+        bushes.push({
+          x: x + (hash2(x, z + 3) - 0.5) * 2.1,
+          z: z + (hash2(x + 5, z) - 0.5) * 2.1,
+          s: 0.75 + hash2(x + 2, z + 8) * 0.90
+        });
+      }
+      if (edgeDist < 6.5 && hash2(x * 4.7, z * 1.9) < 0.18) {
+        rocks.push({
+          x: x + (hash2(x + 9, z) - 0.5) * 1.5,
+          z: z + (hash2(x, z + 9) - 0.5) * 1.5,
+          s: 0.42 + hash2(x + 1, z + 4) * 0.62
+        });
+      }
+    }
+  }
+
+  const barkMat = new THREE.MeshStandardMaterial({
+    map: tex.barkAlb,
+    normalMap: tex.barkNrm,
+    normalScale: new THREE.Vector2(1.5, 1.5),
+    roughnessMap: tex.barkOrm,
+    roughness: 0.84,
+  });
+
+  const oakMat  = makeFoliageMaterial(tex.oakRgba, tex.oakNrm);
+  const pineMat = makeFoliageMaterial(tex.pineRgba, tex.pineNrm);
+
+  const allTrees = [...oaks.map(t => ({ ...t, isPine: false })), ...pines.map(t => ({ ...t, isPine: true }))];
+  const trunkGeo = new THREE.CylinderGeometry(0.15, 0.38, 3.0, 7, 2);
+  trunkGeo.translate(0, 1.35, 0);
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, barkMat, allTrees.length);
+  trunkInst.castShadow = true;
+  trunkInst.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+
+  allTrees.forEach((t, i) => {
+    dummy.position.set(t.x, t.y - 0.15, t.z);
+    dummy.rotation.set((hash2(i, 1.4) - 0.5) * 0.08, t.rot, (hash2(i, 2.8) - 0.5) * 0.08);
+    dummy.scale.set(t.scale * (t.isPine ? 0.82 : 1.05), t.scale * (t.isPine ? 1.2 : 0.92), t.scale * (t.isPine ? 0.82 : 1.05));
+    dummy.updateMatrix();
+    trunkInst.setMatrixAt(i, dummy.matrix);
+  });
+  trunkInst.instanceMatrix.needsUpdate = true;
+  group.add(trunkInst);
+
+  const oakGeo = buildOakCrownGeo();
+  const oakInst = new THREE.InstancedMesh(oakGeo, oakMat, oaks.length);
+  oakInst.castShadow = true;
+  oakInst.receiveShadow = true;
+  oaks.forEach((t, i) => {
+    dummy.position.set(t.x, t.y, t.z);
+    dummy.rotation.set(0, t.rot, 0);
+    dummy.scale.set(t.scale * 1.08, t.scale * (0.90 + t.hue * 0.22), t.scale * 1.08);
+    dummy.updateMatrix();
+    oakInst.setMatrixAt(i, dummy.matrix);
+    col.setRGB(0.70 + t.hue * 0.26, 0.80 + t.hue * 0.20, 0.64 + (1.0 - t.hue) * 0.18);
+    oakInst.setColorAt(i, col);
+  });
+  oakInst.instanceMatrix.needsUpdate = true;
+  oakInst.instanceColor.needsUpdate = true;
+  group.add(oakInst);
+
+  const pineGeo = buildPineCrownGeo();
+  const pineInst = new THREE.InstancedMesh(pineGeo, pineMat, pines.length);
+  pineInst.castShadow = true;
+  pineInst.receiveShadow = true;
+  pines.forEach((t, i) => {
+    dummy.position.set(t.x, t.y, t.z);
+    dummy.rotation.set(0, t.rot, 0);
+    dummy.scale.set(t.scale * 0.98, t.scale * (1.02 + t.hue * 0.24), t.scale * 0.98);
+    dummy.updateMatrix();
+    pineInst.setMatrixAt(i, dummy.matrix);
+    col.setRGB(0.62 + t.hue * 0.18, 0.76 + t.hue * 0.18, 0.68 + (1.0 - t.hue) * 0.16);
+    pineInst.setColorAt(i, col);
+  });
+  pineInst.instanceMatrix.needsUpdate = true;
+  pineInst.instanceColor.needsUpdate = true;
+  group.add(pineInst);
+
+  const bushGeo = buildBushGeo();
+  const bushInst = new THREE.InstancedMesh(bushGeo, oakMat, bushes.length);
+  bushInst.castShadow = true;
+  bushInst.receiveShadow = true;
+  bushes.forEach((b, i) => {
+    const y = getTerrainHeight(b.x, b.z);
+    dummy.position.set(b.x, y - 0.04, b.z);
+    dummy.rotation.set(0, hash2(i, 5.5) * 6.28, 0);
+    dummy.scale.set(b.s, b.s * 0.85, b.s);
+    dummy.updateMatrix();
+    bushInst.setMatrixAt(i, dummy.matrix);
+    const s = 0.62 + hash2(i, 2.2) * 0.26;
+    col.setRGB(s * 0.84, s * 0.98, s * 0.72);
+    bushInst.setColorAt(i, col);
+  });
+  bushInst.instanceMatrix.needsUpdate = true;
+  bushInst.instanceColor.needsUpdate = true;
+  group.add(bushInst);
+
+  if (rocks.length > 0) {
+    const rockGeo = new THREE.DodecahedronGeometry(0.55, 1);
+    const rp = rockGeo.attributes.position;
+    const rv = new THREE.Vector3();
+    for (let i = 0; i < rp.count; i++) {
+      rv.fromBufferAttribute(rp, i);
+      rv.multiplyScalar(0.78 + fbm2(rv.x * 3.1, rv.z * 3.1 + rv.y * 2.2) * 0.42);
+      rp.setXYZ(i, rv.x, rv.y, rv.z);
+    }
+    rockGeo.computeVertexNormals();
+    const rockMat = new THREE.MeshStandardMaterial({
+      map: tex.concRghAlb, normalMap: tex.concRghNrm, roughness: 0.72, color: new THREE.Color('#5a6258')
+    });
+    const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rocks.length);
+    rockInst.castShadow = true;
+    rockInst.receiveShadow = true;
+    rocks.forEach((r, i) => {
+      const y = getTerrainHeight(r.x, r.z);
+      dummy.position.set(r.x, y + 0.12 * r.s, r.z);
+      dummy.rotation.set(hash2(i, 1.1), hash2(i, 2.2) * 6.28, hash2(i, 3.3));
+      dummy.scale.set(r.s * 1.25, r.s * 0.65, r.s * 0.95);
+      dummy.updateMatrix();
+      rockInst.setMatrixAt(i, dummy.matrix);
+    });
+    rockInst.instanceMatrix.needsUpdate = true;
+    group.add(rockInst);
+  }
+
+  // Dark natural weed tufts in concrete cracks along kerbs
+  const weedGeo = buildWeedTuftGeo();
+  const weedMat = new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.84, metalness: 0.0, side: THREE.DoubleSide
+  });
+  const weedCoords = [];
+  for (let i = 0; i < 85; i++) {
+    const side = i % 3;
+    let x, z;
+    if (side === 0) { x = -18.88 + hash2(i, 1.2) * 0.62; z = -18.5 + hash2(i, 2.3) * 33.2; }
+    else if (side === 1) { x = 18.88 - hash2(i, 1.2) * 0.62; z = -18.5 + hash2(i, 2.3) * 33.2; }
+    else { x = -18.5 + hash2(i, 2.3) * 37.0; z = -18.88 + hash2(i, 1.2) * 0.62; }
+    weedCoords.push({ x, z, s: 0.65 + hash2(i, 4.4) * 0.72 });
+  }
+  const weedInst = new THREE.InstancedMesh(weedGeo, weedMat, weedCoords.length);
+  weedInst.receiveShadow = true;
+  weedCoords.forEach((w, i) => {
+    const y = getTerrainHeight(w.x, w.z);
+    dummy.position.set(w.x, y, w.z);
+    dummy.rotation.set(0, hash2(i, 9.1) * 6.28, 0);
+    dummy.scale.set(w.s, w.s, w.s);
+    dummy.updateMatrix();
+    weedInst.setMatrixAt(i, dummy.matrix);
+  });
+  weedInst.instanceMatrix.needsUpdate = true;
+  group.add(weedInst);
+
+  return group;
+}
+
+// ============================================================================
+// 13. SUBTLE LOW DRIFTING HARBOUR & DEEP-FOREST MIST (TECHNIQUE 11)
+// ============================================================================
+function buildAtmosphericMist() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+  g.addColorStop(0, 'rgba(205, 218, 228, 0.24)');
+  g.addColorStop(0.55, 'rgba(188, 202, 214, 0.09)');
+  g.addColorStop(1, 'rgba(188, 202, 214, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const mistTex = new THREE.CanvasTexture(c);
+
+  const mistMat = new THREE.MeshBasicMaterial({
+    map: mistTex, transparent: true, depthWrite: false, opacity: 0.44,
+  });
+
+  const group = new THREE.Group();
+  const planes = [];
+  const mistGeo = new THREE.PlaneGeometry(26, 26);
+  mistGeo.rotateX(-Math.PI / 2);
+
+  const spots = [
+    [-18, -0.3, 38, 1.3], [4, -0.2, 42, 1.5], [22, -0.3, 37, 1.2],
+    [-38, 2.8, -34, 1.5], [0, 3.0, -40, 1.6], [38, 2.8, -34, 1.5],
+  ];
+  spots.forEach(([x, y, z, s], i) => {
+    const m = new THREE.Mesh(mistGeo, mistMat);
+    m.position.set(x, y, z);
+    m.scale.setScalar(s);
+    group.add(m);
+    planes.push({ mesh: m, baseX: x, baseZ: z, phase: i * 1.37 });
+  });
+
+  return { group, planes };
+}
+
+// ============================================================================
+// 14. FINE LIGHT RAIN STREAKS (GPU ANIMATED)
+// ============================================================================
+function buildRainSystem() {
+  const COUNT = 880;
+  const positions = new Float32Array(COUNT * 2 * 3);
+  const seeds = new Float32Array(COUNT * 2);
+
+  for (let i = 0; i < COUNT; i++) {
+    const x = (Math.random() - 0.5) * 64;
+    const y = Math.random() * 24;
+    const z = (Math.random() - 0.5) * 64;
+    const s = Math.random();
+    const idx = i * 6;
+    positions[idx + 0] = x;
+    positions[idx + 1] = y;
+    positions[idx + 2] = z;
+    positions[idx + 3] = x - 0.11;
+    positions[idx + 4] = y - 0.68;
+    positions[idx + 5] = z + 0.05;
+    seeds[i * 2 + 0] = s;
+    seeds[i * 2 + 1] = s;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: sharedUniforms.uTime,
+      uRain: sharedUniforms.uRain,
+      uCenter: { value: new THREE.Vector3() },
+    },
+    vertexShader: `
+      attribute float aSeed;
+      uniform float uTime;
+      uniform vec3 uCenter;
+      varying float vAlpha;
+      void main() {
+        vec3 p = position;
+        float fallSpeed = 17.0 + aSeed * 7.0;
+        p.y = mod(p.y - uTime * fallSpeed, 24.0) - 1.5;
+        p.x += uCenter.x;
+        p.z += uCenter.z;
+        vAlpha = smoothstep(-1.5, 2.0, p.y) * smoothstep(22.5, 16.0, p.y);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uRain;
+      varying float vAlpha;
+      void main() {
+        gl_FragColor = vec4(0.84, 0.89, 0.94, vAlpha * 0.20 * uRain);
+      }
+    `
+  });
+
+  const lines = new THREE.LineSegments(geo, mat);
+  lines.frustumCulled = false;
+  return { lines, mat };
+}
+
+// ============================================================================
+// 15. POST-PROCESSING (MINIMAL DAYTIME SPECULAR BLOOM + ACES FILMIC OUTPUT)
+// ============================================================================
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.12,
+  0.30,
+  0.92
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+// ============================================================================
+// 16. CAMERA CONTROLS (DRAG PAN, PINCH ZOOM, WHEEL ZOOM, PRESETS)
+// ============================================================================
+const PAN_LIMIT = 24;
+function clampTarget() {
+  camState.desiredTarget.x = Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, camState.desiredTarget.x));
+  camState.desiredTarget.z = Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT + 6, camState.desiredTarget.z));
+  camState.desiredZoom = Math.max(camState.minZoom, Math.min(camState.maxZoom, camState.desiredZoom));
+}
+
+function panByScreenDelta(dx, dy) {
+  const worldH = BASE_FRUSTUM / camState.zoom;
+  const scale = worldH / window.innerHeight;
+  const invSq2 = 0.70710678;
+  camState.desiredTarget.x += (-dx * invSq2 - dy * invSq2) * scale * 1.15;
+  camState.desiredTarget.z += ( dx * invSq2 - dy * invSq2) * scale * 1.15;
+  clampTarget();
+}
+
+const pointers = new Map();
+let lastPinchDist = 0;
+
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    const pts = [...pointers.values()];
+    lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  const prev = pointers.get(e.pointerId);
+  const dx = e.clientX - prev.x;
+  const dy = e.clientY - prev.y;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (pointers.size === 1) {
+    panByScreenDelta(dx, dy);
+  } else if (pointers.size === 2) {
+    const pts = [...pointers.values()];
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (lastPinchDist > 10) {
+      camState.desiredZoom *= dist / lastPinchDist;
+      clampTarget();
+    }
+    lastPinchDist = dist;
+  }
+});
+
+function releasePointer(e) {
+  pointers.delete(e.pointerId);
+  lastPinchDist = 0;
+}
+canvas.addEventListener('pointerup', releasePointer);
+canvas.addEventListener('pointercancel', releasePointer);
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  camState.desiredZoom *= Math.exp(-e.deltaY * 0.0012);
+  clampTarget();
+}, { passive: false });
+
+const VIEW_PRESETS = {
+  default:  { target: [0.0, 0, 3.0],     zoom: 0.98 },
+  overview: { target: [0.0, 0, 2.5],     zoom: 0.65 },
+  dock:     { target: [-2.0, 0, 19.0],   zoom: 1.85 },
+  forest:   { target: [-16.5, 0, -14.5], zoom: 1.65 },
+  close:    { target: [-5.5, 0, 10.5],   zoom: 2.85 },
+};
+
+let forceReflUpdate = true;
+
+function setView(name, instant = false) {
+  const p = VIEW_PRESETS[name];
+  if (!p) return;
+  camState.desiredTarget.set(p.target[0], p.target[1], p.target[2]);
+  camState.desiredZoom = p.zoom;
+  if (instant) {
+    applyCamera(true);
+    forceReflUpdate = true;
+  }
+  document.querySelectorAll('#viewPill .btn[data-view]').forEach(b => {
+    b.classList.toggle('on', b.dataset.view === name);
+  });
+}
+window.__setView = (name) => setView(name, true);
+
+document.querySelectorAll('#viewPill .btn[data-view]').forEach(btn => {
+  btn.addEventListener('click', () => setView(btn.dataset.view, false));
+});
+
+const btnRain = document.getElementById('btnRain');
+btnRain.addEventListener('click', () => {
+  const on = sharedUniforms.uRain.value > 0.5;
+  sharedUniforms.uRain.value = on ? 0.0 : 1.0;
+  btnRain.classList.toggle('on', !on);
+});
+
+const viewPill = document.getElementById('viewPill');
+const btnFold = document.getElementById('btnFold');
+btnFold.addEventListener('click', () => {
+  const collapsed = viewPill.classList.toggle('collapsed');
+  btnFold.textContent = collapsed ? '+' : '–';
+});
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth, h = window.innerHeight;
+  const a = w / h;
+  camera.left = -BASE_FRUSTUM * a * 0.5;
+  camera.right = BASE_FRUSTUM * a * 0.5;
+  camera.top = BASE_FRUSTUM * 0.5;
+  camera.bottom = -BASE_FRUSTUM * 0.5;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  const rw = Math.max(256, Math.floor(w * REFL_SCALE));
+  const rh = Math.max(256, Math.floor(h * REFL_SCALE));
+  puddleReflRT.setSize(rw, rh);
+  waterReflRT.setSize(rw, rh);
+  forceReflUpdate = true;
+});
+
+// ============================================================================
+// 17. INITIALIZE SCENE & RENDER LOOP
+// ============================================================================
+let waterMesh, rainObj, mistObj, groundMesh;
+let ready = false;
+let frameIdx = 0;
+
+loadAllTextures().then((tex) => {
+  groundMesh = buildGroundMesh(tex);
+  scene.add(groundMesh);
+
+  scene.add(buildQuayStructure(tex));
+  scene.add(buildYardDetails(tex));
+
+  waterMesh = buildHarbourWater();
+  scene.add(waterMesh);
+
+  scene.add(buildForest(tex));
+
+  mistObj = buildAtmosphericMist();
+  scene.add(mistObj.group);
+
+  rainObj = buildRainSystem();
+  scene.add(rainObj.lines);
+
+  ready = true;
+  forceReflUpdate = true;
+  window.__groundReady = true;
+  document.getElementById('loading').classList.add('done');
+}).catch((err) => {
+  console.error(err);
+  document.getElementById('loading').textContent = 'Error loading textures: ' + err.message;
+});
+
+const fpsEl = document.getElementById('fps');
+let frames = 0, lastFpsTime = performance.now(), currentFps = 0;
+const clock = new THREE.Clock();
+
+function renderReflections() {
+  const prevRainVis = rainObj.lines.visible;
+  waterMesh.visible = false;
+  rainObj.lines.visible = false;
+  reflSkyDome.visible = true;
+  reflSkyDome.position.copy(camState.target);
+  reflSkyMat.uniforms.uTime.value = sharedUniforms.uTime.value;
+
+  // 1. Puddle reflection at y = 0.0 (clipped strictly above y = 0.02, reflects real clouds & trees!)
+  groundMesh.visible = false;
+  renderer.clippingPlanes = clipAboveZero;
+  updateReflectionCamera(0.0, puddleReflMatrix);
+  renderer.setRenderTarget(puddleReflRT);
+  renderer.render(scene, reflCamera);
+
+  // 2. Harbour water reflection at y = WATER_Y (reflects seawall, steps, coping, trees & clouds!)
+  groundMesh.visible = true;
+  renderer.clippingPlanes = clipAboveWater;
+  updateReflectionCamera(WATER_Y, waterReflMatrix);
+  renderer.setRenderTarget(waterReflRT);
+  renderer.render(scene, reflCamera);
+
+  reflSkyDome.visible = false;
+  renderer.clippingPlanes = [];
+  renderer.setRenderTarget(null);
+  waterMesh.visible = true;
+  rainObj.lines.visible = prevRainVis;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  sharedUniforms.uTime.value += dt;
+
+  applyCamera(false);
+
+  if (ready) {
+    const t = sharedUniforms.uTime.value;
+    for (const p of mistObj.planes) {
+      p.mesh.position.x = p.baseX + Math.sin(t * 0.14 + p.phase) * 2.2;
+      p.mesh.position.z = p.baseZ + Math.cos(t * 0.11 + p.phase) * 1.4;
+    }
+
+    rainObj.mat.uniforms.uCenter.value.copy(camState.target);
+    rainObj.lines.visible = sharedUniforms.uRain.value > 0.05;
+
+    if (forceReflUpdate || (frameIdx % 2 === 0)) {
+      renderReflections();
+      forceReflUpdate = false;
+    }
+    frameIdx++;
+
+    composer.render();
+    window.__stats = {
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+    };
+  }
+
+  frames++;
+  const now = performance.now();
+  if (now - lastFpsTime >= 500) {
+    currentFps = Math.round((frames * 1000) / (now - lastFpsTime));
+    window.__fps = currentFps;
+    fpsEl.textContent = currentFps + ' FPS';
+    frames = 0;
+    lastFpsTime = now;
+  }
+}
+animate();
+</script>
+</body>
+</html>
