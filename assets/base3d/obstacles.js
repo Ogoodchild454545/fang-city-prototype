@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { loadKitAsset } from '../kit/kit.js';
 
 // ============================================================================
 // STAGE 2 OBSTACLE DATA (44x44 GRID ALIGNED, 1 TILE = 1.0 WORLD UNIT)
@@ -9,6 +10,7 @@ export const OBSTACLES = [
   {
     id: 'obs_garage',
     type: 'derelict_garage',
+    kitId: 'brick-lockup',
     name: 'Boarded Brick Lock-Up',
     action: 'Clear for brick & scrap metal',
     gx: 5, gz: 5, w: 4, h: 4,
@@ -36,6 +38,7 @@ export const OBSTACLES = [
   {
     id: 'obs_cont_red',
     type: 'container_ajar',
+    kitId: 'shipping-container-red',
     name: 'Rusted Shipping Container',
     action: 'Clear for scrap steel & crates',
     gx: 5, gz: 31, w: 5, h: 2,
@@ -883,7 +886,7 @@ function buildSunkTug(c, waterY) {
 // ============================================================================
 // MAIN OBSTACLE SYSTEM BUILDER
 // ============================================================================
-export function buildObstaclesSystem({ tex, sharedUniforms, getTerrainHeight, waterY }) {
+export async function buildObstaclesSystem({ tex, sharedUniforms, getTerrainHeight, waterY }) {
   const root = new THREE.Group();
   root.name = 'Stage2Obstacles';
 
@@ -990,20 +993,29 @@ export function buildObstaclesSystem({ tex, sharedUniforms, getTerrainHeight, wa
     g.position.set(center.x, groundY, center.z);
     g.rotation.y = obs.rotation || 0;
 
-    const collector = new MeshCollector();
-    switch (obs.type) {
-      case 'derelict_garage':
-        buildDerelictGarage(collector);
-        break;
-      case 'derelict_shed':
-        buildCollapsedShed(collector);
-        break;
-      case 'derelict_gatehouse':
-        buildGatehouse(collector);
-        break;
-      case 'container_ajar':
-        addContainerGeometry(collector, 'contRed', { ajar: true });
-        break;
+    if (obs.kitId) {
+      const { group: kitGroup } = await loadKitAsset(obs.kitId, {
+        obstacleId: obs.id,
+        sharedUniforms,
+        waterY,
+        wetStrength: 1.0,
+      });
+      g.add(kitGroup);
+    } else {
+      const collector = new MeshCollector();
+      switch (obs.type) {
+        case 'derelict_garage':
+          buildDerelictGarage(collector);
+          break;
+        case 'derelict_shed':
+          buildCollapsedShed(collector);
+          break;
+        case 'derelict_gatehouse':
+          buildGatehouse(collector);
+          break;
+        case 'container_ajar':
+          addContainerGeometry(collector, 'contRed', { ajar: true });
+          break;
       case 'container_stack':
         addContainerGeometry(collector, 'contTeal', { oy: 0 });
         addContainerGeometry(collector, 'contMustard', { ox: 0.08, oy: 2.08, oz: -0.04, ry: 0.075 });
@@ -1021,12 +1033,13 @@ export function buildObstaclesSystem({ tex, sharedUniforms, getTerrainHeight, wa
       case 'boat_beached':
         buildBeachedBoat(collector);
         break;
-      case 'boat_sunk':
-        buildSunkTug(collector, waterY);
-        break;
-    }
+        case 'boat_sunk':
+          buildSunkTug(collector, waterY);
+          break;
+      }
 
-    collector.buildInto(g, materials, obs);
+      collector.buildInto(g, materials, obs);
+    }
     if (obs.type === 'boat_sunk') {
       const foamGeo = new THREE.RingGeometry(1.15, 1.85, 24);
       foamGeo.rotateX(-Math.PI * 0.5);

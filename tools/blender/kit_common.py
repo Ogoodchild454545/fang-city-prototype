@@ -1,0 +1,703 @@
+"""Shared Blender 4.2 + Cycles CPU helpers for Fang City reusable 3D asset kit."""
+import os
+import math
+import bpy
+import bmesh
+from mathutils import Vector, Matrix, Euler
+
+
+
+MAT_IDS = {
+    'CONT_RED':   (220,  40,  30),
+    'RUST_STEEL': (140,  70,  20),
+    'GALV_STEEL': (180, 195, 210),
+    'BRICK':      (180,  60,  40),
+    'CONCRETE':   (160, 160, 155),
+    'STONE_TRIM': (210, 200, 175),
+    'WOOD_PLANK': (190, 140,  80),
+    'TARP_BLUE':  ( 45,  95, 160),
+    'RUBBER':     ( 35,  35,  40),
+    'DRUM_TEAL':  ( 40, 130, 145),
+    'DRUM_OCHRE': (195, 110,  35),
+    'SIGN_CREAM': (235, 225, 195),
+    'ROOF_METAL': (105, 110, 118),
+    'BRASS_GOLD': (220, 180,  50),
+    'ROPE_HEMP':  (195, 170, 120),
+    'MOSS_WEED':  ( 55, 125,  45),
+    'DARK_INT':   ( 18,  20,  24),
+    'POSTER':     (240, 200, 150),
+}
+
+
+def reset_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.preferences.addon_enable(module='cycles')
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.use_denoising = True
+    try:
+        scene.cycles.denoiser = 'OPENIMAGEDENOISE'
+    except Exception:
+        pass
+    scene.view_settings.view_transform = 'AgX'
+    try:
+        scene.view_settings.look = 'AgX - Medium High Contrast'
+    except Exception:
+        pass
+    return scene
+
+
+def get_or_create_mat_id(name, rgb):
+    """Create a flat Emission material with an exact RGB ID colour for MatID baking."""
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    em = nt.nodes.new('ShaderNodeEmission')
+    em.inputs['Color'].default_value = (rgb[0], rgb[1], rgb[2], 1.0)
+    em.inputs['Strength'].default_value = 1.0
+    nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
+    return mat
+
+
+def assign_mat(obj, mat):
+    if obj.data.materials:
+        obj.data.materials[0] = mat
+    else:
+        obj.data.materials.append(mat)
+
+
+def make_box(name, size, loc=(0, 0, 0), rot=(0, 0, 0), bevel=0.0, bevel_segs=1, mat=None):
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=size, verts=bm.verts)
+    if bevel > 0.0:
+        bmesh.ops.bevel(
+            bm,
+            geom=list(bm.edges),
+            offset=bevel,
+            segments=bevel_segs,
+            profile=0.5,
+            affect='EDGES',
+            clamp_overlap=True,
+        )
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.matrix_world = Matrix.Translation(loc) @ Euler(rot, 'XYZ').to_matrix().to_4x4()
+    if mat:
+        assign_mat(obj, mat)
+    return obj
+
+
+def make_cyl(name, r1, r2, depth, segs=16, loc=(0, 0, 0), rot=(0, 0, 0), bevel=0.0, mat=None, cap_ends=True):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(
+        bm,
+        cap_ends=cap_ends,
+        cap_tris=False,
+        segments=segs,
+        radius1=r1,
+        radius2=r2,
+        depth=depth,
+    )
+    if bevel > 0.0 and cap_ends:
+        cap_edges = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-4]
+        bmesh.ops.bevel(
+            bm, geom=cap_edges, offset=bevel, segments=2, profile=0.5,
+            affect='EDGES', clamp_overlap=True
+        )
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.matrix_world = Matrix.Translation(loc) @ Euler(rot, 'XYZ').to_matrix().to_4x4()
+    for p in obj.data.polygons:
+        p.use_smooth = True
+    if mat:
+        assign_mat(obj, mat)
+    return obj
+
+
+def make_torus(name, major_r, minor_r, major_segs=20, minor_segs=10, loc=(0, 0, 0), rot=(0, 0, 0), mat=None):
+    bm = bmesh.new()
+    verts_grid = []
+    for i in range(major_segs):
+        theta = 2.0 * math.pi * i / major_segs
+        ct, st = math.cos(theta), math.sin(theta)
+        ring = []
+        for j in range(minor_segs):
+            phi = 2.0 * math.pi * j / minor_segs
+            cp, sp = math.cos(phi), math.sin(phi)
+            r = major_r + minor_r * cp
+            v = bm.verts.new((r * ct, r * st, minor_r * sp))
+            ring.append(v)
+        verts_grid.append(ring)
+    for i in range(major_segs):
+        ni = (i + 1) % major_segs
+        for j in range(minor_segs):
+            nj = (j + 1) % minor_segs
+            bm.faces.new((
+                verts_grid[i][j],
+                verts_grid[ni][j],
+                verts_grid[ni][nj],
+                verts_grid[i][nj],
+            ))
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.matrix_world = Matrix.Translation(loc) @ Euler(rot, 'XYZ').to_matrix().to_4x4()
+    for p in obj.data.polygons:
+        p.use_smooth = True
+    if mat:
+        assign_mat(obj, mat)
+    return obj
+
+
+def make_corrugated_panel(
+    name, length, height, depth=0.045, waves=14, thickness=0.018,
+    loc=(0, 0, 0), rot=(0, 0, 0), mat=None, dent_fn=None
+):
+    """Build a real 3D trapezoidal-wave corrugated sheet along local X (length) and Z (height),
+    with corrugation protruding along +Y (depth) and thickness along -Y."""
+    bm = bmesh.new()
+    # Profile points along X: 4 points per wave (flat low, slope up, flat high, slope down)
+    xs = []
+    ys = []
+    step = length / waves
+    for i in range(waves):
+        x0 = -length * 0.5 + i * step
+        xs.extend([x0 + 0.00 * step, x0 + 0.22 * step, x0 + 0.34 * step, x0 + 0.66 * step, x0 + 0.78 * step])
+        ys.extend([0.0, 0.0, depth, depth, 0.0])
+    xs.append(length * 0.5)
+    ys.append(0.0)
+
+    z_steps = 3  # allow subtle vertical denting while staying <15k tris
+    zs = [-height * 0.5 + height * (k / z_steps) for k in range(z_steps + 1)]
+
+    front_grid = []
+    back_grid = []
+    for k, z in enumerate(zs):
+        frow, brow = [], []
+        for x, y in zip(xs, ys):
+            dy = dent_fn(x, z) if dent_fn else 0.0
+            frow.append(bm.verts.new((x, y + dy, z)))
+            brow.append(bm.verts.new((x, y + dy - thickness, z)))
+        front_grid.append(frow)
+        back_grid.append(brow)
+
+    nx = len(xs)
+    for k in range(z_steps):
+        for i in range(nx - 1):
+            bm.faces.new((front_grid[k][i], front_grid[k][i+1], front_grid[k+1][i+1], front_grid[k+1][i]))
+            bm.faces.new((back_grid[k][i], back_grid[k+1][i], back_grid[k+1][i+1], back_grid[k][i+1]))
+    # Cap top and bottom edges
+    for i in range(nx - 1):
+        bm.faces.new((front_grid[0][i], back_grid[0][i], back_grid[0][i+1], front_grid[0][i+1]))
+        bm.faces.new((front_grid[-1][i], front_grid[-1][i+1], back_grid[-1][i+1], back_grid[-1][i]))
+    # Cap left and right edges
+    for k in range(z_steps):
+        bm.faces.new((front_grid[k][0], front_grid[k+1][0], back_grid[k+1][0], back_grid[k][0]))
+        bm.faces.new((front_grid[k][-1], back_grid[k][-1], back_grid[k+1][-1], front_grid[k+1][-1]))
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.matrix_world = Matrix.Translation(loc) @ Euler(rot, 'XYZ').to_matrix().to_4x4()
+    if mat:
+        assign_mat(obj, mat)
+    return obj
+
+
+def make_oil_drum(name, loc=(0, 0, 0), rot=(0, 0, 0), mat_body=None, mat_rim=None, dent=True):
+    """Detailed 55-gallon steel oil drum with rolling hoops, chime rims, bung plugs, and subtle dent."""
+    objs = []
+    # Main cylinder with 18 segs and vertical rings so we can dent it
+    bm = bmesh.new()
+    segs = 18
+    z_rings = [0.0, 0.03, 0.25, 0.29, 0.33, 0.54, 0.58, 0.62, 0.83, 0.86]
+    r_rings = [0.268, 0.260, 0.260, 0.278, 0.260, 0.260, 0.278, 0.260, 0.260, 0.268]
+    grid = []
+    for zi, (z, r) in enumerate(zip(z_rings, r_rings)):
+        row = []
+        for s in range(segs):
+            a = 2.0 * math.pi * s / segs
+            rr = r
+            if dent and 2 <= zi <= 7:
+                # Subtle organic dent on one side
+                da = abs(((a - 1.1 + math.pi) % (2 * math.pi)) - math.pi)
+                if da < 0.7:
+                    rr -= 0.018 * math.cos(da / 0.7 * math.pi * 0.5) * math.sin((zi - 1) / 7.0 * math.pi)
+            row.append(bm.verts.new((rr * math.cos(a), rr * math.sin(a), z)))
+        grid.append(row)
+    for zi in range(len(z_rings) - 1):
+        for s in range(segs):
+            ns = (s + 1) % segs
+            bm.faces.new((grid[zi][s], grid[zi][ns], grid[zi+1][ns], grid[zi+1][s]))
+    # Recessed top lid + bottom
+    top_in = [bm.verts.new((0.246 * math.cos(2*math.pi*s/segs), 0.246 * math.sin(2*math.pi*s/segs), 0.835)) for s in range(segs)]
+    for s in range(segs):
+        ns = (s + 1) % segs
+        bm.faces.new((grid[-1][s], grid[-1][ns], top_in[ns], top_in[s]))
+    bm.faces.new(top_in)
+    bm.faces.new(list(reversed(grid[0])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(name + "_body")
+    bm.to_mesh(mesh)
+    bm.free()
+    body = bpy.data.objects.new(name + "_body", mesh)
+    bpy.context.collection.objects.link(body)
+    body.location = loc
+    body.rotation_euler = rot
+    for p in body.data.polygons:
+        p.use_smooth = True
+    if mat_body:
+        assign_mat(body, mat_body)
+    objs.append(body)
+
+    # 2 bung plugs on top lid
+    for bx, by, br in [(0.11, 0.08, 0.028), (-0.12, -0.06, 0.018)]:
+        p = make_cyl(name + "_bung", br, br, 0.022, segs=8,
+                     loc=(loc[0] + bx, loc[1] + by, loc[2] + 0.846), mat=mat_rim or mat_body)
+        objs.append(p)
+    return objs
+
+
+def make_wooden_crate(name, size=(0.64, 0.58, 0.52), loc=(0, 0, 0), rot=(0, 0, 0), mat_wood=None, mat_metal=None):
+    """Slatted wooden cargo crate with frame battens, diagonal brace, and steel corner straps."""
+    wx, wy, wz = size
+    objs = []
+    # Core inner box slightly recessed
+    objs.append(make_box(name + "_core", (wx - 0.05, wy - 0.05, wz - 0.05),
+                         loc=(0, 0, wz * 0.5), bevel=0.005, mat=mat_wood))
+    # Top/bottom perimeter frame rails
+    t = 0.035
+    w_rail = 0.065
+    for sz in [w_rail * 0.5, wz - w_rail * 0.5]:
+        for sy in [-wy * 0.5 + t * 0.5, wy * 0.5 - t * 0.5]:
+            objs.append(make_box(name + "_rx", (wx, t, w_rail), loc=(0, sy, sz), bevel=0.004, mat=mat_wood))
+        for sx in [-wx * 0.5 + t * 0.5, wx * 0.5 - t * 0.5]:
+            objs.append(make_box(name + "_ry", (t, wy, w_rail), loc=(sx, 0, sz), bevel=0.004, mat=mat_wood))
+    # 4 vertical corner battens
+    for sx in [-1, 1]:
+        for sy in [-1, 1]:
+            objs.append(make_box(name + "_vc", (w_rail, w_rail, wz),
+                                 loc=(sx * (wx * 0.5 - w_rail * 0.5), sy * (wy * 0.5 - w_rail * 0.5), wz * 0.5),
+                                 bevel=0.004, mat=mat_wood))
+            # Corner steel brackets
+            if mat_metal:
+                for sz in [0.025, wz - 0.025]:
+                    objs.append(make_box(name + "_br", (0.08, 0.08, 0.04),
+                                         loc=(sx * (wx * 0.5 - 0.035), sy * (wy * 0.5 - 0.035), sz),
+                                         bevel=0.003, mat=mat_metal))
+    # Diagonal braces on front/back faces
+    diag_len = math.hypot(wx - 0.14, wz - 0.14)
+    diag_ang = math.atan2(wz - 0.14, wx - 0.14)
+    for sy in [-wy * 0.5 + 0.018, wy * 0.5 - 0.018]:
+        objs.append(make_box(name + "_diag", (diag_len, 0.028, 0.055),
+                             loc=(0, sy, wz * 0.5), rot=(0, -diag_ang, 0), bevel=0.003, mat=mat_wood))
+
+    # Transform all crate parts into world loc/rot
+    xf = Matrix.Translation(loc) @ Euler(rot, 'XYZ').to_matrix().to_4x4()
+    for o in objs:
+        o.matrix_world = xf @ o.matrix_world
+    return objs
+
+
+def make_weed_clump(name, loc=(0, 0, 0), scale=1.0, blades=9, seed=1, mat=None):
+    """Natural crossed tuft of weed/grass blades (no dodecahedron blobs)."""
+    import random
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    for i in range(blades):
+        ang = (2.0 * math.pi * i / blades) + rng.uniform(-0.25, 0.25)
+        h = rng.uniform(0.14, 0.34) * scale
+        w = rng.uniform(0.022, 0.042) * scale
+        lean = rng.uniform(0.05, 0.18) * scale
+        ca, sa = math.cos(ang), math.sin(ang)
+        px, py = -sa * w * 0.5, ca * w * 0.5
+        v0 = bm.verts.new((px, py, 0.0))
+        v1 = bm.verts.new((-px, -py, 0.0))
+        v2 = bm.verts.new((-px * 0.65 + ca * lean * 0.5, -py * 0.65 + sa * lean * 0.5, h * 0.55))
+        v3 = bm.verts.new(( px * 0.65 + ca * lean * 0.5,  py * 0.65 + sa * lean * 0.5, h * 0.55))
+        v4 = bm.verts.new((ca * lean, sa * lean, h))
+        bm.faces.new((v0, v1, v2, v3))
+        bm.faces.new((v3, v2, v4))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.location = loc
+    if mat:
+        assign_mat(obj, mat)
+    return obj
+
+
+def join_and_unwrap(objs, name, island_margin=0.004, angle_deg=60.0):
+    """Join objects into one mesh, apply transforms, triangulate, and Smart UV Project."""
+    bpy.ops.object.select_all(action='DESELECT')
+    valid = [o for o in objs if o and o.type == 'MESH']
+    for o in valid:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = valid[0]
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if len(valid) > 1:
+        bpy.ops.object.join()
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.data.name = name + "_mesh"
+
+    # Weighted normals / clean shading for hard surfaces with auto-smooth angle
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.remove_doubles(threshold=0.0004)
+    bpy.ops.mesh.quads_convert_to_tris()
+    bpy.ops.uv.smart_project(
+        angle_limit=math.radians(angle_deg),
+        island_margin=island_margin,
+        area_weight=0.25,
+        correct_aspect=True,
+        scale_to_bounds=False,
+    )
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    tris = len(obj.data.polygons)
+    print(f"[kit_common] Joined '{name}': {len(obj.data.vertices)} verts, {tris} tris, {len(obj.data.materials)} mat slots")
+    return obj
+
+
+def _make_bake_img(name, size, is_data=True):
+    if name in bpy.data.images:
+        bpy.data.images.remove(bpy.data.images[name])
+    img = bpy.data.images.new(name, width=size, height=size, alpha=False, float_buffer=False)
+    img.colorspace_settings.name = 'Non-Color' if is_data else 'sRGB'
+    return img
+
+
+def _set_active_bake_image_on_all_mats(obj, img):
+    for slot in obj.material_slots:
+        mat = slot.material
+        if not mat or not mat.use_nodes:
+            continue
+        nt = mat.node_tree
+        node = nt.nodes.get('_BAKE_TARGET_')
+        if node is None:
+            node = nt.nodes.new('ShaderNodeTexImage')
+            node.name = '_BAKE_TARGET_'
+        node.image = img
+        for n in nt.nodes:
+            n.select = False
+        node.select = True
+        nt.nodes.active = node
+
+
+def bake_utility_maps(obj, out_dir, tex_size=2048, ao_samples=48):
+    """Bake 5 aligned UV maps in Cycles CPU: AO, Curvature, MatID, Object-Pos, Object-Normal."""
+    os.makedirs(out_dir, exist_ok=True)
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.use_denoising = False
+    scene.view_settings.view_transform = 'Raw'
+    scene.view_settings.look = 'None'
+    scene.render.bake.margin = 12
+    scene.render.bake.margin_type = 'ADJACENT_FACES'
+    scene.render.bake.use_clear = True
+
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+
+    # Compute bounding box for normalized position baking
+    bbox = [Vector(c) for c in obj.bound_box]
+    bmin = Vector((min(v.x for v in bbox), min(v.y for v in bbox), min(v.z for v in bbox)))
+    bmax = Vector((max(v.x for v in bbox), max(v.y for v in bbox), max(v.z for v in bbox)))
+    bsize = Vector((max(1e-4, bmax.x - bmin.x), max(1e-4, bmax.y - bmin.y), max(1e-4, bmax.z - bmin.z)))
+    meta = {
+        'bmin': [bmin.x, bmin.y, bmin.z],
+        'bmax': [bmax.x, bmax.y, bmax.z],
+        'bsize': [bsize.x, bsize.y, bsize.z],
+        'tris': len(obj.data.polygons),
+    }
+
+    # 1. Bake MatID (using existing flat Emission material slots)
+    scene.cycles.samples = 1
+    img_matid = _make_bake_img('bake_matid', tex_size, is_data=True)
+    _set_active_bake_image_on_all_mats(obj, img_matid)
+    bpy.ops.object.bake(type='EMIT')
+    p_matid = os.path.join(out_dir, 'bake_matid.png')
+    img_matid.filepath_raw = p_matid
+    img_matid.file_format = 'PNG'
+    img_matid.save()
+    print("[kit_common] Baked MatID")
+
+    # Save original material slots, swap temporarily to single utility material for AO/Curv/Pos/Nrm
+    orig_mats = [s.material for s in obj.material_slots]
+    orig_poly_mats = [p.material_index for p in obj.data.polygons]
+
+    util_mat = bpy.data.materials.new('_UTIL_BAKE_')
+    util_mat.use_nodes = True
+    obj.data.materials.clear()
+    obj.data.materials.append(util_mat)
+
+    def _run_emit_bake(build_graph_fn, img_name, out_name, samples=1, is_data=True):
+        scene.cycles.samples = samples
+        nt = util_mat.node_tree
+        nt.nodes.clear()
+        out = nt.nodes.new('ShaderNodeOutputMaterial')
+        em = nt.nodes.new('ShaderNodeEmission')
+        nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
+        build_graph_fn(nt, em)
+        img = _make_bake_img(img_name, tex_size, is_data=is_data)
+        tex_node = nt.nodes.new('ShaderNodeTexImage')
+        tex_node.image = img
+        for n in nt.nodes:
+            n.select = False
+        tex_node.select = True
+        nt.nodes.active = tex_node
+        bpy.ops.object.bake(type='EMIT')
+        path = os.path.join(out_dir, out_name)
+        img.filepath_raw = path
+        img.file_format = 'PNG'
+        img.save()
+        return path
+
+    # 2. Bake Ambient Occlusion (Cycles ShaderNodeAmbientOcclusion, ray distance 0.65m)
+    def graph_ao(nt, em):
+        ao = nt.nodes.new('ShaderNodeAmbientOcclusion')
+        ao.samples = 16
+        ao.inputs['Distance'].default_value = 0.70
+        nt.links.new(ao.outputs['AO'], em.inputs['Color'])
+
+    _run_emit_bake(graph_ao, 'bake_ao', 'bake_ao.png', samples=max(16, ao_samples // 2), is_data=True)
+    print("[kit_common] Baked AO")
+
+    # 3. Bake Curvature / Edge-Wear mask (dot(Normal, BevelNormal) + Pointiness)
+    def graph_curv(nt, em):
+        geom = nt.nodes.new('ShaderNodeNewGeometry')
+        bev = nt.nodes.new('ShaderNodeBevel')
+        bev.samples = 8
+        bev.inputs['Radius'].default_value = 0.045
+        dot = nt.nodes.new('ShaderNodeVectorMath')
+        dot.operation = 'DOT_PRODUCT'
+        nt.links.new(geom.outputs['Normal'], dot.inputs[0])
+        nt.links.new(bev.outputs['Normal'], dot.inputs[1])
+        # edge = clamp((1 - dot) * 6.0)
+        sub = nt.nodes.new('ShaderNodeMath')
+        sub.operation = 'SUBTRACT'
+        sub.inputs[0].default_value = 1.0
+        nt.links.new(dot.outputs['Value'], sub.inputs[1])
+        mul = nt.nodes.new('ShaderNodeMath')
+        mul.operation = 'MULTIPLY'
+        mul.inputs[1].default_value = 7.0
+        mul.use_clamp = True
+        nt.links.new(sub.outputs['Value'], mul.inputs[0])
+        # Combine with Pointiness into RGB: R = bevel edge mask, G = pointiness, B = 0
+        comb = nt.nodes.new('ShaderNodeCombineColor')
+        nt.links.new(mul.outputs['Value'], comb.inputs['Red'])
+        nt.links.new(geom.outputs['Pointiness'], comb.inputs['Green'])
+        nt.links.new(comb.outputs['Color'], em.inputs['Color'])
+
+    _run_emit_bake(graph_curv, 'bake_curv', 'bake_curv.png', samples=8, is_data=True)
+    print("[kit_common] Baked Curvature")
+
+    # 4. Bake normalized Object Position (X, Y, Z) -> [0..1]
+    def graph_pos(nt, em):
+        geom = nt.nodes.new('ShaderNodeNewGeometry')
+        sub = nt.nodes.new('ShaderNodeVectorMath')
+        sub.operation = 'SUBTRACT'
+        sub.inputs[1].default_value = (bmin.x, bmin.y, bmin.z)
+        div = nt.nodes.new('ShaderNodeVectorMath')
+        div.operation = 'DIVIDE'
+        div.inputs[1].default_value = (bsize.x, bsize.y, bsize.z)
+        nt.links.new(geom.outputs['Position'], sub.inputs[0])
+        nt.links.new(sub.outputs['Vector'], div.inputs[0])
+        nt.links.new(div.outputs['Vector'], em.inputs['Color'])
+
+    _run_emit_bake(graph_pos, 'bake_pos', 'bake_pos.png', samples=1, is_data=True)
+    print("[kit_common] Baked Position")
+
+    # 5. Bake Object-Space Normal (Nx, Ny, Nz) * 0.5 + 0.5 -> [0..1]
+    def graph_nrm(nt, em):
+        geom = nt.nodes.new('ShaderNodeNewGeometry')
+        mul = nt.nodes.new('ShaderNodeVectorMath')
+        mul.operation = 'MULTIPLY_ADD'
+        mul.inputs[1].default_value = (0.5, 0.5, 0.5)
+        mul.inputs[2].default_value = (0.5, 0.5, 0.5)
+        nt.links.new(geom.outputs['Normal'], mul.inputs[0])
+        nt.links.new(mul.outputs['Vector'], em.inputs['Color'])
+
+    _run_emit_bake(graph_nrm, 'bake_nrm', 'bake_nrm.png', samples=1, is_data=True)
+    print("[kit_common] Baked Normal")
+
+    # Restore original materials just in case
+    obj.data.materials.clear()
+    for m in orig_mats:
+        obj.data.materials.append(m)
+    for p, mi in zip(obj.data.polygons, orig_poly_mats):
+        p.material_index = mi
+
+    import json
+    with open(os.path.join(out_dir, 'bake_meta.json'), 'w') as f:
+        json.dump(meta, f, indent=2)
+    return meta
+
+
+def apply_final_pbr_and_export(obj, asset_name, albedo_path, normal_path, orm_path, glb_path, blend_path):
+    """Apply final 3-map PBR material (Albedo, Normal, ORM) and export GLB + .blend."""
+    mat = bpy.data.materials.new(name=asset_name + "_PBR")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    bsdf = nt.nodes.new('ShaderNodeBsdfPrincipled')
+    nt.links.new(bsdf.outputs['BSDF'], out.inputs['Surface'])
+
+    # Albedo
+    img_alb = bpy.data.images.load(albedo_path, check_existing=True)
+    img_alb.colorspace_settings.name = 'sRGB'
+    tex_alb = nt.nodes.new('ShaderNodeTexImage')
+    tex_alb.image = img_alb
+    nt.links.new(tex_alb.outputs['Color'], bsdf.inputs['Base Color'])
+
+    # Normal
+    img_nrm = bpy.data.images.load(normal_path, check_existing=True)
+    img_nrm.colorspace_settings.name = 'Non-Color'
+    tex_nrm = nt.nodes.new('ShaderNodeTexImage')
+    tex_nrm.image = img_nrm
+    nrm_node = nt.nodes.new('ShaderNodeNormalMap')
+    nrm_node.inputs['Strength'].default_value = 1.0
+    nt.links.new(tex_nrm.outputs['Color'], nrm_node.inputs['Color'])
+    nt.links.new(nrm_node.outputs['Normal'], bsdf.inputs['Normal'])
+
+    # ORM (R=AO, G=Roughness, B=Metallic)
+    img_orm = bpy.data.images.load(orm_path, check_existing=True)
+    img_orm.colorspace_settings.name = 'Non-Color'
+    tex_orm = nt.nodes.new('ShaderNodeTexImage')
+    tex_orm.image = img_orm
+    sep = nt.nodes.new('ShaderNodeSeparateColor')
+    nt.links.new(tex_orm.outputs['Color'], sep.inputs['Color'])
+    nt.links.new(sep.outputs['Green'], bsdf.inputs['Roughness'])
+    nt.links.new(sep.outputs['Blue'], bsdf.inputs['Metallic'])
+
+    # Wire R channel to glTF Material Output Occlusion so GLB exports occlusionTexture!
+    gltf_group = bpy.data.node_groups.get('glTF Material Output')
+    if gltf_group is None:
+        gltf_group = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
+        gltf_group.interface.new_socket(name='Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
+    gltf_node = nt.nodes.new('ShaderNodeGroup')
+    gltf_node.node_tree = gltf_group
+    nt.links.new(sep.outputs['Red'], gltf_node.inputs['Occlusion'])
+
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+
+    # Save .blend source
+    os.makedirs(os.path.dirname(blend_path), exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=blend_path)
+    print(f"[kit_common] Saved blend: {blend_path}")
+
+    # Export GLB with embedded WebP textures
+    os.makedirs(os.path.dirname(glb_path), exist_ok=True)
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.export_scene.gltf(
+        filepath=glb_path,
+        export_format='GLB',
+        use_selection=True,
+        export_apply=True,
+        export_texcoords=True,
+        export_normals=True,
+        export_tangents=False,
+        export_materials='EXPORT',
+        export_image_format='WEBP',
+        export_image_quality=80,
+        export_draco_mesh_compression_enable=False,
+    )
+    sz = os.path.getsize(glb_path)
+    print(f"[kit_common] Exported GLB: {glb_path} ({sz / 1024:.1f} KB, {len(obj.data.polygons)} tris)")
+    return mat
+
+
+def render_beauty_shot(obj, out_png, cam_loc=(5.8, -5.8, 4.4), target=(0.0, 0.0, 1.0), lens=48.0, res=(1280, 960), samples=64):
+    """Render a crisp Hyper3D-style studio Cycles beauty shot of the asset."""
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = True
+    scene.view_settings.view_transform = 'AgX'
+    try:
+        scene.view_settings.look = 'AgX - Medium High Contrast'
+    except Exception:
+        pass
+    scene.render.resolution_x = res[0]
+    scene.render.resolution_y = res[1]
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = 'PNG'
+
+    world = bpy.data.worlds.new('BeautyWorld')
+    scene.world = world
+    world.use_nodes = True
+    wn = world.node_tree.nodes
+    wn.clear()
+    wout = wn.new('ShaderNodeOutputWorld')
+    wbg = wn.new('ShaderNodeBackground')
+    wbg.inputs['Color'].default_value = (0.14, 0.16, 0.19, 1.0)
+    wbg.inputs['Strength'].default_value = 0.85
+    world.node_tree.links.new(wbg.outputs['Background'], wout.inputs['Surface'])
+
+    bpy.ops.mesh.primitive_plane_add(size=30.0, location=(0, 0, -0.002))
+    ground = bpy.context.active_object
+    gmat = bpy.data.materials.new('StudioGround')
+    gmat.use_nodes = True
+    bsdf = gmat.node_tree.nodes.get('Principled BSDF')
+    bsdf.inputs['Base Color'].default_value = (0.09, 0.10, 0.115, 1.0)
+    bsdf.inputs['Roughness'].default_value = 0.62
+    ground.data.materials.append(gmat)
+
+    def add_area(name, loc, aim, energy, size, color):
+        ld = bpy.data.lights.new(name, type='AREA')
+        ld.energy = energy
+        ld.size = size
+        ld.color = color
+        lo = bpy.data.objects.new(name, ld)
+        bpy.context.collection.objects.link(lo)
+        lo.location = loc
+        direction = Vector(aim) - Vector(loc)
+        lo.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+        return lo
+
+    add_area('KeyLight', (7.5, -6.5, 9.0), target, 2400.0, 4.0, (1.0, 0.96, 0.90))
+    add_area('FillLight', (-7.0, -5.0, 5.5), target, 900.0, 6.0, (0.76, 0.85, 1.0))
+    add_area('RimLight', (-5.0, 7.5, 6.0), target, 1200.0, 3.5, (0.85, 0.92, 1.0))
+
+    cam_data = bpy.data.cameras.new('BeautyCam')
+    cam_data.lens = lens
+    cam_obj = bpy.data.objects.new('BeautyCam', cam_data)
+    bpy.context.collection.objects.link(cam_obj)
+    cam_obj.location = cam_loc
+    direction = Vector(target) - Vector(cam_loc)
+    cam_obj.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+    scene.camera = cam_obj
+
+    os.makedirs(os.path.dirname(out_png), exist_ok=True)
+    scene.render.filepath = out_png
+    bpy.ops.render.render(write_still=True)
+    print(f"[kit_common] Rendered beauty shot: {out_png}")

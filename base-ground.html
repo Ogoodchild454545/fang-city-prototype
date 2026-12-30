@@ -2155,14 +2155,14 @@ window.__selectObstacle = selectObstacle;
 let ready = false;
 let frameIdx = 0;
 
-loadAllTextures().then((tex) => {
+loadAllTextures().then(async (tex) => {
   groundMesh = buildGroundMesh(tex);
   scene.add(groundMesh);
 
   scene.add(buildQuayStructure(tex));
   scene.add(buildYardDetails(tex));
 
-  obsSys = buildObstaclesSystem({
+  obsSys = await buildObstaclesSystem({
     tex,
     sharedUniforms,
     getTerrainHeight,

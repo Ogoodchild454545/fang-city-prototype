@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "description": "Fang City shared 3D PBR game asset kit (reusable across base map, battle maps, and scenes).",
+  "assets": {
+    "shipping-container-red": {
+      "name": "Rusted Shipping Container",
+      "file": "shipping-container-red/shipping-container-red.glb",
+      "footprint": [
+        5,
+        2
+      ],
+      "tris": 14126,
+      "sizeBytes": 1704048,
+      "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
+      "tags": [
+        "obstacle",
+        "industrial",
+        "dock",
+        "container",
+        "cover"
+      ]
+    },
+    "brick-lockup": {
+      "name": "Boarded Brick Lock-Up",
+      "file": "brick-lockup/brick-lockup.glb",
+      "footprint": [
+        4,
+        4
+      ],
+      "tris": 10760,
+      "sizeBytes": 1805756,
+      "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
+      "tags": [
+        "obstacle",
+        "building",
+        "derelict",
+        "brick",
+        "urban"
+      ]
+    }
+  }
+}
