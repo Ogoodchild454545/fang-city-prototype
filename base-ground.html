@@ -53,10 +53,12 @@
   }
   .badge span { color: var(--accent); }
   .fps {
+    display: none;
     border-radius: 999px; padding: 4px 9px;
     font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums;
     color: #1f5c35; white-space: nowrap;
   }
+  .fps.show { display: flex; }
   .btn {
     appearance: none;
     border: 1px solid rgba(28, 32, 38, 0.14);
@@ -157,12 +159,12 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.12;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.localClippingEnabled = true;
 
 const scene = new THREE.Scene();
-const MIST_COLOR = new THREE.Color('#7c8d9b');
+const MIST_COLOR = new THREE.Color('#6f808e');
 scene.background = MIST_COLOR;
 
 // ============================================================================
@@ -206,12 +208,13 @@ applyCamera(true);
 // ============================================================================
 // 3. OVERCAST CLOUD SKY DOME (SHARED BY PMREM ENV & PLANAR REFLECTION PASSES!)
 // ============================================================================
-function createSkyShaderMat() {
+function createSkyShaderMat(scale = 1.0) {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
       uTime: { value: 0 },
+      uScale: { value: scale },
     },
     vertexShader: `
       varying vec3 vDir;
@@ -222,6 +225,7 @@ function createSkyShaderMat() {
     `,
     fragmentShader: `
       uniform float uTime;
+      uniform float uScale;
       varying vec3 vDir;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){
@@ -239,29 +243,30 @@ function createSkyShaderMat() {
       void main() {
         vec3 d = normalize(vDir);
         float y = abs(d.y);
-        // Dramatic overcast daylight clouds so puddles & harbour water reflect real sky texture!
-        vec3 horizon = vec3(0.56, 0.64, 0.72);
-        vec3 zenith  = vec3(0.32, 0.42, 0.54);
-        vec3 col = mix(horizon, zenith, pow(y, 0.55));
+        // Rich high-contrast overcast noir sky for crisp dark-and-silver mirror reflections
+        vec3 horizon = vec3(0.46, 0.54, 0.62);
+        vec3 zenith  = vec3(0.18, 0.25, 0.34);
+        vec3 col = mix(horizon, zenith, pow(y, 0.52));
 
-        vec2 uv = d.xz / (y + 0.30) * 1.65 + vec2(uTime * 0.015, -uTime * 0.008);
+        vec2 uv = d.xz / (y + 0.26) * 2.15 + vec2(uTime * 0.012, -uTime * 0.006);
         float cl1 = fbm(uv + vec2(1.4, -0.8));
-        float cl2 = fbm(uv * 2.3 - vec2(0.6, 2.2));
-        float cloudVal = cl1 * 0.65 + cl2 * 0.35;
+        float cl2 = fbm(uv * 2.5 - vec2(0.6, 2.2));
+        float cloudVal = cl1 * 0.62 + cl2 * 0.38;
 
-        // Storm-cloud dark bellies & bright silver-cream cloud breaks
-        vec3 darkCloud = vec3(0.26, 0.32, 0.39);
-        vec3 brightBreak = vec3(1.18, 1.22, 1.25);
-        col = mix(darkCloud, col, smoothstep(0.28, 0.55, cloudVal));
-        col = mix(col, brightBreak, smoothstep(0.52, 0.80, cloudVal) * 0.82);
+        // Deep slate storm bellies & crisp silver breaks (calibrated for linear HDR!)
+        vec3 darkCloud   = vec3(0.08, 0.11, 0.15);
+        vec3 midCloud    = vec3(0.24, 0.30, 0.38);
+        vec3 brightBreak = vec3(0.85, 0.90, 0.95);
+        col = mix(darkCloud, midCloud, smoothstep(0.24, 0.54, cloudVal));
+        col = mix(col, brightBreak, smoothstep(0.58, 0.82, cloudVal) * 0.82);
 
-        // Soft sun glow behind clouds (matching directional light)
+        // Soft sun break behind overcast clouds (matches directional key)
         vec3 sunDir = normalize(vec3(0.52, 0.68, -0.48));
         float sunDot = max(dot(normalize(vec3(d.x, abs(d.y), d.z)), sunDir), 0.0);
-        col += vec3(1.25, 1.18, 1.04) * pow(sunDot, 10.0) * 0.42;
-        col += vec3(1.45, 1.38, 1.25) * pow(sunDot, 44.0) * 0.55;
+        col += vec3(0.85, 0.82, 0.76) * pow(sunDot, 14.0) * 0.28;
+        col += vec3(1.10, 1.08, 1.02) * pow(sunDot, 52.0) * 0.42;
 
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(col * uScale, 1.0);
       }
     `
   });
@@ -282,10 +287,10 @@ function buildOvercastEnv(renderer) {
 }
 
 scene.environment = buildOvercastEnv(renderer);
-scene.environmentIntensity = 0.94;
+scene.environmentIntensity = 0.88;
 
-// Reflection-only cloud sky dome (rendered into puddle & harbour planar reflection RTs!)
-const reflSkyMat = createSkyShaderMat();
+// Reflection-only cloud sky dome (linear-calibrated so puddle & water mirrors stay rich & dark, never milky!)
+const reflSkyMat = createSkyShaderMat(0.48);
 const reflSkyDome = new THREE.Mesh(new THREE.SphereGeometry(180, 24, 16), reflSkyMat);
 reflSkyDome.visible = false;
 scene.add(reflSkyDome);
@@ -293,11 +298,11 @@ scene.add(reflSkyDome);
 // ============================================================================
 // 4. LIGHTING (CRISP OVERCAST DAYLIGHT + GI BOUNCE + SOFT DIRECTIONAL SHADOWS)
 // ============================================================================
-const hemiLight = new THREE.HemisphereLight('#c4d6e8', '#33362e', 0.72);
+const hemiLight = new THREE.HemisphereLight('#bed4e8', '#2d332c', 0.78);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight('#fff2dc', 2.48);
-sunLight.position.set(28, 38, -26);
+const sunLight = new THREE.DirectionalLight('#f6efe2', 2.65);
+sunLight.position.set(30, 36, -24);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 4;
@@ -307,12 +312,12 @@ sunLight.shadow.camera.left = -S;
 sunLight.shadow.camera.right = S;
 sunLight.shadow.camera.top = S;
 sunLight.shadow.camera.bottom = -S;
-sunLight.shadow.bias = -0.00045;
-sunLight.shadow.normalBias = 0.032;
-sunLight.shadow.radius = 2.4;
+sunLight.shadow.bias = -0.00040;
+sunLight.shadow.normalBias = 0.028;
+sunLight.shadow.radius = 2.1;
 scene.add(sunLight);
 
-const fillLight = new THREE.DirectionalLight('#8eb0d4', 0.54);
+const fillLight = new THREE.DirectionalLight('#8ab0d4', 0.56);
 fillLight.position.set(-28, 18, 30);
 scene.add(fillLight);
 
@@ -404,9 +409,9 @@ async function loadAllTextures() {
     ['quayNrm',      'quay_stone_normal.webp',     false, 1, 1, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping],
     ['quayOrm',      'quay_stone_orm.webp',        false, 1, 1, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping],
 
-    ['wallAlb',      'quay_wall_albedo.webp',      true,  16, 1, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping],
-    ['wallNrm',      'quay_wall_normal.webp',      false, 16, 1, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping],
-    ['wallOrm',      'quay_wall_orm.webp',         false, 16, 1, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping],
+    ['wallAlb',      'quay_wall_albedo.webp',      true,  14, 1, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping],
+    ['wallNrm',      'quay_wall_normal.webp',      false, 14, 1, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping],
+    ['wallOrm',      'quay_wall_orm.webp',         false, 14, 1, THREE.RepeatWrapping, THREE.ClampToEdgeWrapping],
 
     ['forestAlb',    'forest_floor_albedo.webp',   true,  1, 1, THREE.RepeatWrapping, THREE.RepeatWrapping],
     ['forestNrm',    'forest_floor_normal.webp',   false, 1, 1, THREE.RepeatWrapping, THREE.RepeatWrapping],
@@ -696,92 +701,165 @@ function buildGroundMesh(tex) {
         vec3 albFor  = texture2D(tForestAlb, uvFor).rgb;
         vec3 ormFor  = texture2D(tForestOrm, uvFor).rgb;
 
-        // Stronger organic breakup between slab concrete & rough continuous cracked concrete
-        float concMix = smoothstep(0.18, 0.68, gFbm(wp * 0.085 + vec2(2.4, -5.1)));
+        // Organic breakup between slab concrete & rough continuous cracked concrete (zero tiling)
+        float concMix = smoothstep(0.22, 0.74, gFbm(wp * 0.095 + vec2(2.4, -5.1)));
         vec3 concAlb = mix(albSlab, albRgh, concMix);
         vec3 concOrm = mix(ormSlab, ormRgh, concMix);
 
+        // Crisp 4.0m world-space concrete expansion joints + per-slab tone & patched repairs
+        vec2 slabCell = floor((wp + 20.0) / 4.0);
+        vec2 slabLoc  = fract((wp + 20.0) / 4.0);
+        float cellRnd = gHash(slabCell + vec2(3.7, 9.1));
+        float cellRnd2 = gHash(slabCell * 1.7 + vec2(14.2, 2.3));
+        float jointNoise = (gFbm(wp * 1.65) - 0.5) * 0.012;
+        float distJointX = min(slabLoc.x, 1.0 - slabLoc.x);
+        float distJointZ = min(slabLoc.y, 1.0 - slabLoc.y);
+        float distJoint  = min(distJointX, distJointZ) + jointNoise;
+        float inYardHard = (1.0 - forestMask) * (1.0 - inQuayZone) * (1.0 - underwater);
+        float jointWear = smoothstep(0.18, 0.62, gFbm(wp * 0.31 + vec2(7.3, -4.1)));
+        float expansionJoint = (1.0 - smoothstep(0.005, 0.019, distJoint)) * inYardHard * (0.45 + 0.55 * jointWear);
+        float jointLipX = (smoothstep(0.012, 0.036, slabLoc.x) - smoothstep(0.036, 0.060, slabLoc.x)) -
+                          (smoothstep(0.012, 0.036, 1.0 - slabLoc.x) - smoothstep(0.036, 0.060, 1.0 - slabLoc.x));
+        float jointLipZ = (smoothstep(0.012, 0.036, slabLoc.y) - smoothstep(0.036, 0.060, slabLoc.y)) -
+                          (smoothstep(0.012, 0.036, 1.0 - slabLoc.y) - smoothstep(0.036, 0.060, 1.0 - slabLoc.y));
+
+        // Per-slab subtle weathering variation (eliminates any repeating look)
+        concAlb *= (0.91 + cellRnd * 0.16);
+
+        // Occasional patched concrete / tarmac repair slabs (~13% of slabs)
+        float isPatchedCell = step(0.87, cellRnd2) * inYardHard;
+        vec2 patchCenter = vec2(0.28 + 0.44 * gHash(slabCell + 5.1), 0.28 + 0.44 * gHash(slabCell + 8.9));
+        vec2 patchHalf   = vec2(0.18 + 0.22 * gHash(slabCell + 1.3), 0.18 + 0.22 * gHash(slabCell + 4.4));
+        vec2 pDist = abs(slabLoc - patchCenter) - patchHalf + (gFbm(wp * 1.4) - 0.5) * 0.07;
+        float patchMask = isPatchedCell * (1.0 - smoothstep(-0.02, 0.03, max(pDist.x, pDist.y)));
+        vec3 patchTone = mix(vec3(0.20, 0.21, 0.22), vec3(0.42, 0.41, 0.38), step(0.5, cellRnd));
+        concAlb = mix(concAlb, concAlb * 0.45 + patchTone * 0.55, patchMask * 0.78);
+
         // Rich noir-gritty concrete contrast & crisp dark cracks
-        concAlb = pow(concAlb, vec3(1.16)) * 0.88;
-        float deepCrack = smoothstep(0.38, 0.14, concOrm.b);
-        concAlb *= mix(1.0, 0.45, deepCrack * 0.78);
+        concAlb = pow(concAlb, vec3(1.18)) * 0.90;
+        float deepCrack = smoothstep(0.40, 0.13, concOrm.b);
+        concAlb *= mix(1.0, 0.38, deepCrack * 0.85);
+        // Weathered grime/tar inside expansion joints
+        concAlb = mix(concAlb, vec3(0.12, 0.125, 0.13), expansionJoint * 0.55);
 
-        // Procedural noise dirt, grime, soot & oil stains (Technique 1)
-        float macroGrime = gFbm(wp * 0.062 + vec2(11.3, 4.7));
-        float midGrime   = gFbm(wp * 0.23  - vec2(6.2, 8.9));
-        float oilSpot    = smoothstep(0.64, 0.79, gFbm(wp * 0.18 + vec2(-3.5, 14.2)));
-        concAlb *= mix(0.76, 1.12, macroGrime);
-        concAlb *= mix(0.86, 1.08, midGrime);
-        concAlb = mix(concAlb, concAlb * vec3(0.32, 0.31, 0.30), oilSpot * 0.60);
+        // Procedural noise dirt, grime, soot & glossy dark oil slicks
+        float macroGrime = gFbm(wp * 0.068 + vec2(11.3, 4.7));
+        float midGrime   = gFbm(wp * 0.25  - vec2(6.2, 8.9));
+        float oilField   = gFbm(wp * 0.21 + vec2(-4.1, 13.6));
+        float oilSpot    = smoothstep(0.66, 0.79, oilField) * inYardHard;
+        concAlb *= mix(0.78, 1.12, macroGrime);
+        concAlb *= mix(0.86, 1.09, midGrime);
+        concAlb = mix(concAlb, concAlb * vec3(0.24, 0.23, 0.25), oilSpot * 0.72);
 
-        // Dark wet drainage stain halos around the 6 storm drains
+        // Drainage stain halos & rust runoff streaks around the 6 storm drains
         float drainHalo = 0.0;
-        drainHalo = max(drainHalo, exp(-length(wp - vec2(-11.5, -11.5)) * 0.52));
-        drainHalo = max(drainHalo, exp(-length(wp - vec2( 11.5, -11.5)) * 0.52));
-        drainHalo = max(drainHalo, exp(-length(wp - vec2(-11.5,   2.5)) * 0.52));
-        drainHalo = max(drainHalo, exp(-length(wp - vec2( 11.5,   2.5)) * 0.52));
-        drainHalo = max(drainHalo, exp(-length(wp - vec2( -6.0,  14.0)) * 0.52));
-        drainHalo = max(drainHalo, exp(-length(wp - vec2(  6.0,  14.0)) * 0.52));
-        concAlb *= mix(1.0, 0.62, drainHalo * 0.72);
+        float rustStreak = 0.0;
+        vec2 drains[6];
+        drains[0] = vec2(-11.5, -11.5);
+        drains[1] = vec2( 11.5, -11.5);
+        drains[2] = vec2(-11.5,   2.5);
+        drains[3] = vec2( 11.5,   2.5);
+        drains[4] = vec2( -6.0,  14.0);
+        drains[5] = vec2(  6.0,  14.0);
+        for (int di = 0; di < 6; di++) {
+          vec2 dd = wp - drains[di];
+          float dLen = length(dd);
+          float ang = atan(dd.y, dd.x);
+          float streakN = gFbm(vec2(ang * 2.4 + float(di) * 3.1, dLen * 0.65));
+          drainHalo  = max(drainHalo,  exp(-dLen * 0.56) * (0.78 + 0.44 * streakN));
+          rustStreak = max(rustStreak, exp(-dLen * 0.85) * smoothstep(0.42, 0.74, streakN));
+        }
+        concAlb *= mix(1.0, 0.58, clamp(drainHalo, 0.0, 1.0) * 0.72);
+        concAlb = mix(concAlb, vec3(0.32, 0.16, 0.09), clamp(rustStreak, 0.0, 1.0) * 0.58 * inYardHard);
 
-        // Moss creep in concrete cracks near forest kerbs
-        float kerbNear = smoothstep(5.8, 0.0, max(0.0, 19.0 - max(abs(wp.x), -wp.y)));
-        float crackMoss = kerbNear * smoothstep(0.46, 0.18, concOrm.b) * smoothstep(0.32, 0.68, midGrime);
-        concAlb = mix(concAlb, vec3(0.13, 0.22, 0.08), crackMoss * 0.75);
+        // Moss creep in expansion joints & concrete cracks near forest kerbs
+        float kerbNear = smoothstep(6.2, 0.0, max(0.0, 19.0 - max(abs(wp.x), -wp.y)));
+        float jointMoss = (kerbNear * 0.85 + 0.15) * expansionJoint * smoothstep(0.38, 0.68, midGrime);
+        float crackMoss = kerbNear * smoothstep(0.46, 0.18, concOrm.b) * smoothstep(0.34, 0.68, midGrime);
+        concAlb = mix(concAlb, vec3(0.11, 0.19, 0.07), clamp(crackMoss * 0.78 + jointMoss * 0.75, 0.0, 0.85));
 
-        // Weathered broken ochre safety line along quay transition
-        float paintWear = smoothstep(0.28, 0.66, gFbm(wp * 0.62 + vec2(4.1, 2.2)));
-        float quayStripe = smoothstep(0.18, 0.04, abs(wp.y - 15.15)) * step(abs(wp.x), 18.8) * (1.0 - paintWear * 0.72);
-        concAlb = mix(concAlb, vec3(0.64, 0.48, 0.17), quayStripe * 0.58);
+        // Weathered broken ochre safety line + faded diagonal hazard ticks near dock stairs
+        float paintWear = smoothstep(0.24, 0.64, gFbm(wp * 0.72 + vec2(4.1, 2.2)));
+        float quayStripe = smoothstep(0.16, 0.04, abs(wp.y - 15.10)) * step(abs(wp.x), 18.8) * (1.0 - paintWear * 0.72);
+        float stairZone = (step(abs(wp.x + 10.5), 2.4) + step(abs(wp.x - 10.5), 2.4)) * step(14.15, wp.y) * step(wp.y, 15.05);
+        float hatch = smoothstep(0.42, 0.58, fract((wp.x + wp.y) * 1.15)) * stairZone * (1.0 - paintWear * 0.78);
+        concAlb = mix(concAlb, vec3(0.62, 0.45, 0.14), clamp(quayStripe * 0.62 + hatch * 0.40, 0.0, 0.68));
 
-        // Subtle worn bay cross-marks
+        // Subtle worn white/cream bay corner crosses & dashed lane markings (clean enough to build on)
         float inInnerYard = step(abs(wp.x), 16.5) * step(-16.5, wp.y) * step(wp.y, 13.5);
-        float bayGridX = smoothstep(0.08, 0.02, abs(mod(wp.x + 16.0, 8.0) - 4.0));
-        float bayGridZ = smoothstep(0.08, 0.02, abs(mod(wp.y + 16.0, 8.0) - 4.0));
-        float bayLine = max(bayGridX * step(abs(mod(wp.y + 16.0, 8.0) - 4.0), 0.65),
-                            bayGridZ * step(abs(mod(wp.x + 16.0, 8.0) - 4.0), 0.65)) * inInnerYard * (1.0 - paintWear * 0.72);
-        concAlb = mix(concAlb, vec3(0.54, 0.52, 0.45), bayLine * 0.22);
+        float bayGridX = smoothstep(0.07, 0.02, abs(mod(wp.x + 16.0, 8.0) - 4.0));
+        float bayGridZ = smoothstep(0.07, 0.02, abs(mod(wp.y + 16.0, 8.0) - 4.0));
+        float bayCross = max(bayGridX * step(abs(mod(wp.y + 16.0, 8.0) - 4.0), 0.55),
+                             bayGridZ * step(abs(mod(wp.x + 16.0, 8.0) - 4.0), 0.55)) * inInnerYard;
+        float laneDash = smoothstep(0.09, 0.03, abs(wp.x)) * step(0.45, fract(wp.y * 0.35)) * step(-15.0, wp.y) * step(wp.y, 13.5);
+        float whiteMark = clamp(bayCross * 0.34 + laneDash * 0.24, 0.0, 0.40) * (1.0 - paintWear * 0.76);
+        concAlb = mix(concAlb, vec3(0.62, 0.60, 0.54), whiteMark);
 
-        albQuay = pow(albQuay, vec3(1.12)) * 0.90;
-        albFor  = pow(albFor,  vec3(1.10)) * 0.85;
+        // Crisp cobbled quay strip with slightly richer contrast
+        albQuay = pow(albQuay, vec3(1.18)) * 0.88;
+        albFor  = pow(albFor,  vec3(1.14)) * 0.76;
 
         vec3 baseAlb = mix(concAlb, albQuay, inQuayZone);
         vec3 baseOrm = mix(concOrm, ormQuay, inQuayZone);
         baseAlb = mix(baseAlb, albFor, forestMask);
         baseOrm = mix(baseOrm, ormFor, forestMask);
-        baseAlb = mix(baseAlb, vec3(0.05, 0.07, 0.07), underwater);
+        float shoreWet = smoothstep(20.5, 25.5, wp.y) * smoothstep(21.5, 25.0, abs(wp.x));
+        baseAlb *= mix(1.0, 0.46, shoreWet);
+        baseAlb = mix(baseAlb, vec3(0.03, 0.05, 0.05), underwater);
 
-        // Crevice / Edge Ambient Occlusion (Technique 4)
-        float kerbAO = 1.0 - 0.48 * exp(-abs(forestDist) * 1.9) * (1.0 - inQuayZone);
-        float quaySeamAO = 1.0 - 0.36 * exp(-abs(wp.y - 15.5) * 3.8) * step(abs(wp.x), 21.0);
-        float quayEdgeAO = 1.0 - 0.28 * smoothstep(21.2, 22.0, wp.y) * inQuayZone;
-        float combinedAO = baseOrm.r * kerbAO * quaySeamAO * quayEdgeAO;
+        // Crevice / Edge / Joint Ambient Occlusion
+        float kerbAO = 1.0 - 0.52 * exp(-abs(forestDist) * 2.1) * (1.0 - inQuayZone);
+        float quaySeamAO = 1.0 - 0.42 * exp(-abs(wp.y - 15.5) * 4.2) * step(abs(wp.x), 21.0);
+        float quayEdgeAO = 1.0 - 0.30 * smoothstep(21.2, 22.0, wp.y) * inQuayZone;
+        float jointAO = 1.0 - 0.34 * expansionJoint;
+        float combinedAO = baseOrm.r * kerbAO * quaySeamAO * quayEdgeAO * jointAO;
 
-        // Well-distributed organic puddle basins + dark wet concrete rim halo!
-        float wetMacro  = gFbm(wp * 0.095 + vec2(-3.2, 6.4));
-        float wetDetail = gFbm(wp * 0.27  + vec2(5.4, -8.8));
-        float cavity    = 1.0 - baseOrm.b;
-        float puddleField = wetMacro * 0.66 + wetDetail * 0.28 + cavity * 0.14 + drainHalo * 0.14;
+        // Organic low-spot puddles: varied natural pools around drains, along kerbs, quay seam & worn yard basins
+        vec2 warp = vec2(gFbm(wp * 0.22 + vec2(3.1, -2.7)), gFbm(wp * 0.22 + vec2(-5.4, 7.2))) - 0.5;
+        vec2 pWp = wp + warp * 2.10;
+        float lowBasin   = gFbm(pWp * 0.165 + vec2(-2.8, 5.9));
+        float midBasin   = gFbm(pWp * 0.36  + vec2(6.4, -3.2));
+        float microBreak = gFbm(wp * 0.78  + vec2(8.1, -4.3));
+        float cavity     = 1.0 - baseOrm.b;
+        float kerbLow    = smoothstep(2.6, 0.0, max(0.0, 18.8 - max(abs(wp.x), -wp.y))) * inYardHard;
+        float quaySeamLow = exp(-abs(wp.y - 15.25) * 1.15) * step(abs(wp.x), 18.6);
+        float jointLow   = smoothstep(0.045, 0.0, distJoint) * inYardHard * 0.45;
+
+        float puddleField =
+          lowBasin * 0.50 +
+          midBasin * 0.24 +
+          microBreak * 0.12 +
+          cavity * 0.08 +
+          clamp(drainHalo, 0.0, 1.0) * 0.20 +
+          jointLow * 0.07 +
+          kerbLow * 0.13 +
+          quaySeamLow * 0.15;
+
         float hardSurface = (1.0 - forestMask) * (1.0 - underwater);
-        float puddleMask = smoothstep(0.570, 0.625, puddleField) * hardSurface;
-        // Dark porous wet rim right around each puddle edge
-        float puddleRim  = smoothstep(0.505, 0.575, puddleField) * (1.0 - puddleMask) * hardSurface;
-        float dampMask   = smoothstep(0.32, 0.56, puddleField) * (1.0 - underwater);
+        // Crisp irregular puddle shoreline hugging micro-relief
+        float edgeN = (microBreak - 0.5) * 0.055;
+        float puddleMask = smoothstep(0.565, 0.592, puddleField + edgeN) * hardSurface;
+        // Distinct dark porous capillary damp ring right around each puddle
+        float puddleRim  = smoothstep(0.495, 0.568, puddleField + edgeN * 0.6) * (1.0 - puddleMask) * hardSurface;
+        float dampMask   = smoothstep(0.36, 0.54, puddleField) * (1.0 - underwater);
 
-        baseAlb *= mix(1.0, 0.62, dampMask * 0.72);
-        baseAlb *= mix(1.0, 0.56, puddleRim * 0.75);
-        baseAlb *= mix(1.0, 0.58, puddleMask);
+        // Submerged puddle concrete is dark wet charcoal so mirror reflections look deep & glossy, never milky!
+        baseAlb *= mix(1.0, 0.70, dampMask * 0.65);
+        baseAlb *= mix(1.0, 0.50, puddleRim * 0.88);
+        baseAlb *= mix(1.0, 0.24, puddleMask);
 
-        diffuseColor.rgb = baseAlb * mix(0.42, 1.0, combinedAO);
+        diffuseColor.rgb = baseAlb * mix(0.38, 1.0, combinedAO);
         `
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `
         float roughnessFactor = baseOrm.g;
-        roughnessFactor = mix(roughnessFactor, 0.22, dampMask * 0.80 * hardSurface);
+        roughnessFactor = mix(roughnessFactor, 0.36, patchMask * 0.65);
+        roughnessFactor = mix(roughnessFactor, 0.24, dampMask * 0.78 * hardSurface);
         roughnessFactor = mix(roughnessFactor, 0.14, puddleRim);
-        roughnessFactor = mix(roughnessFactor, 0.025, puddleMask);
+        roughnessFactor = mix(roughnessFactor, 0.09, oilSpot * 0.85);
+        roughnessFactor = mix(roughnessFactor, 0.018, puddleMask);
         roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.72, forestMask * dampMask * 0.65);
         `
       )
@@ -794,17 +872,18 @@ function buildGroundMesh(tex) {
         vec3 nFor  = texture2D(tForestNrm, uvFor).xyz * 2.0 - 1.0;
 
         vec3 nConc = normalize(mix(nSlab, nRgh, concMix));
+        nConc = normalize(nConc + vec3(jointLipX * 0.42, -jointLipZ * 0.42, 0.0) * inYardHard);
         vec3 nMap  = normalize(mix(nConc, nQuay, inQuayZone));
         nMap       = normalize(mix(nMap, nFor, forestMask));
 
         vec3 ripData = puddleRipples(wp, uTime) * uRain * puddleMask;
-        vec3 nPuddle = normalize(vec3(ripData.x, ripData.y, 1.0));
-        nMap = normalize(mix(nMap, nPuddle, puddleMask * 0.94));
+        vec3 nPuddle = normalize(vec3(ripData.x * 0.85, ripData.y * 0.85, 1.0));
+        nMap = normalize(mix(nMap, nPuddle, puddleMask * 0.96));
 
         vec3 worldT = vec3(1.0, 0.0, 0.0);
         vec3 worldB = vec3(0.0, 0.0, -1.0);
         vec3 worldN = normalize(vWorldNormal);
-        float nStrength = mix(1.18, 0.95, puddleMask);
+        float nStrength = mix(mix(1.32, 1.45, inQuayZone), 0.95, puddleMask);
         vec3 perturbedWorldN = normalize(worldT * nMap.x * nStrength + worldB * nMap.y * nStrength + worldN * nMap.z);
         normal = normalize((viewMatrix * vec4(perturbedWorldN, 0.0)).xyz);
         `
@@ -812,29 +891,39 @@ function buildGroundMesh(tex) {
       .replace(
         '#include <dithering_fragment>',
         `
-        // Cloud-sky & tree Planar Reflection + Fresnel Rim + Gentle Raindrop Rings
+        // Glossy mirror Planar Reflection + physical Fresnel + subtle raindrop rings
         vec3 viewDirW = normalize(cameraPosition - vWorldPos);
-        vec3 wNorm = normalize(mix(vWorldNormal, vec3(0.0, 1.0, 0.0), puddleMask));
+        vec3 wNorm = normalize(mix(vWorldNormal, vec3(ripData.x * 0.45, 1.0, ripData.y * 0.45), puddleMask));
         float ndotv = clamp(dot(wNorm, viewDirW), 0.0, 1.0);
-        float fresnel = 0.05 + 0.95 * pow(1.0 - ndotv, 4.0);
+        float fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.5);
 
         vec2 reflUV = vReflCoord.xy / max(vReflCoord.w, 0.0001);
-        reflUV += ripData.xy * 0.065;
+        reflUV += ripData.xy * 0.055;
         vec3 reflCol = texture2D(uReflMap, clamp(reflUV, 0.003, 0.997)).rgb;
+        // Clear glossy mirror reflection: dark wet depth + crisp overcast sky & tree reflections
+        vec3 mirrorCol = pow(max(reflCol, vec3(0.0)), vec3(1.10)) * 0.78;
 
-        float reflStrength = puddleMask * mix(0.24, 0.64, fresnel);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, reflCol * 0.76, reflStrength);
+        // Physical Fresnel blend: dark wet concrete at steep view, glossy mirror sky/tree reflection at grazing
+        float reflStrength = puddleMask * mix(0.42, 0.86, clamp(fresnel * 2.3, 0.0, 1.0));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb * mix(1.0, 0.62, puddleMask), mirrorCol, reflStrength);
 
-        // Delicate specular ring glint on puddle raindrops
-        gl_FragColor.rgb += vec3(0.80, 0.86, 0.92) * ripData.z * puddleMask * 0.34;
+        // Subtle cool specular sky-glint on the puddle surface for unmistakable liquid clarity
+        gl_FragColor.rgb += vec3(0.14, 0.18, 0.22) * puddleMask * clamp(fresnel * 1.8, 0.0, 1.0) * 0.45;
+
+        // Subtle oil-slick iridescence on dark diesel patches
+        vec3 oilIridesce = vec3(0.05, 0.09, 0.14) * sin(oilField * 28.0) * 0.5 + vec3(0.06, 0.05, 0.09);
+        gl_FragColor.rgb += oilIridesce * oilSpot * (1.0 - puddleMask) * fresnel * 0.42;
+
+        // Delicate raindrop ripple glint
+        gl_FragColor.rgb += vec3(0.36, 0.44, 0.50) * ripData.z * puddleMask * 0.30;
 
         // Wet concrete grazing Fresnel sheen
-        float wetRim = dampMask * (1.0 - puddleMask) * hardSurface * fresnel * 0.17;
-        gl_FragColor.rgb += vec3(0.70, 0.78, 0.86) * wetRim;
+        float wetRim = dampMask * (1.0 - puddleMask) * hardSurface * fresnel * 0.14;
+        gl_FragColor.rgb += vec3(0.62, 0.72, 0.82) * wetRim;
 
         // Outer-edge atmospheric mist (0% over playable yard!)
         float edgeRad = length(wp * vec2(0.85, 0.85));
-        float farMist = smoothstep(34.0, 76.0, edgeRad) * 0.45;
+        float farMist = smoothstep(36.0, 76.0, edgeRad) * 0.44;
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistColor, farMist);
 
         #include <dithering_fragment>
@@ -854,37 +943,64 @@ function buildQuayStructure(tex) {
   const group = new THREE.Group();
 
   const wallLen = 46.0;
-  const wallH = 2.6;
-  const wallGeo = new THREE.PlaneGeometry(wallLen, wallH, 48, 4);
+  // Wall spans y = +0.02 down to -1.38 so WATER_Y (-1.25) aligns right with the green algae & barnacle band!
+  const wallH = 1.40;
+  const wallGeo = new THREE.PlaneGeometry(wallLen, wallH, 48, 6);
   wallGeo.setAttribute('uv2', wallGeo.attributes.uv.clone());
   const wallMat = new THREE.MeshStandardMaterial({
     map: tex.wallAlb,
     normalMap: tex.wallNrm,
-    normalScale: new THREE.Vector2(1.4, 1.4),
+    normalScale: new THREE.Vector2(0.72, 0.72),
     aoMap: tex.wallOrm,
-    aoMapIntensity: 0.95,
+    aoMapIntensity: 0.75,
     roughnessMap: tex.wallOrm,
-    roughness: 0.65,
+    roughness: 0.88,
     metalness: 0.0,
-    color: new THREE.Color('#d2d6d8'),
+    envMapIntensity: 0.22,
+    color: new THREE.Color('#eceff0'),
   });
+  wallMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWaterY = { value: WATER_Y };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWallWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWallWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uWaterY;\nvarying vec3 vWallWPos;')
+      .replace('#include <map_fragment>', [
+        '#include <map_fragment>',
+        'float hAboveWater = vWallWPos.y - uWaterY;',
+        'float tideNoise = sin(vWallWPos.x * 0.85) * 0.06 + cos(vWallWPos.x * 2.4) * 0.035;',
+        'float wetZone   = 1.0 - smoothstep(0.26, 0.62, hAboveWater + tideNoise);',
+        'float algaeZone = (1.0 - smoothstep(0.08, 0.44, hAboveWater + tideNoise)) * smoothstep(-0.22, 0.02, hAboveWater);',
+        'float copingShadow = 1.0 - 0.34 * exp(-max(0.0, 0.02 - vWallWPos.y) * 5.2);',
+        'diffuseColor.rgb *= mix(1.0, 0.62, wetZone);',
+        'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.28, 0.09), algaeZone * 0.78);',
+        'diffuseColor.rgb *= copingShadow;'
+      ].join('\n'))
+      .replace('#include <roughnessmap_fragment>', [
+        '#include <roughnessmap_fragment>',
+        'float hAW = vWallWPos.y - uWaterY;',
+        'float wZ  = 1.0 - smoothstep(0.18, 0.52, hAW);',
+        'roughnessFactor = mix(roughnessFactor, 0.54, wZ * 0.55);'
+      ].join('\n'));
+  };
   const wallMesh = new THREE.Mesh(wallGeo, wallMat);
-  wallMesh.position.set(0, 0.04 - wallH * 0.5, QUAY_Z_EDGE + 0.02);
+  wallMesh.position.set(0, 0.02 - wallH * 0.5, QUAY_Z_EDGE + 0.02);
   wallMesh.receiveShadow = true;
   wallMesh.castShadow = true;
   group.add(wallMesh);
 
-  const copingCount = 30;
+  const copingCount = 32;
   const blockLen = wallLen / copingCount;
-  const copingGeo = new THREE.BoxGeometry(blockLen - 0.05, 0.24, 0.82);
+  const copingGeo = new THREE.BoxGeometry(blockLen - 0.045, 0.25, 0.88);
   copingGeo.setAttribute('uv2', copingGeo.attributes.uv.clone());
   const copingMat = new THREE.MeshStandardMaterial({
     map: tex.concSlabAlb,
     normalMap: tex.concSlabNrm,
-    normalScale: new THREE.Vector2(1.2, 1.2),
+    normalScale: new THREE.Vector2(1.35, 1.35),
     roughnessMap: tex.concSlabOrm,
-    roughness: 0.48,
-    color: new THREE.Color('#7c8186'),
+    roughness: 0.34,
+    color: new THREE.Color('#80868b'),
   });
   const copingInst = new THREE.InstancedMesh(copingGeo, copingMat, copingCount);
   copingInst.castShadow = true;
@@ -894,18 +1010,68 @@ function buildQuayStructure(tex) {
   for (let i = 0; i < copingCount; i++) {
     const x = -wallLen * 0.5 + (i + 0.5) * blockLen;
     const inSteps = (Math.abs(x - (-10.5)) < 1.5) || (Math.abs(x - 10.5) < 1.5);
-    dummy.position.set(x, inSteps ? -6.0 : 0.05 + (hash2(i, 3.1) - 0.5) * 0.018, QUAY_Z_EDGE - 0.08);
+    dummy.position.set(x, inSteps ? -6.0 : 0.07 + (hash2(i, 3.1) - 0.5) * 0.016, QUAY_Z_EDGE - 0.02);
     dummy.rotation.set(0, (hash2(i, 7.7) - 0.5) * 0.014, (hash2(i, 9.2) - 0.5) * 0.012);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     copingInst.setMatrixAt(i, dummy.matrix);
-    const shade = 0.82 + hash2(i, 12.3) * 0.26;
-    cCol.setRGB(shade * 0.88, shade * 0.90, shade * 0.92);
+    const shade = 0.74 + hash2(i, 12.3) * 0.30;
+    const warm  = (hash2(i, 19.7) - 0.5) * 0.08;
+    cCol.setRGB(shade * (0.88 + warm), shade * 0.90, shade * (0.93 - warm));
     copingInst.setColorAt(i, cCol);
   }
   copingInst.instanceMatrix.needsUpdate = true;
   copingInst.instanceColor.needsUpdate = true;
   group.add(copingInst);
+
+  // Heavy cast-iron mooring rings bolted into the dressed granite harbour wall
+  const ironMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#4a3529'),
+    roughness: 0.46,
+    metalness: 0.78,
+  });
+  const plateGeo = new THREE.BoxGeometry(0.38, 0.26, 0.08);
+  const stapleGeo = new THREE.TorusGeometry(0.075, 0.028, 6, 12);
+  const ringGeo = new THREE.TorusGeometry(0.18, 0.038, 8, 16);
+  const mooringXs = [-17.2, -13.6, -5.8, 0.2, 5.8, 14.2, 18.6];
+  for (const mx of mooringXs) {
+    const mg = new THREE.Group();
+    mg.position.set(mx, -0.22, QUAY_Z_EDGE + 0.08);
+    const plate = new THREE.Mesh(plateGeo, ironMat);
+    plate.castShadow = true;
+    mg.add(plate);
+    const staple = new THREE.Mesh(stapleGeo, ironMat);
+    staple.position.set(0, 0.0, 0.05);
+    staple.rotation.y = Math.PI * 0.5;
+    mg.add(staple);
+    const ring = new THREE.Mesh(ringGeo, ironMat);
+    ring.position.set(0, -0.11, 0.075);
+    ring.rotation.x = 0.22;
+    ring.castShadow = true;
+    mg.add(ring);
+    group.add(mg);
+  }
+
+  // Crisp granite edging kerb separating concrete yard from cobbled quay strip
+  const qKerbCount = 26;
+  const qKerbGeo = new THREE.BoxGeometry(1.44, 0.14, 0.28);
+  const qKerbInst = new THREE.InstancedMesh(qKerbGeo, copingMat, qKerbCount);
+  qKerbInst.castShadow = true;
+  qKerbInst.receiveShadow = true;
+  for (let i = 0; i < qKerbCount; i++) {
+    const x = -18.5 + (i + 0.5) * (37.0 / qKerbCount);
+    dummy.position.set(x, 0.035 + (hash2(i, 41.2) - 0.5) * 0.01, YARD_Z_MAX);
+    dummy.rotation.set(0, (hash2(i, 43.1) - 0.5) * 0.015, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    qKerbInst.setMatrixAt(i, dummy.matrix);
+    const s = 0.72 + hash2(i, 47.3) * 0.26;
+    cCol.setRGB(s * 0.88, s * 0.90, s * 0.92);
+    qKerbInst.setColorAt(i, cCol);
+  }
+  qKerbInst.instanceMatrix.needsUpdate = true;
+  qKerbInst.instanceColor.needsUpdate = true;
+  group.add(qKerbInst);
 
   const dryStepMat = new THREE.MeshStandardMaterial({
     map: tex.concRghAlb, normalMap: tex.concRghNrm, normalScale: new THREE.Vector2(1.2, 1.2),
@@ -1003,7 +1169,10 @@ function buildYardDetails(tex) {
   group.add(kerbInst);
 
   const drainRimMat = new THREE.MeshStandardMaterial({
-    color: '#4c5258', roughness: 0.36, metalness: 0.82
+    color: '#473c36', roughness: 0.44, metalness: 0.80
+  });
+  const drainCollarMat = new THREE.MeshStandardMaterial({
+    color: '#62666a', roughness: 0.52, metalness: 0.05
   });
   const drainPitMat = new THREE.MeshStandardMaterial({
     color: '#06080a', roughness: 0.95, metalness: 0.05
@@ -1012,7 +1181,12 @@ function buildYardDetails(tex) {
     const y = getTerrainHeight(dx, dz) + 0.015;
     const dg = new THREE.Group();
     dg.position.set(dx, y, dz);
-    const pit = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.016, 0.84), drainPitMat);
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.018, 1.18), drainCollarMat);
+    collar.position.set(0, -0.002, 0);
+    collar.receiveShadow = true;
+    dg.add(collar);
+    const pit = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.018, 0.84), drainPitMat);
+    pit.position.set(0, 0.003, 0);
     dg.add(pit);
     for (const s of [-0.46, 0.46]) {
       const rx = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.032, 0.10), drainRimMat);
@@ -1132,34 +1306,35 @@ function buildHarbourWater() {
         float ndotv = clamp(dot(N, V), 0.0, 1.0);
         float fresnel = 0.06 + 0.94 * pow(1.0 - ndotv, 4.0);
 
-        float shallow = exp(-distWall * 0.28);
-        vec3 deepCol    = vec3(0.042, 0.082, 0.108);
-        vec3 shallowCol = vec3(0.082, 0.142, 0.132);
+        float shallow = exp(-distWall * 0.32);
+        vec3 deepCol    = vec3(0.018, 0.042, 0.058);
+        vec3 shallowCol = vec3(0.044, 0.084, 0.078);
         vec3 waterBody  = mix(deepCol, shallowCol, shallow);
 
-        float c1 = noise(wp * 2.5 + vec2(uTime * 0.48, -uTime * 0.34));
-        float c2 = noise(wp * 3.2 - vec2(uTime * 0.38,  uTime * 0.44));
-        float caustic = pow(clamp(1.0 - abs(c1 - c2) * 3.4, 0.0, 1.0), 3.0);
-        waterBody += vec3(0.14, 0.22, 0.20) * caustic * shallow * 0.52;
+        float c1 = noise(wp * 2.6 + vec2(uTime * 0.46, -uTime * 0.32));
+        float c2 = noise(wp * 3.4 - vec2(uTime * 0.36,  uTime * 0.42));
+        float caustic = pow(clamp(1.0 - abs(c1 - c2) * 3.5, 0.0, 1.0), 3.2);
+        waterBody += vec3(0.09, 0.16, 0.14) * caustic * shallow * 0.48;
 
         vec2 reflUV = vReflCoord.xy / max(vReflCoord.w, 0.0001);
-        reflUV += N.xz * 0.052;
+        reflUV += N.xz * 0.042;
         vec3 reflCol = texture2D(uReflMap, clamp(reflUV, 0.003, 0.997)).rgb;
+        vec3 deepRefl = pow(max(reflCol, vec3(0.0)), vec3(1.12)) * 0.74;
 
-        vec3 col = mix(waterBody, reflCol * 0.78, clamp(0.24 + fresnel * 0.60, 0.0, 0.80));
+        vec3 col = mix(waterBody, deepRefl, clamp(0.22 + fresnel * 0.60, 0.0, 0.78));
 
         vec3 H = normalize(uSunDir + V);
-        float spec = pow(max(dot(N, H), 0.0), 110.0);
-        col += vec3(0.88, 0.92, 0.96) * spec * 0.68;
+        float spec = pow(max(dot(N, H), 0.0), 130.0);
+        col += vec3(0.86, 0.91, 0.96) * spec * 0.72;
 
-        col += vec3(0.62, 0.70, 0.76) * rip.z * 0.28;
+        col += vec3(0.58, 0.66, 0.72) * rip.z * 0.18;
 
-        float wallAO = 1.0 - 0.44 * exp(-distWall * 1.5);
+        float wallAO = 1.0 - 0.50 * exp(-distWall * 1.6);
         col *= wallAO;
-        float foamNoise = fbm(vec2(wp.x * 1.3 + uTime * 0.25, wp.y * 2.2 - uTime * 0.65));
-        float foamBand = exp(-distWall * 3.1) * smoothstep(0.36, 0.70, foamNoise + 0.18 * sin(uTime * 1.8 + wp.x * 0.7));
+        float foamNoise = fbm(vec2(wp.x * 1.45 + uTime * 0.22, wp.y * 2.6 - uTime * 0.55));
+        float foamBand = exp(-distWall * 3.6) * smoothstep(0.40, 0.72, foamNoise + 0.16 * sin(uTime * 1.7 + wp.x * 0.75));
         float inQuaySpan = 1.0 - smoothstep(22.0, 25.0, abs(wp.x));
-        col = mix(col, vec3(0.66, 0.72, 0.74), foamBand * 0.54 * inQuaySpan);
+        col = mix(col, vec3(0.58, 0.65, 0.68), foamBand * 0.48 * inQuaySpan);
 
         float farMist = smoothstep(28.0, 68.0, distWall) * 0.58;
         col = mix(col, uMistColor, farMist);
@@ -1179,39 +1354,56 @@ function buildHarbourWater() {
 // ============================================================================
 function buildOakCrownGeo() {
   const configs = [
-    [ 0.00, 3.65,  0.00, -1.15,  0.2,  0.1, 2.55],
-    [ 0.85, 3.10,  0.55, -0.78,  0.8, -0.2, 2.35],
-    [-0.85, 3.15,  0.50, -0.75, -0.9,  0.2, 2.30],
-    [ 0.55, 3.05, -0.85, -0.82,  2.3, -0.1, 2.35],
-    [-0.60, 2.95, -0.75, -0.80, -2.4,  0.1, 2.25],
-    [ 1.15, 2.35, -0.15, -0.45,  1.5,  0.15, 2.15],
-    [-1.15, 2.40, -0.10, -0.45, -1.5, -0.15, 2.15],
-    [ 0.05, 2.30,  1.10, -0.48,  0.0,  0.0, 2.10],
-    [ 0.00, 2.45, -1.05, -0.48,  3.14, 0.0, 2.10],
+    [ 0.00, 3.20,  0.00,  0.12,  0.35,  0.08, 2.40],
+    [ 0.00, 3.25,  0.00, -0.10,  1.92, -0.08, 2.35],
+    [ 0.08, 4.15, -0.05, -1.05,  0.40,  0.12, 2.15],
+    [-0.35, 3.90,  0.30, -0.70, -0.75,  0.18, 2.05],
+    [ 0.38, 3.85, -0.32, -0.72,  2.15, -0.14, 2.00],
+    [ 1.05, 3.25,  0.60, -0.58,  0.95, -0.22, 2.10],
+    [-1.02, 3.30,  0.55, -0.55, -1.05,  0.20, 2.05],
+    [ 0.65, 3.20, -1.02, -0.60,  2.45, -0.15, 2.10],
+    [-0.72, 3.15, -0.92, -0.58, -2.35,  0.18, 2.00],
+    [ 0.05, 3.10,  1.12, -0.52,  0.08,  0.05, 2.05],
+    [ 1.32, 2.50, -0.18, -0.32,  1.58,  0.18, 1.95],
+    [-1.28, 2.55, -0.12, -0.34, -1.52, -0.16, 1.95],
+    [ 0.12, 2.42,  1.28, -0.30,  0.10, -0.10, 1.90],
+    [-0.08, 2.52, -1.24, -0.32,  3.10,  0.12, 1.90],
+    [ 0.92, 2.58,  0.88, -0.36,  0.78,  0.10, 1.85],
+    [-0.88, 2.60, -0.82, -0.38, -2.30, -0.10, 1.85],
   ];
-  return mergeCrownCards(configs, 2.85, 1.55);
+  return mergeCrownCards(configs, 3.15, 1.75);
 }
 
 function buildPineCrownGeo() {
-  const configs = [
-    [ 0.00, 1.85, 0.00, -1.25, 0.0,  0.08, 2.95],
-    [ 0.00, 2.45, 0.00, -1.22, 1.05, -0.06, 2.65],
-    [ 0.00, 3.05, 0.00, -1.20, 2.10,  0.07, 2.30],
-    [ 0.00, 3.65, 0.00, -1.18, 3.15, -0.05, 1.95],
-    [ 0.00, 4.20, 0.00, -1.15, 4.20,  0.05, 1.55],
-    [ 0.00, 4.70, 0.00, -1.10, 5.25, -0.04, 1.15],
-    [ 0.00, 3.40, 0.00,  0.05, 0.78,  0.00, 2.35],
+  const configs = [];
+  const tiers = [
+    { y: 1.95, r: 0.72, sc: 1.95, n: 5, pitch: -0.62, off: 0.0 },
+    { y: 2.85, r: 0.56, sc: 1.70, n: 4, pitch: -0.58, off: 0.55 },
+    { y: 3.70, r: 0.40, sc: 1.42, n: 4, pitch: -0.52, off: 1.10 },
+    { y: 4.45, r: 0.22, sc: 1.12, n: 3, pitch: -0.46, off: 0.25 },
   ];
-  return mergeCrownCards(configs, 3.1, 1.8);
+  for (const t of tiers) {
+    for (let i = 0; i < t.n; i++) {
+      const a = t.off + (i / t.n) * Math.PI * 2;
+      const cx = Math.sin(a) * t.r;
+      const cz = Math.cos(a) * t.r;
+      configs.push([cx, t.y, cz, t.pitch, a, (i % 2 ? 0.14 : -0.14), t.sc]);
+    }
+  }
+  configs.push([0.0, 3.65, 0.0, 0.04, 0.45, 0.0, 2.15]);
+  configs.push([0.0, 4.75, 0.0, -0.15, 2.02, 0.0, 1.25]);
+  return mergeCrownCards(configs, 3.25, 1.95);
 }
 
 function buildBushGeo() {
   const configs = [
-    [ 0.00, 0.52,  0.00, -1.25, 0.3, 0.0, 1.70],
-    [ 0.34, 0.38,  0.22, -0.65, 0.9, 0.1, 1.40],
-    [-0.32, 0.40, -0.20, -0.65, -2.1, -0.1, 1.40],
+    [ 0.00, 0.58,  0.00, -1.05,  0.30,  0.05, 1.65],
+    [ 0.42, 0.42,  0.24, -0.48,  0.95,  0.12, 1.38],
+    [-0.40, 0.44, -0.22, -0.48, -2.05, -0.12, 1.38],
+    [-0.22, 0.45,  0.38, -0.45, -0.55,  0.10, 1.32],
+    [ 0.24, 0.43, -0.36, -0.46,  2.55, -0.10, 1.32],
   ];
-  return mergeCrownCards(configs, 0.35, 0.75);
+  return mergeCrownCards(configs, 0.40, 0.85);
 }
 
 function mergeCrownCards(configs, centerY, radius) {
@@ -1241,9 +1433,9 @@ function mergeCrownCards(configs, centerY, radius) {
       normals.push(n.x, n.y, n.z);
       uvs.push(bUv.getX(i), bUv.getY(i));
       const hFrac = smoothstep(centerY - radius * 1.15, centerY + radius * 1.15, v.y);
-      const rFrac = smoothstep(0.2, radius * 1.1, Math.hypot(v.x, v.z));
-      const ao = 0.36 + hFrac * 0.52 + rFrac * 0.16;
-      colors.push(ao, ao * 1.03, ao * 0.94);
+      const rFrac = smoothstep(0.18, radius * 1.08, Math.hypot(v.x, v.z));
+      const ao = 0.24 + hFrac * 0.56 + rFrac * 0.20;
+      colors.push(ao * 0.96, ao * 1.00, ao * 0.94);
     }
     for (let i = 0; i < bIdx.count; i++) indices.push(bIdx.getX(i) + vOffset);
     vOffset += bPos.count;
@@ -1297,15 +1489,17 @@ function buildWeedTuftGeo() {
   return geo;
 }
 
-function makeFoliageMaterial(rgbaTex, nrmTex) {
+function makeFoliageMaterial(rgbaTex, nrmTex, tintHex = '#a6b0a2') {
   const mat = new THREE.MeshStandardMaterial({
     map: rgbaTex,
     normalMap: nrmTex,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    alphaTest: 0.42,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    alphaTest: 0.45,
     side: THREE.DoubleSide,
-    roughness: 0.54,
+    roughness: 0.68,
     metalness: 0.0,
+    envMapIntensity: 0.45,
+    color: new THREE.Color(tintHex),
     vertexColors: true,
   });
 
@@ -1348,15 +1542,15 @@ function makeFoliageMaterial(rgbaTex, nrmTex) {
       .replace(
         '#include <dithering_fragment>',
         `
-        // Subsurface Scattering (Technique 6)
+        // Restrained wet-overcast Subsurface Scattering (safe for DoubleSide cards!)
         vec3 V = normalize(cameraPosition - vFolWPos);
         vec3 N = normalize(vFolWNorm);
-        float backLight = pow(clamp(dot(V, -uSunDir + N * 0.45), 0.0, 1.0), 2.2);
-        float rimUp = smoothstep(-0.1, 0.9, N.y) * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.0);
-        gl_FragColor.rgb += vec3(0.28, 0.48, 0.14) * (backLight * 0.44 + rimUp * 0.22);
+        if (!gl_FrontFacing) N = -N;
+        float backLight = pow(clamp(dot(V, -uSunDir + N * 0.45), 0.0, 1.0), 2.8);
+        gl_FragColor.rgb += vec3(0.08, 0.13, 0.04) * (backLight * 0.22);
 
-        float farMist = smoothstep(34.0, 74.0, length(vFolWPos.xz * 0.85)) * 0.46;
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistColor, farMist);
+        float farMist = smoothstep(38.0, 78.0, length(vFolWPos.xz * 0.85)) * 0.40;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistColor * 0.55, farMist);
         #include <dithering_fragment>
         `
       );
@@ -1427,12 +1621,22 @@ function buildForest(tex) {
     roughness: 0.84,
   });
 
-  const oakMat  = makeFoliageMaterial(tex.oakRgba, tex.oakNrm);
-  const pineMat = makeFoliageMaterial(tex.pineRgba, tex.pineNrm);
+  const oakMat  = makeFoliageMaterial(tex.oakRgba, tex.oakNrm, '#a5b39b');
+  const pineMat = makeFoliageMaterial(tex.pineRgba, tex.pineNrm, '#95aca0');
 
   const allTrees = [...oaks.map(t => ({ ...t, isPine: false })), ...pines.map(t => ({ ...t, isPine: true }))];
-  const trunkGeo = new THREE.CylinderGeometry(0.15, 0.38, 3.0, 7, 2);
-  trunkGeo.translate(0, 1.35, 0);
+  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.46, 3.3, 8, 3);
+  const tPos = trunkGeo.attributes.position;
+  for (let i = 0; i < tPos.count; i++) {
+    const ty = tPos.getY(i);
+    if (ty < -1.1) {
+      const flare = 1.0 + ((-1.1 - ty) / 0.55) * 0.32;
+      tPos.setX(i, tPos.getX(i) * flare);
+      tPos.setZ(i, tPos.getZ(i) * flare);
+    }
+  }
+  trunkGeo.computeVertexNormals();
+  trunkGeo.translate(0, 1.48, 0);
   const trunkInst = new THREE.InstancedMesh(trunkGeo, barkMat, allTrees.length);
   trunkInst.castShadow = true;
   trunkInst.receiveShadow = true;
@@ -1457,10 +1661,15 @@ function buildForest(tex) {
   oaks.forEach((t, i) => {
     dummy.position.set(t.x, t.y, t.z);
     dummy.rotation.set(0, t.rot, 0);
-    dummy.scale.set(t.scale * 1.08, t.scale * (0.90 + t.hue * 0.22), t.scale * 1.08);
+    const hVar = 0.84 + t.hue * 0.34;
+    dummy.scale.set(t.scale * (0.96 + (1.0 - t.hue) * 0.22), t.scale * hVar, t.scale * (0.96 + (1.0 - t.hue) * 0.22));
     dummy.updateMatrix();
     oakInst.setMatrixAt(i, dummy.matrix);
-    col.setRGB(0.70 + t.hue * 0.26, 0.80 + t.hue * 0.20, 0.64 + (1.0 - t.hue) * 0.18);
+    if (t.hue > 0.86) {
+      col.setRGB(0.58, 0.50, 0.34);
+    } else {
+      col.setRGB(0.46 + t.hue * 0.18, 0.56 + t.hue * 0.18, 0.44 + (1.0 - t.hue) * 0.14);
+    }
     oakInst.setColorAt(i, col);
   });
   oakInst.instanceMatrix.needsUpdate = true;
@@ -1474,10 +1683,10 @@ function buildForest(tex) {
   pines.forEach((t, i) => {
     dummy.position.set(t.x, t.y, t.z);
     dummy.rotation.set(0, t.rot, 0);
-    dummy.scale.set(t.scale * 0.98, t.scale * (1.02 + t.hue * 0.24), t.scale * 0.98);
+    dummy.scale.set(t.scale * 0.96, t.scale * (1.06 + t.hue * 0.34), t.scale * 0.96);
     dummy.updateMatrix();
     pineInst.setMatrixAt(i, dummy.matrix);
-    col.setRGB(0.62 + t.hue * 0.18, 0.76 + t.hue * 0.18, 0.68 + (1.0 - t.hue) * 0.16);
+    col.setRGB(0.40 + t.hue * 0.14, 0.54 + t.hue * 0.14, 0.48 + (1.0 - t.hue) * 0.14);
     pineInst.setColorAt(i, col);
   });
   pineInst.instanceMatrix.needsUpdate = true;
@@ -1577,17 +1786,17 @@ function buildAtmosphericMist() {
   const mistTex = new THREE.CanvasTexture(c);
 
   const mistMat = new THREE.MeshBasicMaterial({
-    map: mistTex, transparent: true, depthWrite: false, opacity: 0.44,
+    map: mistTex, transparent: true, depthWrite: false, opacity: 0.28,
   });
 
   const group = new THREE.Group();
   const planes = [];
-  const mistGeo = new THREE.PlaneGeometry(26, 26);
+  const mistGeo = new THREE.PlaneGeometry(28, 28);
   mistGeo.rotateX(-Math.PI / 2);
 
   const spots = [
-    [-18, -0.3, 38, 1.3], [4, -0.2, 42, 1.5], [22, -0.3, 37, 1.2],
-    [-38, 2.8, -34, 1.5], [0, 3.0, -40, 1.6], [38, 2.8, -34, 1.5],
+    [-20, -0.3, 42, 1.4], [4, -0.2, 46, 1.5], [24, -0.3, 41, 1.3],
+    [-46, 3.4, -42, 1.5], [0, 3.6, -48, 1.6], [46, 3.4, -42, 1.5],
   ];
   spots.forEach(([x, y, z, s], i) => {
     const m = new THREE.Mesh(mistGeo, mistMat);
@@ -1838,8 +2047,37 @@ loadAllTextures().then((tex) => {
 });
 
 const fpsEl = document.getElementById('fps');
+const showFps = new URLSearchParams(window.location.search).get('fps') === '1';
+if (showFps) fpsEl.classList.add('show');
 let frames = 0, lastFpsTime = performance.now(), currentFps = 0;
+let qualityTier = 2;
+let reflInterval = 2;
+let lowFpsStreak = 0;
+const startTimeMs = performance.now();
+window.__quality = qualityTier;
 const clock = new THREE.Clock();
+
+function applyQualityTier(tier) {
+  qualityTier = tier;
+  window.__quality = tier;
+  if (tier === 1) {
+    reflInterval = 4;
+    const dpr = Math.min(MAX_DPR, 1.5);
+    renderer.setPixelRatio(dpr);
+    const rw = Math.max(192, Math.floor(window.innerWidth * 0.28));
+    const rh = Math.max(192, Math.floor(window.innerHeight * 0.28));
+    puddleReflRT.setSize(rw, rh);
+    waterReflRT.setSize(rw, rh);
+  } else if (tier === 0) {
+    reflInterval = 6;
+    renderer.setPixelRatio(1);
+    bloomPass.enabled = false;
+    const rw = Math.max(160, Math.floor(window.innerWidth * 0.22));
+    const rh = Math.max(160, Math.floor(window.innerHeight * 0.22));
+    puddleReflRT.setSize(rw, rh);
+    waterReflRT.setSize(rw, rh);
+  }
+}
 
 function renderReflections() {
   const prevRainVis = rainObj.lines.visible;
@@ -1887,7 +2125,7 @@ function animate() {
     rainObj.mat.uniforms.uCenter.value.copy(camState.target);
     rainObj.lines.visible = sharedUniforms.uRain.value > 0.05;
 
-    if (forceReflUpdate || (frameIdx % 2 === 0)) {
+    if (forceReflUpdate || (frameIdx % reflInterval === 0)) {
       renderReflections();
       forceReflUpdate = false;
     }
@@ -1907,7 +2145,18 @@ function animate() {
   if (now - lastFpsTime >= 500) {
     currentFps = Math.round((frames * 1000) / (now - lastFpsTime));
     window.__fps = currentFps;
-    fpsEl.textContent = currentFps + ' FPS';
+    if (showFps) fpsEl.textContent = currentFps + ' FPS';
+    if (ready && now - startTimeMs > 3500 && currentFps >= 6) {
+      if (qualityTier === 2 && currentFps < 26) {
+        lowFpsStreak++;
+        if (lowFpsStreak >= 5) { applyQualityTier(1); lowFpsStreak = 0; }
+      } else if (qualityTier === 1 && currentFps < 20) {
+        lowFpsStreak++;
+        if (lowFpsStreak >= 5) { applyQualityTier(0); lowFpsStreak = 0; }
+      } else {
+        lowFpsStreak = 0;
+      }
+    }
     frames = 0;
     lastFpsTime = now;
   }
