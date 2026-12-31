@@ -1770,24 +1770,14 @@ function makeFoliageMaterial(rgbaTex, nrmTex, tintHex = '#a6b0a2') {
   });
 
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = sharedUniforms.uTime;
     shader.uniforms.uSunDir = { value: new THREE.Vector3(28, 38, -26).normalize() };
     shader.uniforms.uMistColor = { value: MIST_COLOR };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
-        uniform float uTime;
         varying vec3 vFolWPos;
         varying vec3 vFolWNorm;`
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vec4 instW = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
-        float sway = sin(uTime * 1.4 + instW.x * 0.42 + instW.z * 0.34) * 0.075 * smoothstep(0.4, 3.6, transformed.y);
-        transformed.x += sway;
-        transformed.z += sway * 0.55;`
       )
       .replace(
         '#include <worldpos_vertex>',
@@ -1858,6 +1848,15 @@ function forestOutward(x, z) {
   return Math.abs(x) - YARD_X > YARD_Z_MIN - z ? [Math.sign(x) || 1, 0] : [0, -1];
 }
 
+// Baked instance-ID visibility pass: all camera presets, pan limits and zooms,
+// including trees visible through shadows or harbour-water reflections.
+// Covers portrait, iPhone landscape and landscape screens up to 2.4:1.
+const HIDDEN_FOREST = {
+  tree: new Set('-75826,-72882;-75260,-65925;-75696,-60658;-75554,-57439;-76548,-52418;-76407,-49839;-75921,-46455;-76714,-43012;-76424,-40680;-76741,-37452;-76094,-35086;-73495,-73735;-74075,-67496;-72776,-64623;-74028,-63525;-73176,-60025;-72610,-58018;-73748,-54510;-73406,-47145;-73434,-39844;-72565,-35828;-74266,-32478;-69775,-76131;-69569,-67071;-69905,-64711;-70499,-62177;-69870,-52544;-69926,-40177;-69827,-37212;-70532,-33007;-68119,-75731;-68298,-72971;-66818,-65073;-67229,-62015;-67674,-59538;-67314,-57327;-67070,-54253;-67608,-52465;-68521,-46705;-68447,-44198;-67294,-40589;-65924,-75475;-66229,-72211;-64711,-66980;-64334,-62324;-64109,-59817;-65868,-57181;-64437,-49859;-66105,-46812;-65815,-43233;-61770,-76566;-61594,-73167;-63094,-61596;-63007,-60621;-61660,-55025;-62208,-52286;-58915,-75631;-59605,-71687;-58803,-67800;-59391,-64175;-59112,-61600;-59528,-59217;-59472,-57873;-59284,-54847;-60783,-52286;-60228,-48757;-59237,-47040;-56606,-76314;-56335,-67986;-56188,-65186;-56470,-60725;-56947,-57737;-56740,-50941;-56481,-41361;-55216,-72977;-53548,-70519;-54749,-67040;-53378,-65888;-53622,-57840;-54982,-55102;-51204,-73811;-50828,-67636;-51512,-57320;-48499,-75873;-48868,-73052;-48863,-68853;-48578,-59326;-47178,-73576;-46204,-65449;-45461,-62108;-43173,-67345;-42962,-65960;-44312,-60881;-43225,-30158;-41024,-75230;-41912,-72833;-41989,-71035;-37116,-70530;-36209,-75991;-32853,-76601;2817,-76692;61783,-51144;-73151,10652;-76051,-76511;-76860,-69543;-76565,-54274;-77071,-32935;-74128,-75939;-73648,-48127;-73183,-37515;-71626,-69677;-71127,-60692;-71031,-57460;-70302,-54065;-69902,-50052;-70063,-47330;-67616,-69800;-68255,-68764;-65067,-64892;-65656,-54340;-63282,-69927;-62496,-64400;-61957,-56661;-63290,-49871;-63279,-45636;-59596,-74271;-59196,-43010;-56972,-72375;-58075,-69576;-57063,-63574;-54842,-75463;-55495,-63282;-53994,-60243;-50953,-75266;-51427,-70048;-51200,-65801;-52672,-63471;-52314,-60367;-49222,-69965;-49349,-64246;-49996,-63220;-48397,-57551;-46401,-75136;-45778,-69881;-46627,-67099;-43586,-76970;-42978,-70478;-37359,-76977;-38880,-73121;-35582,-70284;-29911,-75284;72389,-74002;74191,-76272'.split(';')),
+  bush: new Set('-31963,-22744;-30870,-20144;-30389,-18394;-29656,-3772;-26710,-26263;-20693,-27710;-10948,-32913;-12112,-28927;-10942,-27232;-9524,-32575;-9031,-29807;11451,-31733;23015,-24977;27170,-26527;29223,-24588;29149,-4465;31390,-19523;-30774,7117;-27414,7969;25478,9675;31762,347;32941,13635'.split(';')),
+  rock: new Set('24542,-1497;25701,-12945'.split(';'))
+};
+const FOREST_CULL_MAX_ASPECT = 2.4;
 function buildForest(tex) {
   forestBuildingOnOriginalTerrain = true;
   try {
@@ -2100,7 +2099,7 @@ function buildForestOnOriginalTerrain(tex) {
       const sx = t.scale * (isPine ? 0.96 : 0.96 + (1.0 - t.hue) * 0.22);
       const sy = t.scale * (isPine ? 1.06 + t.hue * 0.34 : 0.84 + t.hue * 0.34);
       const c = Math.cos(t.rot), sn = Math.sin(t.rot);
-      // Keep a small horizontal and vertical allowance for wind and impostors.
+      // Keep a small horizontal and vertical allowance for the original yard clearance.
       return shapes[isPine ? 'pine' : 'oak'].map(([px, py, pz]) => [
         (c * px + sn * pz) * sx,
         py * sy,
@@ -2346,6 +2345,18 @@ function buildForestOnOriginalTerrain(tex) {
           rocks.push({ x, z, s: size, originalIndex: 30000 + k, shore: true });
         }
       }
+    }
+  }
+
+  // Remove forest objects that never contribute more than a few pixels.
+  // Keep the full forest on wider screens, which can see beyond the baked area.
+  const cullForest = window.innerWidth / Math.max(1, window.innerHeight) <= FOREST_CULL_MAX_ASPECT;
+  {
+    const keep = (kind) => (t) => !cullForest ||
+      !HIDDEN_FOREST[kind].has(Math.round(t.x * 1000) + ',' + Math.round(t.z * 1000));
+    for (const [list, kind] of [[oaks, 'tree'], [pines, 'tree'], [bushes, 'bush'], [rocks, 'rock']]) {
+      const kept = list.filter(keep(kind));
+      list.splice(0, list.length, ...kept);
     }
   }
 
@@ -3454,14 +3465,12 @@ function bakeForestImpostor(crown, trunk, isPine) {
   const f = n => Number(n).toFixed(6);
   const vec = a => 'vec3(' + f(a.x) + ', ' + f(a.y) + ', ' + f(a.z) + ')';
   mat.onBeforeCompile = shader => {
-    shader.uniforms.uTime = sharedUniforms.uTime;
     shader.uniforms.uImpostorMask = { value: mask.texture };
     shader.uniforms.uImpostorRef = { value: referenceColor };
     shader.uniforms.uMistColor = { value: MIST_COLOR };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', [
         '#include <common>',
-        'uniform float uTime;',
         'varying vec2 vImpUv;',
         'varying vec3 vImpColor;',
         'varying vec3 vImpWorld;'
@@ -3474,8 +3483,6 @@ function bakeForestImpostor(crown, trunk, isPine) {
         'float impTile = mod(floor(impAngle / 6.28318530718 * 8.0 + 0.5), 8.0);',
         'vec3 impLocal = ' + vec(impostorRight) + ' * position.x + ' + vec(impostorUp) + ' * position.y;',
         'impLocal.x *= impSX; impLocal.z *= impSX; impLocal.y *= impSY;',
-        'float impSway = sin(uTime * 1.4 + impOrigin.x * 0.42 + impOrigin.z * 0.34) * 0.06 * uv.y;',
-        'impLocal.x += impSway; impLocal.z += impSway * 0.55;',
         'impLocal += ' + vec(CAM_DIR) + ' * ' + f(new THREE.Vector3(0, 3, 0).dot(CAM_DIR)) + ' * impSY;',
         'vImpWorld = (modelMatrix * vec4(impOrigin + impLocal, 1.0)).xyz;',
         'vec4 mvPosition = viewMatrix * vec4(vImpWorld, 1.0);',
