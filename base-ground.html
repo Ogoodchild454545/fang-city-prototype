@@ -1002,6 +1002,13 @@ function buildGroundMesh(tex) {
         float vergePatch = gFbm(wp * 0.30 + vec2(-3.7, 8.4));
         float vergeDetail = gNoise(wp * 2.8 + vec2(4.1, 1.3));
         float vergeFine = gNoise(wp * 9.0 - vec2(2.6, 5.2));
+        // Extend only the camera-facing side into the newly opened ground.
+        float bottomSide = step(19.0, wp.x) *
+          smoothstep(-1.5, 1.5, (wp.x - 19.0) - max(0.0, -19.0 - wp.y));
+        float bottomIrregular = 1.6 * gNoise(vec2(wp.y * 0.14 + 12.7, 4.3))
+                              + 0.65 * gNoise(vec2(wp.y * 0.39 - 3.1, 8.8));
+        float bottomWidth = 4.6 + smoothstep(-28.0, -19.0, wp.y) * (7.0 + bottomIrregular) - 1.0;
+        vergeWidth = max(vergeWidth, mix(vergeWidth, bottomWidth, bottomSide));
         float vergeMask = smoothstep(0.05, 0.65, vergeDist + (vergeDetail - 0.5) * 0.35)
           * (1.0 - smoothstep(vergeWidth + 0.4, vergeWidth + 3.2,
                               vergeDist + (vergePatch - 0.5) * 2.2))
@@ -1766,6 +1773,23 @@ function forestVergeWidth(x, z) {
   const small = vnoise(x * 0.34 - 4.3, z * 0.34 + 6.2);
   return THREE.MathUtils.clamp(1.55 + broad * 1.35 + small * 0.65, 1.6, 3.5);
 }
+// The +X edge faces the camera. Height makes these trees appear farther
+// towards and over the yard, so this side needs additional projected clearance.
+function isCameraFacingForest(x, z) {
+  return x > YARD_X && z < YARD_Z_MAX &&
+    x - YARD_X >= Math.max(0, YARD_Z_MIN - z);
+}
+function forestBottomIrregularity(z) {
+  const broad = vnoise(z * 0.14 + 12.7, 4.3);
+  const small = vnoise(z * 0.39 - 3.1, 8.8);
+  return 1.6 * broad + 0.65 * small;
+}
+function forestBottomRingStart(z) {
+  // Approximate trunk line after accounting for typical crown height and terrain.
+  const corner = smoothstep(-28.0, -19.0, z);
+  return 4.6 + corner * (7.0 + forestBottomIrregularity(z));
+}
+
 function forestOutward(x, z) {
   const dx = Math.sign(x) * Math.max(0, Math.abs(x) - YARD_X);
   const dz = -Math.max(0, YARD_Z_MIN - z);
@@ -1975,6 +1999,130 @@ function buildForest(tex) {
     bushGeo.dispose();
   }
 
+  // Move the camera-facing tree line back until the projected crowns clear
+  // the yard and its kerb. The camera direction is the same in every view.
+  {
+    // Preserve each trunk's original tilt when trees are removed.
+    [...oaks, ...pines].forEach((t, i) => { t.trunkSeed = i; });
+    const slope = CAM_DIR.x / CAM_DIR.y;
+    const shapes = {};
+    for (const [kind, geo] of [['oak', vergeOakGeo], ['pine', vergePineGeo]]) {
+      const pts = [];
+      for (let l = 0; l < 4; l++) {
+        const a = makeCrownLod(geo, l).attributes.position;
+        for (let i = 0; i < a.count; i++) pts.push([a.getX(i), a.getY(i), a.getZ(i)]);
+      }
+      shapes[kind] = pts;
+    }
+
+    function projectedPoints(t, isPine) {
+      const sx = t.scale * (isPine ? 0.96 : 0.96 + (1.0 - t.hue) * 0.22);
+      const sy = t.scale * (isPine ? 1.06 + t.hue * 0.34 : 0.84 + t.hue * 0.34);
+      const c = Math.cos(t.rot), sn = Math.sin(t.rot);
+      // Keep a small horizontal and vertical allowance for wind and impostors.
+      return shapes[isPine ? 'pine' : 'oak'].map(([px, py, pz]) => [
+        (c * px + sn * pz) * sx,
+        py * sy,
+        (-sn * px + c * pz) * sx
+      ]);
+    }
+
+    function projectedClearance(t, pts, x = t.x) {
+      const y = getTerrainHeight(x, t.z);
+      let clear = Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const lift = (y + p[1] - 0.22) * slope;
+        const gz = t.z + p[2] - lift;
+        if (gz < YARD_Z_MIN - 0.65 || gz > YARD_Z_MAX + 0.35) continue;
+        clear = Math.min(clear, x + p[0] - lift - (YARD_X + 0.40));
+      }
+      // Include the trunk footprint as well.
+      return Math.min(clear, x - YARD_X - 1.0) - 0.25;
+    }
+
+    const moved = [];
+    for (const [list, isPine] of [[oaks, false], [pines, true]]) {
+      for (const t of list) {
+        t.bottomKeep = true;
+        if (!isCameraFacingForest(t.x, t.z) || t.x > YARD_X + 24) continue;
+        const pts = projectedPoints(t, isPine);
+        // Taper into the unchanged corner at the northern end.
+        const corner = smoothstep(-28.0, -19.0, t.z);
+        const margin = (0.65 + forestBottomIrregularity(t.z)) * (0.35 + 0.65 * corner);
+        if (projectedClearance(t, pts) >= margin) continue;
+
+        const ox = t.x;
+        let found = false;
+        for (let shift = 0.15; shift <= 12; shift += 0.15) {
+          const x = ox + shift;
+          if (projectedClearance(t, pts, x) >= margin) {
+            // Spread relocated trees slightly farther into the woodland.
+            t.x = x + hash2(ox * 1.31 + 2.7, t.z * 0.93 - 5.1) * 1.8;
+            t.y = getTerrainHeight(t.x, t.z);
+            t.bottomOriginalX = ox;
+            moved.push(t);
+            found = true;
+            break;
+          }
+        }
+        if (!found) t.bottomKeep = false;
+      }
+    }
+
+    // Keep relocated trees separated; existing trees farther back stay put.
+    const stationary = [...oaks, ...pines].filter(t => t.bottomKeep && t.bottomOriginalX === undefined);
+    const accepted = [];
+    for (const t of moved) {
+      const crowded = stationary.some(o => Math.abs(o.z - t.z) < 1.8 && Math.hypot(o.x - t.x, o.z - t.z) < 1.8) ||
+        accepted.some(o => Math.abs(o.z - t.z) < 1.8 && Math.hypot(o.x - t.x, o.z - t.z) < 1.8);
+      if (crowded) t.bottomKeep = false;
+      else accepted.push(t);
+    }
+    for (const list of [oaks, pines]) {
+      const kept = list.filter(t => t.bottomKeep);
+      list.splice(0, list.length, ...kept);
+    }
+
+    // Lower the woodland undergrowth in the newly opened strip and scatter a
+    // few small groups across it, preserving all decorations elsewhere.
+    const retainedBushes = [];
+    for (const b of bushes) {
+      if (!isCameraFacingForest(b.x, b.z) || b.verge) { retainedBushes.push(b); continue; }
+      const front = forestBottomRingStart(b.z);
+      const d = b.x - YARD_X;
+      if (d >= front - 0.5) { retainedBushes.push(b); continue; }
+      if (hash2(b.x * 2.7 + 1.3, b.z * 1.9) < 0.28) {
+        retainedBushes.push({ ...b, s: Math.min(b.s, 0.64), verge: true });
+      }
+    }
+    bushes.splice(0, bushes.length, ...retainedBushes);
+
+    let n = 0;
+    const rnd = () => { n++; return hash2(n * 1.17 + 41.2, n * 0.83 + 17.9); };
+    for (let z = -18.0; z < 13.8; z += 4.2) {
+      const cz = z + (rnd() - 0.5) * 2.4;
+      const front = forestBottomRingStart(cz);
+      const d = 5.0 + rnd() * Math.max(1.0, front - 6.0);
+      const cx = YARD_X + d;
+      if (rnd() < 0.48) {
+        rocks.push({ x: cx, z: cz, s: 0.24 + rnd() * 0.25, verge: true, originalIndex: 20000 + n });
+      }
+      if (rnd() < 0.72) {
+        const count = 3 + Math.floor(rnd() * 4);
+        for (let k = 0; k < count; k++) {
+          vergeLeaves.push({
+            x: cx + (rnd() - 0.5) * 1.6,
+            z: cz + (rnd() - 0.5) * 1.6,
+            s: 0.10 + rnd() * 0.12,
+            rot: rnd() * Math.PI * 2,
+            tone: rnd()
+          });
+        }
+      }
+    }
+  }
+
   const barkMat = new THREE.MeshStandardMaterial({
     map: tex.barkAlb,
     normalMap: tex.barkNrm,
@@ -2008,7 +2156,8 @@ function buildForest(tex) {
 
   allTrees.forEach((t, i) => {
     dummy.position.set(t.x, t.y - 0.15, t.z);
-    dummy.rotation.set((hash2(i, 1.4) - 0.5) * 0.08, t.rot, (hash2(i, 2.8) - 0.5) * 0.08);
+    const tiltSeed = t.trunkSeed ?? i;
+    dummy.rotation.set((hash2(tiltSeed, 1.4) - 0.5) * 0.08, t.rot, (hash2(tiltSeed, 2.8) - 0.5) * 0.08);
     dummy.scale.set(t.scale * (t.isPine ? 0.82 : 1.05), t.scale * (t.isPine ? 1.2 : 0.92), t.scale * (t.isPine ? 0.82 : 1.05));
     dummy.updateMatrix();
     trunkInst.setMatrixAt(i, dummy.matrix);
@@ -2057,6 +2206,7 @@ function buildForest(tex) {
 
   const bushGeo = buildBushGeo();
   const bushInst = new THREE.InstancedMesh(bushGeo, oakMat, bushes.length);
+  bushInst.userData.keepForestChunks = true;
   bushInst.castShadow = true;
   bushInst.receiveShadow = true;
   bushes.forEach((b, i) => {
@@ -2491,7 +2641,7 @@ function buildForestChunks(forest) {
 
   for (const o of originals) {
     o.frustumCulled = true;
-    if (o.count < 100) {
+    if (o.count < 100 && !o.userData.keepForestChunks) {
       o.computeBoundingSphere();
       o.boundingSphere.radius += 0.4;
       continue;
@@ -3028,7 +3178,8 @@ function setupForestCulling(forest) {
       section.variation[i] = source.userData.forestVariation[src];
       const mx = section.matrices[i * 16 + 12], mz = section.matrices[i * 16 + 14];
       // Store distance into the woodland, starting at its irregular inner edge.
-      const edge = mz < YARD_Z_MAX ? forestVergeWidth(mx, mz) + 2.1 : 2.0;
+      let edge = mz < YARD_Z_MAX ? forestVergeWidth(mx, mz) + 2.1 : 2.0;
+      if (isCameraFacingForest(mx, mz)) edge = Math.max(edge, forestBottomRingStart(mz));
       section.distances[i] = forestYardDistance(mx, mz) - edge;
     });
 
