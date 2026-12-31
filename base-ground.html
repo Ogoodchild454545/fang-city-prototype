@@ -2936,42 +2936,69 @@ composer.renderTarget2.samples = 0;
 // 16. CAMERA CONTROLS (DRAG PAN, PINCH ZOOM, WHEEL ZOOM, PRESETS)
 // ============================================================================
 const PAN_LIMIT = 24;
-const YARD_VIEW_CENTER = new THREE.Vector3(0, 0, (YARD_Z_MIN + YARD_Z_MAX) / 2);
+const QUAY_VIEW_X = 23;
 let overviewSelected = false;
 
-function yardFitZoom(a = window.innerWidth / Math.max(1, window.innerHeight)) {
+// Union of the concrete yard, the full quay and the waterline of the quay wall.
+const YARD_VIEW_POINTS = [];
+for (const x of [-YARD_X - 0.65, YARD_X + 0.65]) {
+  for (const z of [YARD_Z_MIN - 0.65, YARD_Z_MAX]) {
+    YARD_VIEW_POINTS.push(new THREE.Vector3(x, 0, z));
+  }
+}
+for (const x of [-QUAY_VIEW_X, QUAY_VIEW_X]) {
+  YARD_VIEW_POINTS.push(new THREE.Vector3(x, 0, YARD_Z_MAX));
+  YARD_VIEW_POINTS.push(new THREE.Vector3(x, 0, QUAY_Z_EDGE));
+  YARD_VIEW_POINTS.push(new THREE.Vector3(x, WATER_Y, QUAY_Z_EDGE));
+}
+
+function yardViewBounds() {
   const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
   const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  const kerb = 0.65;
-  for (const x of [-YARD_X - kerb, YARD_X + kerb]) {
-    for (const z of [YARD_Z_MIN - kerb, YARD_Z_MAX + kerb]) {
-      const p = new THREE.Vector3(x, 0, z);
-      minX = Math.min(minX, p.dot(right)); maxX = Math.max(maxX, p.dot(right));
-      minY = Math.min(minY, p.dot(up)); maxY = Math.max(maxY, p.dot(up));
-    }
+  for (const p of YARD_VIEW_POINTS) {
+    const x = p.dot(right), y = p.dot(up);
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
   }
-  // Leave a small margin around the whole concrete yard and its kerb.
-  const usable = 0.91;
-  return Math.min(BASE_FRUSTUM * a * usable / (maxX - minX),
-                  BASE_FRUSTUM * usable / (maxY - minY));
+  return { right, up, minX, maxX, minY, maxY };
+}
+
+const YARD_VIEW_CENTER = (() => {
+  const b = yardViewBounds();
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  const det = b.right.x * b.up.z - b.right.z * b.up.x;
+  return new THREE.Vector3(
+    (cx * b.up.z - b.right.z * cy) / det,
+    0,
+    (b.right.x * cy - cx * b.up.x) / det
+  );
+})();
+
+function yardFitZoom(a = window.innerWidth / Math.max(1, window.innerHeight)) {
+  const b = yardViewBounds();
+  // Leave only a thin verge around the yard and quay.
+  const usable = 0.85;
+  return Math.min(BASE_FRUSTUM * a * usable / (b.maxX - b.minX),
+                  BASE_FRUSTUM * usable / (b.maxY - b.minY));
 }
 
 function updateCameraZoomLimit() {
-  // Wider screens already show the whole yard; retain their previous range.
-  camState.minZoom = Math.min(0.60, yardFitZoom());
+  camState.minZoom = yardFitZoom();
 }
 
 function cameraPanBounds(zoom) {
+  // At maximum zoom-out, keep the yard and quay centred.
+  // When zoomed in, allow the camera to reach any part of the yard and quay.
   const t = THREE.MathUtils.clamp((zoom - camState.minZoom) /
-    Math.max(0.001, 0.92 - camState.minZoom), 0, 1);
+    Math.max(0.001, 1.10 - camState.minZoom), 0, 1);
   const ease = t * t * (3 - 2 * t);
   const mix = (a, b) => a + (b - a) * ease;
   return {
-    minX: mix(-2, -PAN_LIMIT),
-    maxX: mix(2, PAN_LIMIT),
-    minZ: mix(YARD_VIEW_CENTER.z - 2, -PAN_LIMIT),
-    maxZ: mix(YARD_VIEW_CENTER.z + 2, PAN_LIMIT + 6)
+    minX: mix(YARD_VIEW_CENTER.x, -YARD_X),
+    maxX: mix(YARD_VIEW_CENTER.x, YARD_X),
+    minZ: mix(YARD_VIEW_CENTER.z, YARD_Z_MIN),
+    maxZ: mix(YARD_VIEW_CENTER.z, QUAY_Z_EDGE)
   };
 }
 
@@ -3076,7 +3103,7 @@ canvas.addEventListener('wheel', (e) => {
 
 const VIEW_PRESETS = {
   default:  { target: [-0.5, 0, 3.8],    zoom: 0.92 },
-  overview: { target: [0.0, 0, 3.0],     zoom: 0.65 },
+  overview: { target: YARD_VIEW_CENTER.toArray(), zoom: yardFitZoom() },
   dock:     { target: [-1.5, 0, 20.0],   zoom: 1.55 },
   derelict: { target: [-14.2, 0, -14.2], zoom: 2.35 },
   close:    { target: [-14.2, 0, 10.2],  zoom: 2.85 },
@@ -4034,6 +4061,11 @@ function desiredForestRingLod(d0) {
 
 function desiredForestLod(variation, current = -1) {
   const zoom = camera.zoom;
+  // Keep the lightweight impostors at the new, tighter maximum zoom-out.
+  if (camState.limitsReady && zoom < 0.88 &&
+      zoom <= camState.minZoom + (current === FOREST_IMPOSTOR ? 0.03 : 0.02)) {
+    return FOREST_IMPOSTOR;
+  }
   // The camera itself requests full detail in Default and Close views;
   // the distance-from-yard rings still limit trees farther from the base.
   if (zoom >= 0.90) return 0;
