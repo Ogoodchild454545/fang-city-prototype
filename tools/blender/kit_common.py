@@ -8,24 +8,32 @@ from mathutils import Vector, Matrix, Euler
 
 
 MAT_IDS = {
-    'CONT_RED':   (220,  40,  30),
-    'RUST_STEEL': (140,  70,  20),
-    'GALV_STEEL': (180, 195, 210),
-    'BRICK':      (180,  60,  40),
-    'CONCRETE':   (160, 160, 155),
-    'STONE_TRIM': (210, 200, 175),
-    'WOOD_PLANK': (190, 140,  80),
-    'TARP_BLUE':  ( 45,  95, 160),
-    'RUBBER':     ( 35,  35,  40),
-    'DRUM_TEAL':  ( 40, 130, 145),
-    'DRUM_OCHRE': (195, 110,  35),
-    'SIGN_CREAM': (235, 225, 195),
-    'ROOF_METAL': (105, 110, 118),
-    'BRASS_GOLD': (220, 180,  50),
-    'ROPE_HEMP':  (195, 170, 120),
-    'MOSS_WEED':  ( 55, 125,  45),
-    'DARK_INT':   ( 18,  20,  24),
-    'POSTER':     (240, 200, 150),
+    'CONT_RED':     (220,  40,  30),
+    'CONT_TEAL':    ( 35, 145, 155),
+    'CONT_MUSTARD': (215, 165,  45),
+    'CONT_NAVY':    ( 40,  65, 115),
+    'RUST_STEEL':   (140,  70,  20),
+    'GALV_STEEL':   (180, 195, 210),
+    'BRICK':        (180,  60,  40),
+    'RENDER_WALL':  (205, 195, 175),
+    'CONCRETE':     (160, 160, 155),
+    'STONE_TRIM':   (210, 200, 175),
+    'WOOD_PLANK':   (190, 140,  80),
+    'TARP_BLUE':    ( 45,  95, 160),
+    'RUBBER':       ( 35,  35,  40),
+    'DRUM_TEAL':    ( 40, 130, 145),
+    'DRUM_OCHRE':   (195, 110,  35),
+    'SIGN_CREAM':   (235, 225, 195),
+    'ROOF_METAL':   (105, 110, 118),
+    'BRASS_GOLD':   (220, 180,  50),
+    'ROPE_HEMP':    (195, 170, 120),
+    'MOSS_WEED':    ( 55, 125,  45),
+    'DARK_INT':     ( 18,  20,  24),
+    'POSTER':       (240, 200, 150),
+    'BOAT_BOTTOM':  (165,  45,  35),
+    'BOAT_UPPER':   (225, 228, 215),
+    'TUG_HULL':     ( 55,  62,  72),
+    'BUOY_ORANGE':  (235, 105,  30),
 }
 
 
@@ -267,10 +275,11 @@ def make_oil_drum(name, loc=(0, 0, 0), rot=(0, 0, 0), mat_body=None, mat_rim=Non
         assign_mat(body, mat_body)
     objs.append(body)
 
-    # 2 bung plugs on top lid
+    # 2 bung plugs on top lid (transformed with drum rotation so tipped drums keep plugs on lid!)
+    xf_d = Matrix.Translation(loc) @ Euler(rot, 'XYZ').to_matrix().to_4x4()
     for bx, by, br in [(0.11, 0.08, 0.028), (-0.12, -0.06, 0.018)]:
-        p = make_cyl(name + "_bung", br, br, 0.022, segs=8,
-                     loc=(loc[0] + bx, loc[1] + by, loc[2] + 0.846), mat=mat_rim or mat_body)
+        p = make_cyl(name + "_bung", br, br, 0.022, segs=8, loc=(bx, by, 0.846), mat=mat_rim or mat_body)
+        p.matrix_world = xf_d @ p.matrix_world
         objs.append(p)
     return objs
 
@@ -701,3 +710,205 @@ def render_beauty_shot(obj, out_png, cam_loc=(5.8, -5.8, 4.4), target=(0.0, 0.0,
     scene.render.filepath = out_png
     bpy.ops.render.render(write_still=True)
     print(f"[kit_common] Rendered beauty shot: {out_png}")
+
+
+def make_pallet(name, loc=(0, 0, 0), rot=(0, 0, 0), mat_wood=None):
+    """Authentic 3D timber Euro-pallet with 3 stringers and 5 deck slats."""
+    objs = []
+    for sy in (-0.44, 0.0, 0.44):
+        objs.append(make_box(f"{name}_str_{sy}", (1.16, 0.085, 0.085), loc=(0, sy, 0.0425), bevel=0.005, mat=mat_wood))
+    for i in range(-2, 3):
+        objs.append(make_box(f"{name}_sl_{i}", (1.20, 0.14, 0.028), loc=(0, i * 0.225, 0.099), bevel=0.004, mat=mat_wood))
+    xf = Matrix.Translation(loc) @ Euler(rot, 'XYZ').to_matrix().to_4x4()
+    for o in objs:
+        o.matrix_world = xf @ o.matrix_world
+    return objs
+
+
+def make_jerrycan(name, loc=(0, 0, 0), rot=(0, 0, 0), mat_body=None, mat_cap=None):
+    """Detailed steel fuel jerrycan with bevelled body, top handle, and spout cap."""
+    objs = [
+        make_box(name + "_b", (0.32, 0.16, 0.40), loc=(0, 0, 0.20), bevel=0.018, mat=mat_body),
+        make_box(name + "_h", (0.20, 0.035, 0.045), loc=(-0.03, 0, 0.42), bevel=0.006, mat=mat_body),
+        make_cyl(name + "_c", 0.024, 0.024, 0.055, segs=8, loc=(0.10, 0, 0.42), mat=mat_cap or mat_body),
+    ]
+    xf = Matrix.Translation(loc) @ Euler(rot, 'XYZ').to_matrix().to_4x4()
+    for o in objs:
+        o.matrix_world = xf @ o.matrix_world
+    return objs
+
+
+def make_coiled_rope(name, loc=(0, 0, 0), mat_rope=None):
+    """Spiral coil of hemp rope lying on a surface."""
+    objs = []
+    x0, y0, z0 = loc
+    for ring in range(3):
+        r = 0.13 + ring * 0.040
+        objs.append(make_torus(f"{name}_r{ring}", r, 0.019, 16, 7,
+                               loc=(x0, y0, z0 + 0.019 + (ring % 2) * 0.007), mat=mat_rope))
+    objs.append(make_torus(f"{name}_top", 0.155, 0.019, 16, 7, loc=(x0 + 0.01, y0 - 0.01, z0 + 0.052), mat=mat_rope))
+    return objs
+
+
+def make_lofted_hull(
+    name, length=5.45, beam=2.12, depth=0.96,
+    bow_sharpness=1.75, stern_width=0.56, sheer_bow=0.36, sheer_stern=0.16,
+    stations=14, profile_steps=4, wall_thick=0.09, open_top=True,
+    v_min=0.0, v_max=1.0, draft_offset=0.0, mat=None
+):
+    """Loft a smooth 3D boat hull along local X (stern -X, bow +X), Y (beam), Z (up)."""
+    bm = bmesh.new()
+
+    def sample_station(u):
+        x = (u - 0.5) * length
+        if u < 0.25:
+            t = u / 0.25
+            half_b = (stern_width + (1.0 - stern_width) * (t ** 0.72)) * (beam * 0.5)
+        elif u < 0.58:
+            half_b = beam * 0.5
+        else:
+            t = max(0.0, 1.0 - (u - 0.58) / 0.42)
+            half_b = (t ** (1.0 / bow_sharpness)) * (beam * 0.5)
+        sheer = (max(0.0, u - 0.45) / 0.55) ** 2.0 * sheer_bow + (max(0.0, 0.45 - u) / 0.45) ** 2.0 * sheer_stern
+        keel_z = draft_offset + (max(0.0, u - 0.65) / 0.35) ** 2.2 * (depth * 0.38)
+        gunwale_z = draft_offset + depth + sheer
+        return x, half_b, keel_z, gunwale_z
+
+    def hull_pt(st, v, side, inset=0.0):
+        x, half_b, keel_z, gunwale_z = st
+        flare = max(0.0, v) ** 0.62
+        b = max(0.015, half_b * flare - inset * (0.5 + 0.5 * v))
+        z = keel_z + (gunwale_z - keel_z) * (max(0.0, v) ** 1.15) + inset * (1.0 - v) * 0.6
+        return (x, side * b, z)
+
+    st_list = [sample_station(i / stations) for i in range(stations + 1)]
+    vs = [v_min + (v_max - v_min) * (j / profile_steps) for j in range(profile_steps + 1)]
+
+    for side in (-1.0, 1.0):
+        out_grid = [[bm.verts.new(hull_pt(st, v, side, 0.0)) for v in vs] for st in st_list]
+        for i in range(stations):
+            for j in range(profile_steps):
+                a, b, c, d = out_grid[i][j], out_grid[i+1][j], out_grid[i+1][j+1], out_grid[i][j+1]
+                bm.faces.new((a, b, c, d) if side < 0 else (a, d, c, b))
+        if open_top:
+            in_grid = [[bm.verts.new(hull_pt(st, v, side, wall_thick)) for v in vs] for st in st_list]
+            for i in range(stations):
+                for j in range(profile_steps):
+                    a, b, c, d = in_grid[i][j], in_grid[i+1][j], in_grid[i+1][j+1], in_grid[i][j+1]
+                    bm.faces.new((a, d, c, b) if side < 0 else (a, b, c, d))
+            if v_max >= 0.99:
+                for i in range(stations):
+                    o0, o1 = out_grid[i][-1], out_grid[i+1][-1]
+                    i0, i1 = in_grid[i][-1], in_grid[i+1][-1]
+                    bm.faces.new((o0, o1, i1, i0) if side < 0 else (o0, i0, i1, o1))
+
+    # Closed deck top if not open_top
+    if not open_top and v_max >= 0.99:
+        l_top = [bm.verts.new(hull_pt(st, 1.0, -1.0, 0.0)) for st in st_list]
+        r_top = [bm.verts.new(hull_pt(st, 1.0,  1.0, 0.0)) for st in st_list]
+        for i in range(stations):
+            bm.faces.new((l_top[i], l_top[i+1], r_top[i+1], r_top[i]))
+
+    # Stern transom plate
+    st0 = st_list[0]
+    for j in range(profile_steps):
+        p0 = bm.verts.new(hull_pt(st0, vs[j],   -1.0, 0.0))
+        p1 = bm.verts.new(hull_pt(st0, vs[j],    1.0, 0.0))
+        p2 = bm.verts.new(hull_pt(st0, vs[j+1],  1.0, 0.0))
+        p3 = bm.verts.new(hull_pt(st0, vs[j+1], -1.0, 0.0))
+        bm.faces.new((p0, p3, p2, p1))
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    for p in obj.data.polygons:
+        p.use_smooth = True
+    if mat:
+        assign_mat(obj, mat)
+    return obj
+
+
+def make_iso_container_shell(prefix, mat_body, mats, loc=(0, 0, 0), rot=(0, 0, 0), ajar=False, waves=14, logo_panel=True):
+    """Reusable Hyper3D-quality 20ft ISO shipping container shell with real corrugations,
+    ISO corner castings, forklift pockets, double cargo doors + locking rods, and flat welded logo band."""
+    objs = []
+    L, W, H = 4.65, 1.92, 2.08
+    hl, hw = L * 0.5, W * 0.5
+
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            cx, cy = sx * (hl - 0.075), sy * (hw - 0.075)
+            objs.append(make_box(f"{prefix}_post_{sx}_{sy}", (0.145, 0.145, H - 0.34),
+                                 loc=(cx, cy, H * 0.5), bevel=0.010, mat=mat_body))
+            for sz, cz in ((0, 0.095), (1, H - 0.095)):
+                objs.append(make_box(f"{prefix}_cast_{sx}_{sy}_{sz}", (0.19, 0.19, 0.19),
+                                     loc=(cx, cy, cz), bevel=0.014, mat=mats['GALV_STEEL']))
+                objs.append(make_box(f"{prefix}_pkx_{sx}_{sy}_{sz}", (0.02, 0.085, 0.052),
+                                     loc=(cx + sx * 0.092, cy, cz), mat=mats['DARK_INT']))
+                objs.append(make_box(f"{prefix}_pky_{sx}_{sy}_{sz}", (0.085, 0.02, 0.052),
+                                     loc=(cx, cy + sy * 0.092, cz), mat=mats['DARK_INT']))
+        objs.append(make_box(f"{prefix}_es_{sx}", (0.145, W - 0.32, 0.16), loc=(sx * (hl - 0.075), 0, 0.08), bevel=0.010, mat=mats['RUST_STEEL']))
+        objs.append(make_box(f"{prefix}_eh_{sx}", (0.145, W - 0.32, 0.16), loc=(sx * (hl - 0.075), 0, H - 0.08), bevel=0.010, mat=mats['RUST_STEEL']))
+
+    for sy in (-1, 1):
+        objs.append(make_box(f"{prefix}_sb_{sy}", (L - 0.32, 0.135, 0.16), loc=(0, sy * (hw - 0.068), 0.08), bevel=0.010, mat=mats['RUST_STEEL']))
+        objs.append(make_box(f"{prefix}_st_{sy}", (L - 0.32, 0.135, 0.14), loc=(0, sy * (hw - 0.068), H - 0.07), bevel=0.010, mat=mats['RUST_STEEL']))
+        for fx in (-0.82, 0.82):
+            objs.append(make_box(f"{prefix}_fi_{sy}_{fx}", (0.36, 0.04, 0.10), loc=(fx, sy * (hw - 0.005), 0.075), mat=mats['DARK_INT']))
+            objs.append(make_box(f"{prefix}_fl_{sy}_{fx}", (0.40, 0.03, 0.025), loc=(fx, sy * (hw + 0.008), 0.13), bevel=0.004, mat=mats['GALV_STEEL']))
+
+    def dent_s(x, z):
+        d = math.hypot((x + 0.55) * 1.1, (z - 0.10) * 1.6)
+        return -0.032 * math.exp(-d * d * 2.2)
+
+    def dent_r(x, z):
+        d = math.hypot((x - 0.35) * 0.9, z * 1.4)
+        return -0.028 * math.exp(-d * d * 1.8)
+
+    objs.append(make_corrugated_panel(f"{prefix}_wf", L - 0.30, H - 0.30, depth=0.042, waves=waves, thickness=0.020,
+                                      loc=(0, -hw + 0.085, H * 0.5), rot=(0, 0, math.pi), mat=mat_body, dent_fn=dent_s))
+    objs.append(make_corrugated_panel(f"{prefix}_wb", L - 0.30, H - 0.30, depth=0.042, waves=waves, thickness=0.020,
+                                      loc=(0, hw - 0.085, H * 0.5), rot=(0, 0, 0), mat=mat_body))
+    objs.append(make_corrugated_panel(f"{prefix}_we", W - 0.30, H - 0.30, depth=0.038, waves=6, thickness=0.020,
+                                      loc=(-hl + 0.085, 0, H * 0.5), rot=(0, 0, math.pi * 0.5), mat=mat_body))
+    objs.append(make_corrugated_panel(f"{prefix}_rf", L - 0.30, W - 0.28, depth=0.036, waves=waves - 1, thickness=0.022,
+                                      loc=(0, 0, H - 0.045), rot=(math.pi * 0.5, 0, 0), mat=mat_body, dent_fn=dent_r))
+
+    if logo_panel:
+        objs.append(make_box(f"{prefix}_logo", (2.72, 0.022, 0.62),
+                             loc=(0.28, -hw + 0.035, 1.38), bevel=0.005, mat=mat_body))
+
+    door_w = (W - 0.28) * 0.5 - 0.015
+    door_h = H - 0.30
+
+    def door_leaf(dpre, hinge_pos, open_ang):
+        d_objs = []
+        sign_y = -1.0 if hinge_pos[1] > 0 else 1.0
+        mid_y = sign_y * door_w * 0.5
+        d_objs.append(make_box(f"{dpre}_p", (0.055, door_w, door_h), loc=(0, mid_y, H * 0.5), bevel=0.008, mat=mat_body))
+        for rz in (0.38, 0.78, 1.20, 1.62):
+            d_objs.append(make_box(f"{dpre}_r_{rz}", (0.030, door_w - 0.14, 0.11), loc=(0.028, mid_y, rz), bevel=0.005, mat=mat_body))
+        d_objs.append(make_box(f"{dpre}_g", (0.062, 0.022, door_h + 0.02), loc=(0, sign_y * (door_w - 0.01), H * 0.5), mat=mats['RUBBER']))
+        for frac in (0.30, 0.72):
+            ry = sign_y * door_w * frac
+            d_objs.append(make_cyl(f"{dpre}_rod_{frac}", 0.018, 0.018, door_h + 0.08, segs=7, loc=(0.056, ry, H * 0.5), mat=mats['GALV_STEEL']))
+            for kz in (0.22, 1.02, H - 0.22):
+                d_objs.append(make_box(f"{dpre}_kp_{frac}_{kz}", (0.044, 0.052, 0.042), loc=(0.045, ry, kz), bevel=0.004, mat=mats['RUST_STEEL']))
+            d_objs.append(make_box(f"{dpre}_hd_{frac}", (0.026, 0.16, 0.030), loc=(0.070, ry + sign_y * 0.065, 0.88), bevel=0.004, mat=mats['GALV_STEEL']))
+        for hz in (0.36, 1.02, 1.70):
+            d_objs.append(make_box(f"{dpre}_hg_{hz}", (0.052, 0.10, 0.044), loc=(0.034, sign_y * 0.048, hz), bevel=0.004, mat=mats['RUST_STEEL']))
+        xf_d = Matrix.Translation(hinge_pos) @ Euler((0, 0, open_ang), 'XYZ').to_matrix().to_4x4()
+        for o in d_objs:
+            o.matrix_world = xf_d @ o.matrix_world
+        return d_objs
+
+    objs.extend(door_leaf(f"{prefix}_dl", (hl - 0.06, hw - 0.14, 0.0), 0.0))
+    objs.extend(door_leaf(f"{prefix}_dr", (hl - 0.06, -hw + 0.14, 0.0), -1.96 if ajar else 0.0))
+
+    xf = Matrix.Translation(loc) @ Euler(rot, 'XYZ').to_matrix().to_4x4()
+    for o in objs:
+        o.matrix_world = xf @ o.matrix_world
+    return objs

@@ -186,6 +186,14 @@ def build_geometry():
         "wall_end", W - 0.30, H - 0.30, depth=0.040, waves=7, thickness=0.020,
         loc=(-hl + 0.085, 0, H * 0.5), rot=(0, 0, math.pi * 0.5), mat=mats['CONT_RED']
     ))
+    # Flat welded steel logo nameplate on -Y camera-facing side for 100% crisp, legible stencil!
+    objs.append(kc.make_box("logo_panel", (2.72, 0.024, 0.62),
+                            loc=(0.28, -hw + 0.032, 1.38), bevel=0.005, mat=mats['CONT_RED']))
+    for rx in (-1.02, 1.58):
+        for rz in (1.11, 1.65):
+            objs.append(kc.make_cyl(f"lrv_{rx}_{rz}", 0.012, 0.012, 0.016, segs=6,
+                                    loc=(rx, -hw + 0.016, rz), rot=(math.pi * 0.5, 0, 0), mat=mats['GALV_STEEL']))
+
     # Corrugated roof (+Z) — prominent in isometric view!
     objs.append(kc.make_corrugated_panel(
         "roof", L - 0.30, W - 0.28, depth=0.038, waves=15, thickness=0.022,

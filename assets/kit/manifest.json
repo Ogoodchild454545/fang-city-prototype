@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "description": "Fang City shared 3D PBR game asset kit (reusable across base map, battle maps, and scenes).",
+  "version": 2,
+  "description": "Fang City shared 3D PBR game asset kit (all 9 base-map obstacles, reusable across battle maps and scenes).",
   "assets": {
     "shipping-container-red": {
       "name": "Rusted Shipping Container",
@@ -9,8 +9,8 @@
         5,
         2
       ],
-      "tris": 14126,
-      "sizeBytes": 1704048,
+      "tris": 14250,
+      "sizeBytes": 1687732,
       "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
       "tags": [
         "obstacle",
@@ -36,6 +36,132 @@
         "derelict",
         "brick",
         "urban"
+      ]
+    },
+    "collapsed-brick-shed": {
+      "name": "Collapsed Brick Shed",
+      "file": "collapsed-brick-shed/collapsed-brick-shed.glb",
+      "footprint": [
+        3,
+        3
+      ],
+      "tris": 4128,
+      "sizeBytes": 1103028,
+      "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
+      "tags": [
+        "obstacle",
+        "building",
+        "derelict",
+        "ruin",
+        "brick"
+      ]
+    },
+    "yard-office-gatehouse": {
+      "name": "Abandoned Yard Office",
+      "file": "yard-office-gatehouse/yard-office-gatehouse.glb",
+      "footprint": [
+        3,
+        3
+      ],
+      "tris": 3413,
+      "sizeBytes": 646760,
+      "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
+      "tags": [
+        "obstacle",
+        "building",
+        "derelict",
+        "office",
+        "urban"
+      ]
+    },
+    "shipping-container-stack": {
+      "name": "Stacked Cargo Containers",
+      "file": "shipping-container-stack/shipping-container-stack.glb",
+      "footprint": [
+        5,
+        2
+      ],
+      "tris": 11562,
+      "sizeBytes": 1699432,
+      "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
+      "tags": [
+        "obstacle",
+        "industrial",
+        "dock",
+        "container",
+        "high-cover"
+      ]
+    },
+    "shipping-container-navy": {
+      "name": "Weathered Dock Container",
+      "file": "shipping-container-navy/shipping-container-navy.glb",
+      "footprint": [
+        5,
+        2
+      ],
+      "tris": 8672,
+      "sizeBytes": 1360264,
+      "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
+      "tags": [
+        "obstacle",
+        "industrial",
+        "dock",
+        "container",
+        "cover"
+      ]
+    },
+    "dock-drums-pallets": {
+      "name": "Oil Drums & Timber Pallets",
+      "file": "dock-drums-pallets/dock-drums-pallets.glb",
+      "footprint": [
+        2,
+        2
+      ],
+      "tris": 4569,
+      "sizeBytes": 485528,
+      "textures": "1536x1536 WebP embedded (Albedo, Normal, ORM)",
+      "tags": [
+        "obstacle",
+        "industrial",
+        "dock",
+        "props",
+        "low-cover"
+      ]
+    },
+    "beached-fishing-boat": {
+      "name": "Rotting Fishing Boat",
+      "file": "beached-fishing-boat/beached-fishing-boat.glb",
+      "footprint": [
+        6,
+        3
+      ],
+      "tris": 4488,
+      "sizeBytes": 763040,
+      "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
+      "tags": [
+        "obstacle",
+        "maritime",
+        "dock",
+        "boat",
+        "wreck"
+      ]
+    },
+    "sunk-harbour-tug": {
+      "name": "Half-Sunk Harbour Tug",
+      "file": "sunk-harbour-tug/sunk-harbour-tug.glb",
+      "footprint": [
+        7,
+        3
+      ],
+      "tris": 2518,
+      "sizeBytes": 470484,
+      "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
+      "tags": [
+        "obstacle",
+        "maritime",
+        "water",
+        "boat",
+        "wreck"
       ]
     }
   }

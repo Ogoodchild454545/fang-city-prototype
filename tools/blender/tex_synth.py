@@ -9,24 +9,32 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 # Shared Material ID RGB palette (must match kit_common / build_*.py)
 MAT_IDS = {
-    'CONT_RED':   (220,  40,  30),
-    'RUST_STEEL': (140,  70,  20),
-    'GALV_STEEL': (180, 195, 210),
-    'BRICK':      (180,  60,  40),
-    'CONCRETE':   (160, 160, 155),
-    'STONE_TRIM': (210, 200, 175),
-    'WOOD_PLANK': (190, 140,  80),
-    'TARP_BLUE':  ( 45,  95, 160),
-    'RUBBER':     ( 35,  35,  40),
-    'DRUM_TEAL':  ( 40, 130, 145),
-    'DRUM_OCHRE': (195, 110,  35),
-    'SIGN_CREAM': (235, 225, 195),
-    'ROOF_METAL': (105, 110, 118),
-    'BRASS_GOLD': (220, 180,  50),
-    'ROPE_HEMP':  (195, 170, 120),
-    'MOSS_WEED':  ( 55, 125,  45),
-    'DARK_INT':   ( 18,  20,  24),
-    'POSTER':     (240, 200, 150),
+    'CONT_RED':     (220,  40,  30),
+    'CONT_TEAL':    ( 35, 145, 155),
+    'CONT_MUSTARD': (215, 165,  45),
+    'CONT_NAVY':    ( 40,  65, 115),
+    'RUST_STEEL':   (140,  70,  20),
+    'GALV_STEEL':   (180, 195, 210),
+    'BRICK':        (180,  60,  40),
+    'RENDER_WALL':  (205, 195, 175),
+    'CONCRETE':     (160, 160, 155),
+    'STONE_TRIM':   (210, 200, 175),
+    'WOOD_PLANK':   (190, 140,  80),
+    'TARP_BLUE':    ( 45,  95, 160),
+    'RUBBER':       ( 35,  35,  40),
+    'DRUM_TEAL':    ( 40, 130, 145),
+    'DRUM_OCHRE':   (195, 110,  35),
+    'SIGN_CREAM':   (235, 225, 195),
+    'ROOF_METAL':   (105, 110, 118),
+    'BRASS_GOLD':   (220, 180,  50),
+    'ROPE_HEMP':    (195, 170, 120),
+    'MOSS_WEED':    ( 55, 125,  45),
+    'DARK_INT':     ( 18,  20,  24),
+    'POSTER':       (240, 200, 150),
+    'BOAT_BOTTOM':  (165,  45,  35),
+    'BOAT_UPPER':   (225, 228, 215),
+    'TUG_HULL':     ( 55,  62,  72),
+    'BUOY_ORANGE':  (235, 105,  30),
 }
 
 
@@ -269,6 +277,103 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
         rough[m] = np.clip(0.52 + 0.36 * rust_tot - 0.22 * chip + 0.10 * (n_fine[m] - 0.5), 0.22, 0.94)
         metal[m] = np.clip(0.18 * (1.0 - rust_tot) + 0.78 * chip, 0.0, 0.92)
         height[m] = 0.5 + 0.06 * (n_fine[m] - 0.5) - 0.12 * rust_tot * n_fine[m]
+
+
+    # 1b. CONT_TEAL, CONT_MUSTARD, CONT_NAVY (Weathered painted ISO shipping containers)
+    for ckey, c_base, c_fade in [
+        ('CONT_TEAL',    [0.11, 0.29, 0.33], [0.19, 0.39, 0.43]),
+        ('CONT_MUSTARD', [0.56, 0.41, 0.12], [0.68, 0.52, 0.20]),
+        ('CONT_NAVY',    [0.11, 0.17, 0.27], [0.18, 0.25, 0.36]),
+    ]:
+        m = mat_idx == key_to_i[ckey]
+        if np.any(m):
+            cb = np.array(c_base, dtype=np.float32)
+            cf = np.array(c_fade, dtype=np.float32)
+            col = cb * (1.0 - 0.5 * n_coarse[m, None]) + cf * (0.5 * n_coarse[m, None])
+            rust_amt = _smoothstep(0.54, 0.78, n_coarse[m] * 0.65 + n_med[m] * 0.35 + curv[m] * 0.38 + up_mask[m] * 0.14)
+            streak_amt = _smoothstep(0.56, 0.80, n_streak[m] * 0.8 + (1.0 - ao[m]) * 0.45) * (1.0 - up_mask[m])
+            rust_tot = np.clip(np.maximum(rust_amt, streak_amt * 0.82), 0.0, 1.0)
+            chip = _smoothstep(0.58, 0.86, curv[m] * (0.55 + 0.7 * n_fine[m]))
+            col = col * (1.0 - rust_tot[:, None]) + rust_col[m] * rust_tot[:, None]
+            col = col * (1.0 - chip[:, None] * 0.60) + bare_steel * (chip[:, None] * 0.60)
+            albedo[m] = col
+            rough[m] = np.clip(0.50 + 0.38 * rust_tot - 0.22 * chip + 0.10 * (n_fine[m] - 0.5), 0.22, 0.94)
+            metal[m] = np.clip(0.20 * (1.0 - rust_tot) + 0.76 * chip, 0.0, 0.92)
+            height[m] = 0.5 + 0.06 * (n_fine[m] - 0.5) - 0.12 * rust_tot * n_fine[m]
+
+    # 1c. RENDER_WALL (Weathered pale stucco/cement render on yard office upper piers)
+    m = mat_idx == key_to_i['RENDER_WALL']
+    if np.any(m):
+        col = np.array([0.62, 0.59, 0.53], dtype=np.float32) * (0.84 + 0.30 * n_coarse[m, None])
+        drip = _smoothstep(0.54, 0.84, n_streak[m]) * 0.22
+        col *= (1.0 - drip[:, None])
+        # Subtle peeled dark concrete patches
+        peel = _smoothstep(0.68, 0.78, n_med[m] * 0.6 + curv[m] * 0.4) * 0.35
+        col = col * (1.0 - peel[:, None]) + np.array([0.34, 0.32, 0.29]) * peel[:, None]
+        albedo[m] = col
+        rough[m] = np.clip(0.84 + 0.10 * (n_fine[m] - 0.5), 0.70, 0.96)
+        metal[m] = 0.0
+        height[m] = 0.5 + 0.10 * (n_fine[m] - 0.5) - 0.14 * peel
+
+    # 1d. BOAT_BOTTOM (Faded red-oxide anti-fouling wooden boat lower hull)
+    m = mat_idx == key_to_i['BOAT_BOTTOM']
+    if np.any(m):
+        plank_seam = (np.abs(np.sin(wz[m] * 36.0)) < 0.08).astype(np.float32)
+        b1 = np.array([0.44, 0.13, 0.095], dtype=np.float32)
+        b2 = np.array([0.28, 0.10, 0.075], dtype=np.float32)
+        col = b1 * (1.0 - n_coarse[m, None]) + b2 * n_coarse[m, None]
+        # Peeling paint revealing grey weathered wood + green sea-algae stains
+        peel = _smoothstep(0.56, 0.76, n_med[m] * 0.7 + curv[m] * 0.45)
+        wood_grey = np.array([0.32, 0.27, 0.20], dtype=np.float32)
+        col = col * (1.0 - peel[:, None] * 0.75) + wood_grey * (peel[:, None] * 0.75)
+        algae = _smoothstep(0.54, 0.80, n_coarse[m] * 0.6 + base_grime[m] * 0.6) * 0.45
+        col = col * (1.0 - algae[:, None]) + moss_col[m] * algae[:, None]
+        col *= (1.0 - 0.30 * plank_seam[:, None])
+        albedo[m] = col
+        rough[m] = np.clip(0.82 + 0.12 * peel, 0.65, 0.96)
+        metal[m] = 0.0
+        height[m] = 0.5 + 0.10 * (n_fine[m] - 0.5) - 0.22 * plank_seam
+
+    # 1e. BOAT_UPPER (Peeling weathered off-white / seafoam wooden boat topsides)
+    m = mat_idx == key_to_i['BOAT_UPPER']
+    if np.any(m):
+        plank_seam = (np.abs(np.sin(wz[m] * 36.0)) < 0.08).astype(np.float32)
+        col = np.array([0.68, 0.71, 0.66], dtype=np.float32) * (0.86 + 0.26 * n_coarse[m, None])
+        peel = _smoothstep(0.54, 0.74, n_med[m] * 0.65 + curv[m] * 0.50)
+        wood_grey = np.array([0.36, 0.29, 0.20], dtype=np.float32)
+        col = col * (1.0 - peel[:, None] * 0.80) + wood_grey * (peel[:, None] * 0.80)
+        drip = _smoothstep(0.55, 0.84, n_streak[m]) * 0.20
+        col *= (1.0 - drip[:, None]) * (1.0 - 0.26 * plank_seam[:, None])
+        albedo[m] = col
+        rough[m] = np.clip(0.76 + 0.16 * peel, 0.58, 0.95)
+        metal[m] = 0.0
+        height[m] = 0.5 + 0.10 * (n_fine[m] - 0.5) - 0.20 * plank_seam
+
+    # 1f. TUG_HULL (Heavy riveted dark slate-charcoal maritime steel tugboat hull with tide algae & rust)
+    m = mat_idx == key_to_i['TUG_HULL']
+    if np.any(m):
+        col = np.array([0.15, 0.18, 0.22], dtype=np.float32) * (0.82 + 0.34 * n_coarse[m, None])
+        rust_amt = _smoothstep(0.46, 0.74, n_med[m] * 0.55 + n_streak[m] * 0.45 + curv[m] * 0.35)
+        col = col * (1.0 - rust_amt[:, None]) + rust_col[m] * rust_amt[:, None]
+        # Tide-line green algae & salt scum near waterline (wz around -0.25..+0.35)
+        tide = _smoothstep(-0.35, 0.0, wz[m]) * (1.0 - _smoothstep(0.05, 0.42, wz[m])) * (0.55 + 0.45 * n_med[m])
+        col = col * (1.0 - tide[:, None] * 0.65) + moss_col[m] * (tide[:, None] * 0.65)
+        chip = _smoothstep(0.58, 0.86, curv[m]) * 0.45
+        col = col * (1.0 - chip[:, None]) + bare_steel * chip[:, None]
+        albedo[m] = col
+        rough[m] = np.clip(0.52 + 0.34 * rust_amt - 0.20 * tide - 0.15 * chip, 0.22, 0.94)
+        metal[m] = np.clip(0.45 * (1.0 - rust_amt) + 0.55 * chip, 0.05, 0.88)
+        height[m] = 0.5 + 0.10 * (n_fine[m] - 0.5)
+
+    # 1g. BUOY_ORANGE (Faded orange marine buoy / lifebuoy / safety cone)
+    m = mat_idx == key_to_i['BUOY_ORANGE']
+    if np.any(m):
+        col = np.array([0.74, 0.27, 0.09], dtype=np.float32) * (0.82 + 0.30 * n_med[m, None])
+        scuff = _smoothstep(0.55, 0.82, curv[m] * 0.7 + n_fine[m] * 0.4) * 0.35
+        col = col * (1.0 - scuff[:, None]) + np.array([0.82, 0.76, 0.66]) * scuff[:, None]
+        albedo[m] = col
+        rough[m] = 0.66
+        metal[m] = 0.0
 
     # 2. RUST_STEEL (Heavy structural steel, I-beams, hinges, rails, flue)
     m = mat_idx == key_to_i['RUST_STEEL']
@@ -519,54 +624,156 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
     wear_for_decals = np.clip(n_coarse * 0.45 + n_fine * 0.45 + curv * 0.65 - 0.28, 0.0, 0.75)
 
     if asset_type == 'container_red':
-        # Stencil on front-left long wall (-Y face, visible to iso camera!)
-        def draw_side_stencil(draw, w, h):
-            f_big = _find_font(86, bold=True)
-            f_med = _find_font(52, bold=True)
-            f_sm  = _find_font(34, bold=True)
-            cream = (232, 224, 202, 235)
-            # Brand logo & cargo ID on upper left & right
-            draw.rectangle([42, 46, 760, 56], fill=cream)
-            draw.text((48, 66), "IRONCLAD FREIGHT", font=f_big, fill=cream)
-            draw.rectangle([42, 168, 760, 176], fill=cream)
-            draw.text((52, 194), "FANG PORT · DOCKS DIV.", font=f_sm, fill=(224, 214, 188, 210))
-            # Right side ISO shipping code
-            draw.text((1040, 56), "ICF 408291", font=f_med, fill=cream)
-            draw.text((1040, 122), "22G1", font=f_med, fill=cream)
-            draw.rectangle([1036, 186, 1340, 194], fill=cream)
-            draw.text((1040, 206), "MAX GROSS 24,000 KG", font=f_sm, fill=(220, 210, 188, 205))
-            draw.text((1040, 248), "TARE       2,280 KG", font=f_sm, fill=(220, 210, 188, 205))
-            # Subtle weathered amber hazard diamond
-            cx, cy, r = 920, 160, 58
-            draw.polygon([(cx, cy-r), (cx+r, cy), (cx, cy+r), (cx-r, cy)], fill=(215, 148, 38, 215), outline=(30, 25, 22, 230))
-            draw.text((cx-18, cy-22), "4", font=f_med, fill=(28, 24, 20, 235))
+        # Crisp, legible stencil on the flat welded logo nameplate (-Y face, x in [-1.05, 1.61], z in [1.08, 1.68])
+        def draw_red_logo(draw, w, h):
+            f_big = _find_font(124, bold=True)
+            f_med = _find_font(62, bold=True)
+            f_sm  = _find_font(44, bold=True)
+            cream = (238, 230, 210, 245)
+            draw.rectangle([28, 26, w - 28, 38], fill=cream)
+            draw.text((40, 52), "IRONCLAD", font=f_big, fill=cream)
+            draw.text((790, 62), "ICF 4082", font=f_med, fill=cream)
+            draw.text((790, 134), "22G1 · UK", font=f_sm, fill=(224, 214, 190, 225))
+            draw.rectangle([28, 206, w - 28, 216], fill=cream)
+            draw.text((44, 230), "FANG PORT FREIGHT", font=f_sm, fill=(224, 214, 190, 225))
+            draw.text((790, 230), "MAX 24,000 KG", font=f_sm, fill=(224, 214, 190, 215))
 
-        side_decal = _render_decal_canvas(1500, 460, draw_side_stencil)
+        side_decal = _render_decal_canvas(1240, 300, draw_red_logo)
         _project_planar_decal(
             albedo, rough, metal, wx, wy, wz, nx, ny, nz,
             side_decal, axis='Y', sign=-1.0,
-            u_range=(-1.18, 2.12), v_range=(0.78, 1.88),
-            nrm_thresh=0.28, wear_mask=wear_for_decals * 0.65, opacity=0.92, decal_rough=0.68,
+            u_range=(-1.04, 1.60), v_range=(1.09, 1.67),
+            nrm_thresh=0.80, wear_mask=wear_for_decals * 0.32, opacity=0.95, decal_rough=0.66,
             mat_mask=(mat_idx == key_to_i['CONT_RED'])
         )
 
         # Cargo code on the closed right-end door (+X face)
         def draw_door_stencil(draw, w, h):
-            f_med = _find_font(54, bold=True)
-            f_sm  = _find_font(34, bold=True)
-            cream = (232, 224, 202, 230)
-            draw.text((40, 40), "ICF 408291", font=f_med, fill=cream)
-            draw.text((40, 108), "22G1", font=f_med, fill=cream)
-            draw.text((40, 184), "MAX 24,000 KG", font=f_sm, fill=cream)
-            draw.text((40, 230), "NET 21,720 KG", font=f_sm, fill=cream)
+            f_med = _find_font(56, bold=True)
+            f_sm  = _find_font(36, bold=True)
+            cream = (234, 226, 206, 235)
+            draw.text((34, 34), "ICF 4082", font=f_med, fill=cream)
+            draw.text((34, 106), "22G1", font=f_med, fill=cream)
+            draw.text((34, 186), "MAX 24T", font=f_sm, fill=cream)
 
-        door_decal = _render_decal_canvas(460, 340, draw_door_stencil)
+        door_decal = _render_decal_canvas(420, 280, draw_door_stencil)
         _project_planar_decal(
             albedo, rough, metal, wx, wy, wz, nx, ny, nz,
             door_decal, axis='X', sign=1.0,
-            u_range=(0.05, 0.85), v_range=(1.15, 1.88),
-            nrm_thresh=0.60, wear_mask=wear_for_decals, opacity=0.88, decal_rough=0.68,
+            u_range=(0.06, 0.84), v_range=(1.18, 1.84),
+            nrm_thresh=0.70, wear_mask=wear_for_decals * 0.45, opacity=0.90, decal_rough=0.68,
             mat_mask=(mat_idx == key_to_i['CONT_RED'])
+        )
+
+    elif asset_type == 'container_stack':
+        # Bottom teal container logo nameplate
+        def draw_teal_logo(draw, w, h):
+            f_big = _find_font(116, bold=True)
+            f_med = _find_font(58, bold=True)
+            f_sm  = _find_font(42, bold=True)
+            cream = (236, 232, 218, 240)
+            draw.rectangle([28, 26, w - 28, 36], fill=cream)
+            draw.text((40, 52), "NORTHSEA", font=f_big, fill=cream)
+            draw.text((810, 62), "NSC 2190", font=f_med, fill=cream)
+            draw.text((810, 134), "22G1 · DOCK", font=f_sm, fill=cream)
+            draw.rectangle([28, 204, w - 28, 214], fill=cream)
+            draw.text((44, 228), "CARGO LINES", font=f_sm, fill=cream)
+
+        teal_decal = _render_decal_canvas(1240, 300, draw_teal_logo)
+        _project_planar_decal(
+            albedo, rough, metal, wx, wy, wz, nx, ny, nz,
+            teal_decal, axis='Y', sign=-1.0,
+            u_range=(-1.04, 1.60), v_range=(1.09, 1.67),
+            nrm_thresh=0.78, wear_mask=wear_for_decals * 0.35, opacity=0.94, decal_rough=0.68,
+            mat_mask=(mat_idx == key_to_i['CONT_TEAL'])
+        )
+
+        # Top mustard container logo nameplate (shifted up by +2.08m!)
+        def draw_mustard_logo(draw, w, h):
+            f_big = _find_font(112, bold=True)
+            f_med = _find_font(56, bold=True)
+            f_sm  = _find_font(42, bold=True)
+            dark = (32, 28, 24, 235)
+            draw.rectangle([28, 26, w - 28, 36], fill=dark)
+            draw.text((40, 54), "DOCKLINE", font=f_big, fill=dark)
+            draw.text((810, 62), "DSL 8841", font=f_med, fill=dark)
+            draw.text((810, 134), "HEAVY CARGO", font=f_sm, fill=dark)
+            draw.rectangle([28, 204, w - 28, 214], fill=dark)
+            draw.text((44, 228), "FANG HARBOUR", font=f_sm, fill=dark)
+
+        must_decal = _render_decal_canvas(1240, 300, draw_mustard_logo)
+        _project_planar_decal(
+            albedo, rough, metal, wx, wy, wz, nx, ny, nz,
+            must_decal, axis='Y', sign=-1.0,
+            u_range=(-0.96, 1.68), v_range=(3.17, 3.75),
+            nrm_thresh=0.72, wear_mask=wear_for_decals * 0.35, opacity=0.92, decal_rough=0.70,
+            mat_mask=(mat_idx == key_to_i['CONT_MUSTARD'])
+        )
+
+    elif asset_type == 'container_navy':
+        def draw_navy_logo(draw, w, h):
+            f_big = _find_font(114, bold=True)
+            f_med = _find_font(58, bold=True)
+            f_sm  = _find_font(42, bold=True)
+            cream = (232, 228, 214, 242)
+            draw.rectangle([28, 26, w - 28, 36], fill=cream)
+            draw.text((40, 52), "THAMESCO", font=f_big, fill=cream)
+            draw.text((810, 62), "TMF 6034", font=f_med, fill=cream)
+            draw.text((810, 134), "QUAY BERTH 3", font=f_sm, fill=cream)
+            draw.rectangle([28, 204, w - 28, 214], fill=cream)
+            draw.text((44, 228), "MARINE FREIGHT", font=f_sm, fill=cream)
+
+        navy_decal = _render_decal_canvas(1240, 300, draw_navy_logo)
+        _project_planar_decal(
+            albedo, rough, metal, wx, wy, wz, nx, ny, nz,
+            navy_decal, axis='Y', sign=-1.0,
+            u_range=(-1.04, 1.60), v_range=(1.19, 1.77),
+            nrm_thresh=0.78, wear_mask=wear_for_decals * 0.35, opacity=0.94, decal_rough=0.68,
+            mat_mask=(mat_idx == key_to_i['CONT_NAVY'])
+        )
+
+    elif asset_type == 'yard_office':
+        def draw_gate_sign(draw, w, h):
+            f_big = _find_font(76, bold=True)
+            f_sm  = _find_font(38, bold=True)
+            draw.rectangle([14, 14, w - 14, h - 14], outline=(36, 40, 48, 235), width=8)
+            draw.text((54, 32), "HARBOUR GATE 02", font=f_big, fill=(30, 34, 42, 242))
+            draw.rectangle([54, 122, w - 54, 130], fill=(148, 44, 32, 235))
+            draw.text((250, 140), "YARD OFFICE · CHECK-IN", font=f_sm, fill=(148, 44, 32, 235))
+
+        gate_decal = _render_decal_canvas(960, 200, draw_gate_sign)
+        _project_planar_decal(
+            albedo, rough, metal, wx, wy, wz, nx, ny, nz,
+            gate_decal, axis='Y', sign=-1.0,
+            u_range=(-1.05, 1.05), v_range=(2.42, 2.76),
+            nrm_thresh=0.75, wear_mask=wear_for_decals * 0.45, opacity=0.94, decal_rough=0.70,
+            mat_mask=(mat_idx == key_to_i['SIGN_CREAM'])
+        )
+
+    elif asset_type == 'beached_boat':
+        def draw_boat_reg(draw, w, h):
+            f_big = _find_font(84, bold=True)
+            draw.text((24, 24), "FC-114", font=f_big, fill=(34, 42, 54, 230))
+        reg_decal = _render_decal_canvas(360, 130, draw_boat_reg)
+        _project_planar_decal(
+            albedo, rough, metal, wx, wy, wz, nx, ny, nz,
+            reg_decal, axis='Y', sign=-1.0,
+            u_range=(0.75, 2.05), v_range=(1.05, 1.48),
+            nrm_thresh=0.45, wear_mask=wear_for_decals * 0.45, opacity=0.88, decal_rough=0.76,
+            mat_mask=(mat_idx == key_to_i['BOAT_UPPER'])
+        )
+
+    elif asset_type == 'sunk_tug':
+        def draw_tug_name(draw, w, h):
+            f_big = _find_font(78, bold=True)
+            draw.text((20, 20), "TUG 07", font=f_big, fill=(232, 224, 202, 230))
+        tug_decal = _render_decal_canvas(340, 120, draw_tug_name)
+        _project_planar_decal(
+            albedo, rough, metal, wx, wy, wz, nx, ny, nz,
+            tug_decal, axis='Y', sign=-1.0,
+            u_range=(0.95, 2.35), v_range=(0.25, 0.85),
+            nrm_thresh=0.40, wear_mask=wear_for_decals * 0.45, opacity=0.88, decal_rough=0.72,
+            mat_mask=(mat_idx == key_to_i['TUG_HULL'])
         )
 
     elif asset_type == 'brick_lockup':

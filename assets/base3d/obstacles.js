@@ -20,6 +20,7 @@ export const OBSTACLES = [
   {
     id: 'obs_shed',
     type: 'derelict_shed',
+    kitId: 'collapsed-brick-shed',
     name: 'Collapsed Brick Shed',
     action: 'Clear for brick & salvaged timber',
     gx: 35, gz: 6, w: 3, h: 3,
@@ -29,6 +30,7 @@ export const OBSTACLES = [
   {
     id: 'obs_gatehouse',
     type: 'derelict_gatehouse',
+    kitId: 'yard-office-gatehouse',
     name: 'Abandoned Yard Office',
     action: 'Clear for concrete & scrap steel',
     gx: 35, gz: 26, w: 3, h: 3,
@@ -49,6 +51,7 @@ export const OBSTACLES = [
   {
     id: 'obs_cont_stack',
     type: 'container_stack',
+    kitId: 'shipping-container-stack',
     name: 'Stacked Cargo Containers',
     action: 'Clear for heavy scrap steel',
     gx: 32, gz: 32, w: 5, h: 2,
@@ -60,6 +63,7 @@ export const OBSTACLES = [
   {
     id: 'obs_pallets',
     type: 'dock_drums',
+    kitId: 'dock-drums-pallets',
     name: 'Oil Drums & Timber Pallets',
     action: 'Clear for salvage & timber',
     gx: 29, gz: 32, w: 2, h: 2,
@@ -69,6 +73,7 @@ export const OBSTACLES = [
   {
     id: 'obs_cont_quay',
     type: 'container_single',
+    kitId: 'shipping-container-navy',
     name: 'Weathered Dock Container',
     action: 'Clear for scrap steel',
     gx: 4, gz: 39, w: 5, h: 2,
@@ -79,6 +84,7 @@ export const OBSTACLES = [
   {
     id: 'obs_boat_beached',
     type: 'boat_beached',
+    kitId: 'beached-fishing-boat',
     name: 'Rotting Fishing Boat',
     action: 'Clear for timber & marine scrap',
     gx: 15, gz: 39, w: 6, h: 3,
@@ -88,6 +94,7 @@ export const OBSTACLES = [
   {
     id: 'obs_boat_sunk',
     type: 'boat_sunk',
+    kitId: 'sunk-harbour-tug',
     name: 'Half-Sunk Harbour Tug',
     action: 'Salvage for heavy steel',
     gx: 22, gz: 45, w: 7, h: 3,
@@ -985,6 +992,9 @@ export async function buildObstaclesSystem({ tex, sharedUniforms, getTerrainHeig
   const obstacleMap = new Map();
   const pickTargets = [];
 
+  // Pre-fetch all kit GLBs in parallel
+  await Promise.all(OBSTACLES.filter(o => o.kitId).map(o => loadKitAsset(o.kitId).catch(() => null)));
+
   for (const obs of OBSTACLES) {
     const g = new THREE.Group();
     g.name = obs.id;
@@ -999,7 +1009,9 @@ export async function buildObstaclesSystem({ tex, sharedUniforms, getTerrainHeig
         sharedUniforms,
         waterY,
         wetStrength: 1.0,
+        waterline: !!obs.inWater,
       });
+      if (obs.inWater) kitGroup.position.y = waterY;
       g.add(kitGroup);
     } else {
       const collector = new MeshCollector();
