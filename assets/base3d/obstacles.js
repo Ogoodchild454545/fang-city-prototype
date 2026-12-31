@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadKitAsset } from '../kit/kit.js?v=camp-20261231c';
+import { loadKitAsset } from '../kit/kit.js?v=camp-20261231d';
 
 // ============================================================================
 // STAGE 2 OBSTACLE DATA (44x44 GRID ALIGNED, 1 TILE = 1.0 WORLD UNIT)
@@ -1216,14 +1216,14 @@ export async function buildStarterCamp({ sharedUniforms, getTerrainHeight, water
     readableMaterials.add(mat);
     const previous = mat.onBeforeCompile;
     mat.aoMapIntensity = 0.84;
-    mat.envMapIntensity = 1.32;
+    mat.envMapIntensity = 1.15;
     if (mat.normalScale) mat.normalScale.multiplyScalar(1.05);
     mat.onBeforeCompile = (shader, renderer) => {
       if (previous) previous.call(mat, shader, renderer);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <roughnessmap_fragment>', [
           'vec3 campBase = max(diffuseColor.rgb, vec3(0.0));',
-          'diffuseColor.rgb = pow(campBase, vec3(0.86)) * 1.06 + vec3(0.004, 0.005, 0.006);',
+          'diffuseColor.rgb = campBase;',
           '#include <roughnessmap_fragment>'
         ].join('\n'))
         .replace('#include <opaque_fragment>', [
@@ -1233,13 +1233,13 @@ export async function buildStarterCamp({ sharedUniforms, getTerrainHeight, water
           'float campRim = pow(1.0 - campFacing, 2.6);',
           'vec3 campWorldN = normalize(vObsWNrm);',
           'float campSheen = pow(max(dot(campWorldN, normalize(vec3(0.25, 0.85, 0.45))), 0.0), 3.0);',
-          'outgoingLight += diffuseColor.rgb * vec3(0.08, 0.09, 0.10);',
+          'outgoingLight += diffuseColor.rgb * vec3(0.015, 0.016, 0.018);',
           'outgoingLight += vec3(0.16, 0.20, 0.22) * campRim * 0.28;',
           'outgoingLight += vec3(0.12, 0.15, 0.16) * campSheen * (0.10 + 0.55 * campRim);',
           '#include <opaque_fragment>'
         ].join('\n'));
     };
-    mat.customProgramCacheKey = () => 'fc-starter-camp-readable-v2';
+    mat.customProgramCacheKey = () => 'fc-starter-camp-readable-v3';
     mat.needsUpdate = true;
   });
 

@@ -519,17 +519,40 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
     # 7. WOOD_PLANK (Boarded window planks, crates, pallets, container floor)
     m = mat_idx == key_to_i['WOOD_PLANK']
     if np.any(m):
-        grain = n3.fbm(wx[m] * 2.5, wy[m] * 22.0, wz[m] * 22.0, octaves=3)
-        w1 = np.array([0.44, 0.32, 0.19], dtype=np.float32)
-        w2 = np.array([0.27, 0.21, 0.14], dtype=np.float32)
-        col = w2 * (1.0 - grain[:, None]) + w1 * grain[:, None]
-        # Weathered silver-grey sun bleaching on exposed edges
-        bleach = _smoothstep(0.45, 0.80, curv[m] * 0.7 + n_coarse[m] * 0.4) * 0.35
-        col = col * (1.0 - bleach[:, None]) + np.array([0.46, 0.44, 0.40]) * bleach[:, None]
-        albedo[m] = col
-        rough[m] = np.clip(0.82 + 0.12 * (grain - 0.5), 0.68, 0.96)
-        metal[m] = 0.0
-        height[m] = 0.5 + 0.22 * (grain - 0.5)
+        if asset_type == 'starter_camp':
+            grain = n3.fbm(wx[m] * 3.2, wy[m] * 28.0, wz[m] * 28.0, octaves=4)
+            fine = n3.fbm(wx[m] * 8.0, wy[m] * 70.0, wz[m] * 70.0, octaves=2)
+            lines = 0.5 + 0.5 * np.sin(wy[m] * 86.0 + wz[m] * 64.0 + grain * 9.0)
+            w1 = np.array([0.215, 0.118, 0.055], dtype=np.float32)
+            w2 = np.array([0.070, 0.038, 0.020], dtype=np.float32)
+            col = w2 * (1.0 - grain[:, None]) + w1 * grain[:, None]
+            col *= (0.78 + 0.28 * lines)[:, None]
+            col *= (0.86 + 0.22 * fine)[:, None]
+            # Grey sun-bleached edges, kept cooler than the wet brown body.
+            bleach = _smoothstep(0.42, 0.78, curv[m] * 0.75 + n_coarse[m] * 0.25) * 0.55
+            col = col * (1.0 - bleach[:, None]) + np.array([0.34, 0.33, 0.31]) * bleach[:, None]
+            # Grime settled in gaps and low areas.
+            grime = _smoothstep(0.28, 0.72, (1.0 - ao[m]) * 0.75 + base_grime[m] * 0.45) * 0.62
+            col = col * (1.0 - grime[:, None]) + np.array([0.035, 0.026, 0.018]) * grime[:, None]
+            # Rust streaks running down from nail heads.
+            rust = _smoothstep(0.58, 0.84, n_streak[m] * 0.72 + (1.0 - ao[m]) * 0.28) * (0.35 + 0.65 * (1.0 - up_mask[m]))
+            col = col * (1.0 - rust[:, None] * 0.72) + np.array([0.28, 0.10, 0.035]) * (rust[:, None] * 0.72)
+            albedo[m] = np.clip(col, 0.0, 1.0)
+            rough[m] = np.clip(0.58 + 0.16 * (grain - 0.5) + 0.12 * grime - 0.08 * bleach, 0.38, 0.86)
+            metal[m] = 0.0
+            height[m] = 0.5 + 0.28 * (grain - 0.5) + 0.10 * (lines - 0.5) - 0.08 * grime
+        else:
+            grain = n3.fbm(wx[m] * 2.5, wy[m] * 22.0, wz[m] * 22.0, octaves=3)
+            w1 = np.array([0.44, 0.32, 0.19], dtype=np.float32)
+            w2 = np.array([0.27, 0.21, 0.14], dtype=np.float32)
+            col = w2 * (1.0 - grain[:, None]) + w1 * grain[:, None]
+            # Weathered silver-grey sun bleaching on exposed edges
+            bleach = _smoothstep(0.45, 0.80, curv[m] * 0.7 + n_coarse[m] * 0.4) * 0.35
+            col = col * (1.0 - bleach[:, None]) + np.array([0.46, 0.44, 0.40]) * bleach[:, None]
+            albedo[m] = col
+            rough[m] = np.clip(0.82 + 0.12 * (grain - 0.5), 0.68, 0.96)
+            metal[m] = 0.0
+            height[m] = 0.5 + 0.22 * (grain - 0.5)
 
     # 8. TARP_BLUE (Torn weathered blue-grey canvas tarp)
     m = mat_idx == key_to_i['TARP_BLUE']
@@ -654,16 +677,48 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
 
     m = mat_idx == key_to_i['SLEEP_BAG']
     if np.any(m):
-        quilt = np.sin(wx[m] * 28.0) * np.sin(wy[m] * 9.0) * 0.5 + 0.5
-        a = np.array([0.16, 0.13, 0.10], dtype=np.float32)
-        b = np.array([0.24, 0.18, 0.12], dtype=np.float32)
+        quilt = np.sin(wx[m] * 26.0) * np.sin(wy[m] * 18.0) * 0.5 + 0.5
+        stitch = np.minimum(
+            np.abs(np.sin(wx[m] * 26.0)),
+            np.abs(np.sin(wy[m] * 18.0)),
+        )
+        a = np.array([0.30, 0.32, 0.18], dtype=np.float32)
+        b = np.array([0.42, 0.40, 0.22], dtype=np.float32)
         col = a * (1.0 - n_coarse[m, None]) + b * n_coarse[m, None]
-        stain = _smoothstep(0.50, 0.82, n_med[m] * 0.6 + base_grime[m] * 0.5) * 0.40
-        col = col * (1.0 - stain[:, None]) + np.array([0.10, 0.09, 0.07]) * stain[:, None]
+        col *= (0.86 + 0.18 * quilt)[:, None]
+        seam = _smoothstep(0.0, 0.16, 0.16 - stitch) * 0.45
+        col *= (1.0 - seam)[:, None]
+        stain = _smoothstep(0.55, 0.86, n_med[m] * 0.6 + base_grime[m] * 0.4) * 0.22
+        col = col * (1.0 - stain[:, None]) + np.array([0.16, 0.15, 0.09]) * stain[:, None]
         albedo[m] = col
-        rough[m] = np.clip(0.88 + 0.06 * (quilt - 0.5), 0.76, 0.97)
+        rough[m] = np.clip(0.84 + 0.06 * (quilt - 0.5), 0.72, 0.96)
         metal[m] = 0.0
-        height[m] = 0.5 + 0.14 * (quilt - 0.5)
+        height[m] = 0.5 + 0.16 * (quilt - 0.5) - 0.10 * seam
+
+    # Camp blanket reuses TARP_BLUE id: muted red/brown wool check.
+    m = (mat_idx == key_to_i['TARP_BLUE'])
+    if np.any(m) and asset_type == 'starter_camp':
+        cx = np.sin(wx[m] * 22.0)
+        cy = np.sin(wy[m] * 22.0 + wz[m] * 8.0)
+        check = ((cx > 0).astype(np.float32) * 0.65 + (cy > 0).astype(np.float32) * 0.35)
+        red = np.array([0.38, 0.14, 0.10], dtype=np.float32)
+        brown = np.array([0.22, 0.13, 0.08], dtype=np.float32)
+        col = brown * (1.0 - check[:, None]) + red * check[:, None]
+        wool = 0.88 + 0.16 * n_fine[m]
+        col *= wool[:, None]
+        albedo[m] = col
+        rough[m] = np.clip(0.90 + 0.05 * (n_fine[m] - 0.5), 0.78, 0.98)
+        metal[m] = 0.0
+        height[m] = 0.5 + 0.08 * (n_fine[m] - 0.5) + 0.04 * (check - 0.5)
+
+    # Camp pillow / rolled jacket reuses POSTER id.
+    m = (mat_idx == key_to_i['POSTER'])
+    if np.any(m) and asset_type == 'starter_camp':
+        col = np.array([0.46, 0.40, 0.28], dtype=np.float32) * (0.86 + 0.22 * n_med[m, None])
+        albedo[m] = col
+        rough[m] = 0.88
+        metal[m] = 0.0
+        height[m] = 0.5 + 0.06 * (n_fine[m] - 0.5)
 
     m = mat_idx == key_to_i['POOL_WATER']
     if np.any(m):

@@ -458,6 +458,72 @@ def make_charred_logs(name, loc, mat_char):
     return objs
 
 
+
+def make_open_bed(loc, rot_z, mat_bag, mat_blanket, mat_pillow, mat_strap):
+    """Unrolled sleeping bag, rumpled check blanket, pillow and strap, readable from above."""
+    objs = []
+
+    def sheet(name, nu, nv, length, width, zbase, thick, mat, fold, quilt):
+        bm = bmesh.new()
+        top, bot = [], []
+        for j in range(nv + 1):
+            rt, rb = [], []
+            v = j / nv
+            for i in range(nu + 1):
+                u = i / nu
+                x = (u - 0.5) * length
+                y = (v - 0.5) * width
+                taper = 0.90 + 0.10 * math.sin(max(0.0, min(1.0, u)) * math.pi)
+                y *= taper
+                puff = max(0.0, math.sin(u * math.pi)) * max(0.0, math.sin(v * math.pi))
+                z = zbase + thick * (0.35 + 0.65 * puff)
+                if quilt:
+                    z += 0.014 * math.sin(u * math.pi * 9.0) * puff
+                    z += 0.010 * math.sin(v * math.pi * 5.0) * puff
+                if fold:
+                    z += 0.022 * math.sin(u * math.pi * 3.4 + v * 2.4) * puff
+                    z += 0.014 * math.sin(v * math.pi * 2.6 - u * 3.0) * puff
+                    # rumpled lifted corner
+                    z += 0.035 * math.exp(-((u - 0.18) ** 2 + (v - 0.82) ** 2) * 18.0)
+                rt.append(bm.verts.new((x, y, z)))
+                rb.append(bm.verts.new((x, y * 0.98, max(0.004, z - thick))))
+            top.append(rt)
+            bot.append(rb)
+        for j in range(nv):
+            for i in range(nu):
+                bm.faces.new((top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i]))
+                bm.faces.new((bot[j][i], bot[j + 1][i], bot[j + 1][i + 1], bot[j][i + 1]))
+        for i in range(nu):
+            bm.faces.new((top[0][i], bot[0][i], bot[0][i + 1], top[0][i + 1]))
+            bm.faces.new((top[nv][i], top[nv][i + 1], bot[nv][i + 1], bot[nv][i]))
+        for j in range(nv):
+            bm.faces.new((top[j][0], top[j + 1][0], bot[j + 1][0], bot[j][0]))
+            bm.faces.new((top[j][nu], bot[j][nu], bot[j + 1][nu], top[j + 1][nu]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        return mesh_obj(name, bm, mat, smooth=True)
+
+    bag = sheet('sleep_bag', 18, 8, 1.48, 0.64, 0.02, 0.07, mat_bag, False, True)
+    objs.append(bag)
+    # Blanket covers the foot half and hangs over one side.
+    blanket = sheet('bed_blanket', 12, 8, 0.78, 0.78, 0.085, 0.028, mat_blanket, True, False)
+    blanket.location = (-0.36, 0.02, 0.0)
+    blanket.rotation_euler = (0.0, 0.0, 0.12)
+    objs.append(blanket)
+    pillow = kc.make_box('bed_pillow', (0.28, 0.40, 0.11), loc=(0.58, 0.0, 0.10),
+                         rot=(0.08, -0.04, 0.18), bevel=0.035, mat=mat_pillow)
+    objs.append(pillow)
+    jacket = kc.make_cyl('bed_jacket', 0.07, 0.065, 0.34, segs=10,
+                         loc=(0.46, 0.28, 0.09), rot=(math.pi * 0.5, 0.1, 0.4), mat=mat_pillow)
+    objs.append(jacket)
+    strap = kc.make_box('bed_strap', (0.045, 0.70, 0.018), loc=(0.18, 0.0, 0.125),
+                        rot=(0.0, 0.0, 0.05), bevel=0.004, mat=mat_strap)
+    objs.append(strap)
+    xf = Matrix.Translation(loc) @ Euler((0, 0, rot_z), 'XYZ').to_matrix().to_4x4()
+    for o in objs:
+        o.matrix_world = xf @ o.matrix_world
+    return objs
+
+
 def make_folded_blanket(name, loc, rot_z, mat):
     objs = []
     nu, nv = 14, 8
@@ -524,9 +590,9 @@ def build_geometry():
     objs.extend(make_post('stake', (1.20, -0.52, 0.0), 0.82, 0.032, mats['WOOD_PLANK'], broken=True, lean=(0.06, 0.02)))
 
     # Split logs used as seating, with bark and end grain
-    objs.extend(make_split_log('log_l', (-0.95, -0.82, 0.0), 0.18, 1.15, 0.16, mats['WOOD_PLANK'], mats['SIGN_CREAM']))
-    objs.extend(make_split_log('log_l2', (-0.78, -0.48, 0.0), 0.05, 1.05, 0.14, mats['WOOD_PLANK'], mats['SIGN_CREAM']))
-    objs.extend(make_split_log('log_r', (0.55, 0.62, 0.0), -0.35, 1.10, 0.15, mats['WOOD_PLANK'], mats['SIGN_CREAM']))
+    objs.extend(make_split_log('log_l', (-0.95, -0.82, 0.0), 0.18, 1.15, 0.16, mats['WOOD_PLANK'], mats['WOOD_PLANK']))
+    objs.extend(make_split_log('log_l2', (-0.78, -0.48, 0.0), 0.05, 1.05, 0.14, mats['WOOD_PLANK'], mats['WOOD_PLANK']))
+    objs.extend(make_split_log('log_r', (0.55, 0.62, 0.0), -0.35, 1.10, 0.15, mats['WOOD_PLANK'], mats['WOOD_PLANK']))
 
     # Fire barrel, slightly toward the open front
     barrel_loc = (0.22, -0.62, 0.0)
@@ -535,9 +601,10 @@ def build_geometry():
     objs.extend(make_charred_logs('char', (barrel_loc[0], barrel_loc[1], 0.55), mats['RUBBER']))
     objs.extend(make_kettle('kettle', (barrel_loc[0] + 0.16, barrel_loc[1] + 0.08, 0.86), mats['ENAMEL'], mats['GALV_STEEL']))
 
-    # Bedroll and folded blanket beside the left logs
-    objs.extend(make_bedroll('bedroll', (-1.02, -0.42, 0.02), 0.10, mats['SLEEP_BAG']))
-    objs.extend(make_folded_blanket('blanket', (-0.62, -1.05, 0.01), 0.28, mats['SLEEP_BAG']))
+    # Unrolled bed in the open front-left, clear of the dark tarp.
+    objs.extend(make_open_bed(
+        (-0.78, -1.28, 0.0), -0.08,
+        mats['SLEEP_BAG'], mats['TARP_BLUE'], mats['POSTER'], mats['ROPE_HEMP']))
 
     # Crates and jerry can on the right / front
     objs.extend(make_plank_crate('crate_a', size=(0.54, 0.48, 0.44), loc=(1.02, -0.95, 0.0), rot=(0, 0, -0.22),
@@ -577,13 +644,13 @@ def build_geometry():
     objs.append(kc.make_weed_clump('w1', loc=(-1.28, 1.22, 0.0), scale=0.7, blades=6, seed=81, mat=mats['MOSS_WEED']))
     objs.append(kc.make_weed_clump('w2', loc=(1.32, -1.15, 0.0), scale=0.65, blades=6, seed=82, mat=mats['MOSS_WEED']))
 
-    objs.append(kc.make_cyl('tin_cup', 0.038, 0.034, 0.07, segs=10, loc=(-0.42, -1.05, 0.035), mat=mats['GALV_STEEL']))
+    objs.append(kc.make_cyl('tin_cup', 0.038, 0.034, 0.07, segs=10, loc=(-0.18, -1.38, 0.035), mat=mats['GALV_STEEL']))
     objs.append(kc.make_cyl('tin_food', 0.042, 0.042, 0.09, segs=10, loc=(0.72, -1.12, 0.045), mat=mats['RUST_STEEL']))
     objs.append(kc.make_cyl('tin_food2', 0.038, 0.038, 0.08, segs=10, loc=(0.82, -1.05, 0.04), rot=(0, 0, 0.4), mat=mats['GALV_STEEL']))
-    objs.append(kc.make_cyl('lantern_base', 0.055, 0.06, 0.03, segs=8, loc=(-1.15, -0.95, 0.015), mat=mats['RUST_STEEL']))
-    objs.append(kc.make_cyl('lantern_glass', 0.042, 0.038, 0.12, segs=8, loc=(-1.15, -0.95, 0.09), mat=mats['ENAMEL']))
-    objs.append(kc.make_cyl('lantern_top', 0.05, 0.03, 0.035, segs=8, loc=(-1.15, -0.95, 0.165), mat=mats['RUST_STEEL']))
-    objs.append(kc.make_torus('lantern_handle', 0.035, 0.006, 8, 5, loc=(-1.15, -0.95, 0.20), rot=(math.pi * 0.5, 0, 0), mat=mats['GALV_STEEL']))
+    objs.append(kc.make_cyl('lantern_base', 0.055, 0.06, 0.03, segs=8, loc=(-1.42, -0.62, 0.015), mat=mats['RUST_STEEL']))
+    objs.append(kc.make_cyl('lantern_glass', 0.042, 0.038, 0.12, segs=8, loc=(-1.42, -0.62, 0.09), mat=mats['ENAMEL']))
+    objs.append(kc.make_cyl('lantern_top', 0.05, 0.03, 0.035, segs=8, loc=(-1.42, -0.62, 0.165), mat=mats['RUST_STEEL']))
+    objs.append(kc.make_torus('lantern_handle', 0.035, 0.006, 8, 5, loc=(-1.42, -0.62, 0.20), rot=(math.pi * 0.5, 0, 0), mat=mats['GALV_STEEL']))
     objs.append(kc.make_box('map', (0.28, 0.20, 0.006), loc=(0.55, -1.18, 0.004), rot=(0, 0, -0.25), mat=mats['SIGN_CREAM']))
     objs.append(kc.make_cyl('map_stone', 0.045, 0.038, 0.035, segs=7, loc=(0.58, -1.16, 0.02), mat=mats['CONCRETE']))
 

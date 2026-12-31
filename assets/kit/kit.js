@@ -36,7 +36,7 @@ const gltfCache = new Map();
 
 export async function loadManifest() {
   if (!manifestPromise) {
-    manifestPromise = fetch(new URL('manifest.json?v=camp-20261231c', KIT_BASE_URL).href).then((r) => {
+    manifestPromise = fetch(new URL('manifest.json?v=camp-20261231d', KIT_BASE_URL).href).then((r) => {
       if (!r.ok) throw new Error('Failed to load kit manifest: ' + r.status);
       return r.json();
     });
@@ -122,10 +122,10 @@ export async function loadKitAsset(assetId, opts = {}) {
   if (!meta) throw new Error(`Unknown kit asset: ${assetId}`);
 
   if (!gltfCache.has(assetId)) {
-    const url = new URL(meta.file + '?v=camp-20261231c', KIT_BASE_URL).href;
+    const url = new URL(meta.file + '?v=camp-20261231d', KIT_BASE_URL).href;
     if (compressedLoader && meta.compressedFile) {
       const compressedFile = useMobileTextures && meta.mobileCompressedFile ? meta.mobileCompressedFile : meta.compressedFile;
-      const compressedUrl = new URL(compressedFile + '?v=camp-20261231c', KIT_BASE_URL).href;
+      const compressedUrl = new URL(compressedFile + '?v=camp-20261231d', KIT_BASE_URL).href;
       gltfCache.set(assetId, compressedLoader.then(loader => loader.loadAsync(compressedUrl)).catch(err => {
         console.warn('Compressed kit asset unavailable; loading original:', assetId, err);
         return gltfLoader.loadAsync(url);
