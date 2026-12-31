@@ -1,0 +1,11 @@
+{
+  "name": "Fang City · Base Map",
+  "short_name": "Fang City",
+  "id": "../../base-ground.html",
+  "start_url": "../../base-ground.html",
+  "scope": "../../",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#f8f0df",
+  "theme_color": "#f8f0df"
+}

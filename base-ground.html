@@ -5,6 +5,12 @@
 <meta name="color-scheme" content="light only">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" href="data:,">
+<link rel="manifest" href="./assets/base3d/base-ground.webmanifest">
+<meta name="theme-color" content="#f8f0df">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Fang City">
 <title>Fang City · Base Map (Stage 2)</title>
 <style>
   :root {
@@ -63,9 +69,6 @@
     color: var(--ink); white-space: nowrap; pointer-events: none;
   }
   .fps .fps-res { white-space: pre-line; font-size: 11px; font-weight: 500; color: var(--ink-muted); }
-  @media (max-width: 760px) {
-    .fps { top: calc(var(--sat) + 40px); bottom: auto; left: var(--sal); right: auto; }
-  }
   .btn {
     appearance: none;
     border: 1px solid rgba(28, 32, 38, 0.14);
@@ -132,11 +135,6 @@
     transition: opacity 0.35s ease;
   }
   .loading.done { opacity: 0; pointer-events: none; }
-  @media (max-width: 760px) {
-    .badge { display: none; }
-    .btn { font-size: 9.5px; padding: 4px 6px; }
-    .hud-bl { font-size: 9.5px; padding: 3px 9px; }
-  }
 
   :root { color-scheme: light only; }
   #fps {
@@ -199,19 +197,26 @@
     backdrop-filter: none !important;
     opacity: 1 !important;
   }
-  @media (max-width: 760px) {
-    .hud-top { justify-content: flex-end; }
-    .hud-tl { display: none; }
-    .hud-tr { width: 100%; }
-    #viewPill { width: 100%; flex-wrap: wrap; justify-content: center; }
-    #graphicsControl { top: calc(var(--sat) + 72px); }
-    #fps {
-      top: auto; bottom: calc(var(--sab) + 34px);
-      left: auto; right: var(--sar);
-    }
-    .hud-bl { max-width: calc(100vw - 24px); white-space: normal; border-radius: 12px; }
-    .obs-card { bottom: auto; top: calc(var(--sat) + 112px); }
+  #rotateOverlay {
+    position: fixed; inset: 0; z-index: 1000;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: 22px;
+    padding: var(--sat) var(--sar) var(--sab) var(--sal);
+    background: #f8f0df;
+    color: #28251f;
+    text-align: center;
+    opacity: 1;
+    touch-action: none;
   }
+  #rotateOverlay.active { display: flex; }
+  #rotateOverlay p {
+    margin: 0; max-width: min(340px, calc(100vw - 40px));
+    text-wrap: balance;
+    font-size: 24px; line-height: 1.3; font-weight: 650;
+    color: #28251f;
+  }
+  #rotateOverlay svg { width: 160px; height: 100px; display: block; }
+  #rotateOverlay.resuming > * { visibility: hidden; }
 </style>
 <script type="importmap">
 {
@@ -225,6 +230,36 @@
 <body>
 <div class="loading" id="loading">Loading Fang City ground…</div>
 <canvas id="cv"></canvas>
+<div id="rotateOverlay" role="status" aria-live="polite">
+  <svg viewBox="0 0 160 100" fill="none" stroke="#28251f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="12" y="23" width="30" height="54" rx="5"/>
+    <path d="M24 68h6"/>
+    <path d="M53 49h27"/>
+    <path d="M71 39l10 10-10 10"/>
+    <rect x="94" y="34" width="54" height="30" rx="5"/>
+    <path d="M139 46v6"/>
+  </svg>
+  <p>Turn your phone sideways to play</p>
+</div>
+<script>
+(() => {
+  const touch = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    || (navigator.maxTouchPoints > 0 && !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  const overlay = document.getElementById('rotateOverlay');
+  function showInitial() {
+    overlay.classList.toggle('active', touch && window.innerHeight > window.innerWidth);
+  }
+  showInitial();
+  window.addEventListener('resize', showInitial);
+  window.addEventListener('orientationchange', showInitial);
+  window.__removeInitialOrientationListeners = () => {
+    window.removeEventListener('resize', showInitial);
+    window.removeEventListener('orientationchange', showInitial);
+  };
+})();
+</script>
+
 
 <div class="hud-top">
   <div class="hud-tl">
@@ -342,7 +377,6 @@ const camState = {
   maxZoom: 3.4,
 };
 
-const expandedMapSurfaces = [];
 function applyCamera(instant = false) {
   const lerp = instant ? 1.0 : 0.16;
   camState.target.lerp(camState.desiredTarget, lerp);
@@ -352,11 +386,7 @@ function applyCamera(instant = false) {
     clampCameraPosition(camState.target, camState.zoom);
   }
   camera.zoom = camState.zoom;
-  const expanded = camera.zoom < 0.5999;
-  camera.near = expanded ? -300 : -140;
-  camera.far = expanded ? 450 : 280;
   camera.position.copy(camState.target).addScaledVector(CAM_DIR, CAM_DIST);
-  for (let i = 0; i < expandedMapSurfaces.length; i++) expandedMapSurfaces[i].visible = expanded;
   camera.lookAt(camState.target);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld(true);
@@ -744,55 +774,6 @@ const sharedUniforms = {
 // ============================================================================
 // 8. BUILD MAIN GROUND TERRAIN (HIGH-CONTRAST WET CRACKED CONCRETE + QUAY + FOREST)
 // ============================================================================
-function extendMapSurface(mesh, bounds, outer, material, heightAt, spacing) {
-  const [minX, maxX, minZ, maxZ] = bounds;
-  const [oMinX, oMaxX, oMinZ, oMaxZ] = outer;
-  const strips = [
-    [oMinX, minX, oMinZ, oMaxZ],
-    [maxX, oMaxX, oMinZ, oMaxZ],
-    [minX, maxX, oMinZ, minZ],
-    [minX, maxX, maxZ, oMaxZ]
-  ];
-  const positions = [], normals = [], indices = [];
-  for (const [x0, x1, z0, z1] of strips) {
-    if (x1 <= x0 || z1 <= z0) continue;
-    const nx = Math.ceil((x1 - x0) / spacing), nz = Math.ceil((z1 - z0) / spacing);
-    const base = positions.length / 3;
-    for (let j = 0; j <= nz; j++) {
-      for (let i = 0; i <= nx; i++) {
-        const x = x0 + (x1 - x0) * i / nx;
-        const z = z0 + (z1 - z0) * j / nz;
-        const y = heightAt(x, z);
-        positions.push(x, y, z);
-        const dx = heightAt(x + 0.5, z) - heightAt(x - 0.5, z);
-        const dz = heightAt(x, z + 0.5) - heightAt(x, z - 0.5);
-        const n = new THREE.Vector3(-dx, 1, -dz).normalize();
-        normals.push(n.x, n.y, n.z);
-      }
-    }
-    for (let j = 0; j < nz; j++) {
-      for (let i = 0; i < nx; i++) {
-        const a = base + j * (nx + 1) + i;
-        const b = a + 1, c = a + nx + 1, d = c + 1;
-        indices.push(a, c, b, b, c, d);
-      }
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geo.setIndex(indices);
-  geo.computeBoundingSphere();
-  geo.computeBoundingBox();
-  const extension = new THREE.Mesh(geo, material);
-  extension.name = 'expanded-map-surface';
-  extension.receiveShadow = mesh.receiveShadow;
-  extension.visible = false;
-  mesh.add(extension);
-  expandedMapSurfaces.push(extension);
-  return extension;
-}
-
 function buildGroundMesh(tex) {
   const SIZE = 176;
   const SEGS = 224;
@@ -1277,7 +1258,6 @@ function buildGroundMesh(tex) {
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
-  extendMapSurface(mesh, [-88, 88, -88, 88], [-220, 220, -220, 220], mat, getTerrainHeight, 4);
   return mesh;
 }
 
@@ -1709,10 +1689,6 @@ function buildHarbourWater() {
 
   const water = new THREE.Mesh(geo, mat);
   water.position.set(0, WATER_Y, 17.0 + 50.0);
-  // Child coordinates are relative to the original water plane.
-  const waterExtension = extendMapSurface(water,
-    [-105, 105, 17, 117], [-220, 220, 17, 320], mat, () => WATER_Y, 40);
-  waterExtension.position.set(0, -WATER_Y, -water.position.z);
   return water;
 }
 
@@ -1913,7 +1889,7 @@ function forestOutward(x, z) {
 
 // Baked instance-ID visibility pass: all camera presets, pan limits and zooms,
 // including trees visible through shadows or harbour-water reflections.
-// Covers portrait, iPhone landscape and landscape screens up to 2.4:1.
+// Covers iPhone landscape and landscape screens up to 2.4:1.
 const HIDDEN_FOREST = {
   tree: new Set('-75826,-72882;-75260,-65925;-75696,-60658;-75554,-57439;-76548,-52418;-76407,-49839;-75921,-46455;-76714,-43012;-76424,-40680;-76741,-37452;-76094,-35086;-73495,-73735;-74075,-67496;-72776,-64623;-74028,-63525;-73176,-60025;-72610,-58018;-73748,-54510;-73406,-47145;-73434,-39844;-72565,-35828;-74266,-32478;-69775,-76131;-69569,-67071;-69905,-64711;-70499,-62177;-69870,-52544;-69926,-40177;-69827,-37212;-70532,-33007;-68119,-75731;-68298,-72971;-66818,-65073;-67229,-62015;-67674,-59538;-67314,-57327;-67070,-54253;-67608,-52465;-68521,-46705;-68447,-44198;-67294,-40589;-65924,-75475;-66229,-72211;-64711,-66980;-64334,-62324;-64109,-59817;-65868,-57181;-64437,-49859;-66105,-46812;-65815,-43233;-61770,-76566;-61594,-73167;-63094,-61596;-63007,-60621;-61660,-55025;-62208,-52286;-58915,-75631;-59605,-71687;-58803,-67800;-59391,-64175;-59112,-61600;-59528,-59217;-59472,-57873;-59284,-54847;-60783,-52286;-60228,-48757;-59237,-47040;-56606,-76314;-56335,-67986;-56188,-65186;-56470,-60725;-56947,-57737;-56740,-50941;-56481,-41361;-55216,-72977;-53548,-70519;-54749,-67040;-53378,-65888;-53622,-57840;-54982,-55102;-51204,-73811;-50828,-67636;-51512,-57320;-48499,-75873;-48868,-73052;-48863,-68853;-48578,-59326;-47178,-73576;-46204,-65449;-45461,-62108;-43173,-67345;-42962,-65960;-44312,-60881;-43225,-30158;-41024,-75230;-41912,-72833;-41989,-71035;-37116,-70530;-36209,-75991;-32853,-76601;2817,-76692;61783,-51144;-73151,10652;-76051,-76511;-76860,-69543;-76565,-54274;-77071,-32935;-74128,-75939;-73648,-48127;-73183,-37515;-71626,-69677;-71127,-60692;-71031,-57460;-70302,-54065;-69902,-50052;-70063,-47330;-67616,-69800;-68255,-68764;-65067,-64892;-65656,-54340;-63282,-69927;-62496,-64400;-61957,-56661;-63290,-49871;-63279,-45636;-59596,-74271;-59196,-43010;-56972,-72375;-58075,-69576;-57063,-63574;-54842,-75463;-55495,-63282;-53994,-60243;-50953,-75266;-51427,-70048;-51200,-65801;-52672,-63471;-52314,-60367;-49222,-69965;-49349,-64246;-49996,-63220;-48397,-57551;-46401,-75136;-45778,-69881;-46627,-67099;-43586,-76970;-42978,-70478;-37359,-76977;-38880,-73121;-35582,-70284;-29911,-75284;72389,-74002;74191,-76272'.split(';')),
   bush: new Set('-31963,-22744;-30870,-20144;-30389,-18394;-29656,-3772;-26710,-26263;-20693,-27710;-10948,-32913;-12112,-28927;-10942,-27232;-9524,-32575;-9031,-29807;11451,-31733;23015,-24977;27170,-26527;29223,-24588;29149,-4465;31390,-19523;-30774,7117;-27414,7969;25478,9675;31762,347;32941,13635'.split(';')),
@@ -2413,33 +2389,15 @@ function buildForestOnOriginalTerrain(tex) {
 
   // Remove forest objects that never contribute more than a few pixels.
   // Keep the full forest on wider screens, which can see beyond the baked area.
-  const cullForest = window.innerWidth / Math.max(1, window.innerHeight) <= FOREST_CULL_MAX_ASPECT;
-  const removedForExpandedView = [];
+  const forestW = IS_TOUCH ? Math.max(window.innerWidth, window.innerHeight, 1) : window.innerWidth;
+  const forestH = IS_TOUCH ? Math.max(1, Math.min(window.innerWidth, window.innerHeight)) : Math.max(1, window.innerHeight);
+  const cullForest = forestW / forestH <= FOREST_CULL_MAX_ASPECT;
   {
     const keep = (kind) => (t) => !cullForest ||
       !HIDDEN_FOREST[kind].has(Math.round(t.x * 1000) + ',' + Math.round(t.z * 1000));
     for (const [list, kind] of [[oaks, 'tree'], [pines, 'tree'], [bushes, 'bush'], [rocks, 'rock']]) {
-      const predicate = keep(kind);
-      const kept = [];
-      for (const item of list) {
-        if (predicate(item)) kept.push(item);
-        else removedForExpandedView.push({ kind, item: { ...item, isPine: list === pines } });
-      }
+      const kept = list.filter(keep(kind));
       list.splice(0, list.length, ...kept);
-    }
-  }
-
-  const expandedTrees = { restored: [], restoredBushes: [] };
-  {
-    const restore = new Set('-75826,-72882;-75260,-65925;-75696,-60658;-75554,-57439;-76548,-52418;-76407,-49839;-75921,-46455;-76714,-43012;-76424,-40680;-76741,-37452;-76094,-35086;-73495,-73735;-74075,-67496;-72776,-64623;-73176,-60025;-72610,-58018;-73748,-54510;-73406,-47145;-73434,-39844;-72565,-35828;-74266,-32478;-69775,-76131;-69569,-67071;-69905,-64711;-70499,-62177;-69870,-52544;-69926,-40177;-69827,-37212;-70532,-33007;-68119,-75731;-68298,-72971;-66818,-65073;-67229,-62015;-67674,-59538;-67314,-57327;-67070,-54253;-67608,-52465;-68521,-46705;-68447,-44198;-67294,-40589;-65924,-75475;-66229,-72211;-64711,-66980;-64334,-62324;-64109,-59817;-65868,-57181;-64437,-49859;-65815,-43233;-61770,-76566;-61594,-73167;-63094,-61596;-63007,-60621;-61660,-55025;-62208,-52286;-58915,-75631;-59605,-71687;-58803,-67800;-59391,-64175;-59112,-61600;-59528,-59217;-59472,-57873;-59284,-54847;-60783,-52286;-60228,-48757;-59237,-47040;-56606,-76314;-56335,-67986;-56188,-65186;-56470,-60725;-56947,-57737;-56740,-50941;-55216,-72977;-53548,-70519;-54749,-67040;-53378,-65888;-53622,-57840;-54982,-55102;-51204,-73811;-50828,-67636;-51512,-57320;-48499,-75873;-48868,-73052;-48863,-68853;-48578,-59326;-47178,-73576;-46204,-65449;-45461,-62108;-43173,-67345;-42962,-65960;-44312,-60881;-41024,-75230;-41912,-72833;-41989,-71035;-37116,-70530;-36209,-75991;-32853,-76601;-76051,-76511;-76860,-69543;-76565,-54274;-77071,-32935;-74128,-75939;-73648,-48127;-73183,-37515;-71626,-69677;-71127,-60692;-71031,-57460;-70302,-54065;-69902,-50052;-70063,-47330;-67616,-69800;-68255,-68764;-65067,-64892;-65656,-54340;-63282,-69927;-62496,-64400;-61957,-56661;-63290,-49871;-63279,-45636;-59596,-74271;-59196,-43010;-56972,-72375;-58075,-69576;-57063,-63574;-54842,-75463;-55495,-63282;-53994,-60243;-50953,-75266;-51427,-70048;-51200,-65801;-52672,-63471;-52314,-60367;-49222,-69965;-49349,-64246;-49996,-63220;-48397,-57551;-46401,-75136;-45778,-69881;-46627,-67099;-43586,-76970;-42978,-70478;-37359,-76977;-38880,-73121;-35582,-70284;-29911,-75284;-10948,-32913'.split(';'));
-    for (const entry of removedForExpandedView) {
-      const { kind, item } = entry;
-      if (kind === 'tree' && restore.has(Math.round(item.x * 1000) + ',' + Math.round(item.z * 1000))) {
-        // Original trunk tilt is irrelevant to the combined impostor.
-        expandedTrees.restored.push(item);
-      } else if (kind === 'bush' && restore.has(Math.round(item.x * 1000) + ',' + Math.round(item.z * 1000))) {
-        expandedTrees.restoredBushes.push(item);
-      }
     }
   }
 
@@ -2619,7 +2577,6 @@ function buildForestOnOriginalTerrain(tex) {
   trunkInst.userData = { forestKind: 'trunk', forestVariation: variation, forestPine: pineFlags };
   oakInst.userData = { forestKind: 'oak', forestVariation: variation.slice(0, oaks.length) };
   pineInst.userData = { forestKind: 'pine', forestVariation: variation.slice(oaks.length) };
-  group.userData.expandedTrees = expandedTrees;
   return group;
 }
 
@@ -3096,6 +3053,7 @@ canvas.addEventListener('pointercancel', releasePointer);
 
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  if (portraitPaused) return;
   overviewSelected = false;
   camState.desiredZoom *= Math.exp(-e.deltaY * 0.0012);
   clampTarget();
@@ -3152,7 +3110,7 @@ btnFold.addEventListener('click', () => {
   btnFold.textContent = collapsed ? '+' : '–';
 });
 
-window.addEventListener('resize', () => {
+function resizeViewport(instant = false) {
   const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
   const a = w / h;
   camera.left = -BASE_FRUSTUM * a * 0.5;
@@ -3166,10 +3124,14 @@ window.addEventListener('resize', () => {
   }
   clampTarget();
   camera.updateProjectionMatrix();
-  applyCamera(false);
-  if (composerReady) syncRenderTargets(true);
-  forceReflUpdate = true;
-});
+  applyCamera(instant);
+  if (composerReady) syncRenderTargets(true, instant);
+  if (!instant) forceReflUpdate = true;
+  viewportWidth = w;
+  viewportHeight = h;
+}
+let viewportWidth = Math.max(1, window.innerWidth);
+let viewportHeight = Math.max(1, window.innerHeight);
 
 // ============================================================================
 // 17.// ============================================================================
@@ -3853,129 +3815,12 @@ function setupForestCulling(forest) {
     }
   }
 
-  // Additional distant forest for the expanded portrait view. These are
-  // separate batches so closer views retain the previous hidden-tree removal.
-  const expandedForest = [];
-  {
-    const saved = forest.userData.expandedTrees || { restored: [], restoredBushes: [] };
-    const lists = { oak: [], pine: [] };
-    for (const t of saved.restored) (t.isPine ? lists.pine : lists.oak).push(t);
-
-    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
-    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
-    const coverage = [];
-    const aspects = [];
-    for (let a = 0.36; a < 1.25; a += 0.04) aspects.push(a);
-    for (const a of aspects) {
-      const minimum = Math.min(0.60, yardFitZoom(a));
-      if (minimum >= 0.60) continue;
-      for (let j = 0; j <= 8; j++) {
-        const z = minimum + (0.60 - minimum) * j / 8;
-        coverage.push({ hw: BASE_FRUSTUM * a / (2 * z) + 14, hh: BASE_FRUSTUM / (2 * z) + 16 });
-      }
-    }
-    const step = 2.7;
-    const p = new THREE.Vector3();
-    for (let gx = -201; gx <= 201; gx += step) {
-      for (let gz = -201; gz <= 52; gz += step) {
-        // Continue beyond the original forest grid without duplicating it.
-        const insideX = gx >= -76.1 && gx <= 76.1;
-        const insideZ = gz >= -76.1 && gz <= 52.1;
-        if (insideX && insideZ) continue;
-        const x = gx + (hash2(gx * 0.7 + 101, gz * 1.3) - 0.5) * 2.2;
-        const z = gz + (hash2(gx * 1.9, gz * 0.5 + 73) - 0.5) * 2.2;
-        p.set(x, 0, z).sub(YARD_VIEW_CENTER);
-        const px = Math.abs(p.dot(right)), py = p.dot(up);
-        if (!coverage.some(c => px <= c.hw && py <= c.hh && py >= -c.hh - 12)) continue;
-        if (!isDryForestBase(x, z, 1.1)) continue;
-        const pineTree = hash2(x * 1.7 + 9.2, z * 2.3 - 4.1) < 0.36;
-        const edgeDist = Math.hypot(Math.max(0, Math.abs(x) - YARD_X), Math.max(0, YARD_Z_MIN - z));
-        const t = {
-          x, y: getTerrainHeight(x, z), z,
-          scale: 0.88 + hash2(x * 5.3, z * 4.1) * 0.68 + Math.min(0.35, edgeDist * 0.010),
-          rot: hash2(x, z) * Math.PI * 2,
-          hue: hash2(x + 11, z - 7)
-        };
-        (pineTree ? lists.pine : lists.oak).push(t);
-      }
-    }
-
-    const dummy = new THREE.Object3D();
-    const col = new THREE.Color();
-    for (const kind of ['oak', 'pine']) {
-      const list = lists[kind];
-      if (!list.length) continue;
-      const g = forestShareGeometry(variants[kind].geometries[FOREST_IMPOSTOR]);
-      const fade = new Float32Array(list.length * 2);
-      for (let i = 0; i < list.length; i++) fade[i * 2] = -1000;
-      g.setAttribute('tStart', new THREE.InstancedBufferAttribute(fade, 2));
-      const mesh = new THREE.InstancedMesh(g, variants[kind].materials[FOREST_IMPOSTOR], list.length);
-      list.forEach((t, i) => {
-        dummy.position.set(t.x, t.y, t.z);
-        dummy.rotation.set(0, t.rot, 0);
-        if (kind === 'pine') {
-          dummy.scale.set(t.scale * 0.96, t.scale * (1.06 + t.hue * 0.34), t.scale * 0.96);
-          col.setRGB(0.40 + t.hue * 0.14, 0.54 + t.hue * 0.14, 0.48 + (1.0 - t.hue) * 0.14);
-        } else {
-          const sx = t.scale * (0.96 + (1.0 - t.hue) * 0.22);
-          dummy.scale.set(sx, t.scale * (0.84 + t.hue * 0.34), sx);
-          if (t.hue > 0.86) col.setRGB(0.58, 0.50, 0.34);
-          else col.setRGB(0.46 + t.hue * 0.18, 0.56 + t.hue * 0.18, 0.44 + (1.0 - t.hue) * 0.14);
-        }
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-        mesh.setColorAt(i, col);
-      });
-      mesh.name = 'forest-expanded-' + kind;
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
-      mesh.boundingSphere.radius += 12;
-      mesh.matrixAutoUpdate = false;
-      mesh.visible = false;
-      forest.add(mesh);
-      mesh.updateMatrixWorld(true);
-      expandedForest.push(mesh);
-    }
-
-    if (saved.restoredBushes.length) {
-      const source = forest.children.find(o => o.isInstancedMesh && !o.userData.forestKind &&
-        o.instanceColor && (o.name === '' || o.name === 'forest-chunk'));
-      if (source) {
-        const mesh = new THREE.InstancedMesh(buildBushGeo(), source.material, saved.restoredBushes.length);
-        saved.restoredBushes.forEach((b, i) => {
-          const seed = b.originalIndex ?? i;
-          dummy.position.set(b.x, getTerrainHeight(b.x, b.z) - 0.04, b.z);
-          dummy.rotation.set(0, hash2(seed, 5.5) * 6.28, 0);
-          dummy.scale.set(b.s, b.s * (b.verge ? 0.62 : 0.85), b.s);
-          dummy.updateMatrix();
-          mesh.setMatrixAt(i, dummy.matrix);
-          const shade = 0.62 + hash2(seed, 2.2) * 0.26;
-          col.setRGB(shade * 0.84, shade * 0.98, shade * 0.72);
-          mesh.setColorAt(i, col);
-        });
-        mesh.name = 'forest-expanded-bushes';
-        mesh.castShadow = false;
-        mesh.receiveShadow = true;
-        mesh.computeBoundingSphere();
-        mesh.matrixAutoUpdate = false;
-        mesh.visible = false;
-        forest.add(mesh);
-        mesh.updateMatrixWorld(true);
-        expandedForest.push(mesh);
-      }
-    }
-  }
-
   const combinedFrustum = new THREE.Frustum();
   const combinedProjection = new THREE.Matrix4();
   const previousBeforeRender = scene.onBeforeRender;
   scene.onBeforeRender = function (r, sc, cam, target) {
     previousBeforeRender.call(this, r, sc, cam, target);
     if (!forestLodInitialized) return;
-    const showExpanded = camera.zoom < 0.5999;
-    for (let i = 0; i < expandedForest.length; i++) expandedForest[i].visible = showExpanded;
     const lodRenderStart = performance.now();
     let repacked = false;
     combinedProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
@@ -4071,7 +3916,7 @@ function desiredForestLod(variation, current = -1) {
   if (zoom >= 0.90) return 0;
 
   // Screen-size trigger. Normalisation by viewport height keeps the same
-  // appearance across portrait and landscape layouts.
+  // appearance across different screen sizes.
   const pixelsPerUnit = Math.max(1, window.innerHeight) / BASE_FRUSTUM;
   const projectedSize = zoom * pixelsPerUnit;
   const size = projectedSize / pixelsPerUnit + variation;
@@ -4176,7 +4021,7 @@ function refreshForestTransitions() {
 }
 
 function updateForestLod(force = false) {
-  if (!forestLodInitialized) return;
+  if (!forestLodInitialized || portraitPaused) return;
   const now = forestNow();
   forestLodTime.value = now;
   const zoom = camera.zoom;
@@ -4382,6 +4227,7 @@ let ready = false;
 let frameIdx = 0;
 
 loadAllTextures().then(async (tex) => {
+  await waitForLandscape();
   loadedTextures = tex;
   groundMesh = buildGroundMesh(tex);
   scene.add(groundMesh);
@@ -4418,8 +4264,13 @@ loadAllTextures().then(async (tex) => {
   });
 
   ready = true;
-  syncRenderTargets(false);
-  applyAnisotropy(activeGraphics.aniso);
+  if (!portraitPaused && orientationResizePending) {
+    resizeViewport(true);
+    orientationResizePending = false;
+  } else {
+    syncRenderTargets(false);
+  }
+  if (activeGraphics) applyAnisotropy(activeGraphics.aniso);
 
 
   // Upload every texture, including those belonging to currently hidden LODs.
@@ -4475,13 +4326,21 @@ loadAllTextures().then(async (tex) => {
 
   initializeShadowCache();
   installHitchProfiler();
-  if (!planarReflections) captureBakedReflections();
-  bakedDirty = false;
+  if (!portraitPaused && !orientationResizePending) {
+    if (!planarReflections) captureBakedReflections();
+    bakedDirty = false;
+  } else {
+    orientationResizePending = true;
+    bakedDirty = true;
+  }
   forceReflUpdate = true;
   renderer.shadowMap.needsUpdate = true;
   resetPerfController();
   window.__groundReady = true;
   document.getElementById('loading').classList.add('done');
+  if (orientationLoopStarted && !portraitPaused && !animationFrameId) {
+    animationFrameId = requestAnimationFrame(animate);
+  }
 }).catch((err) => {
   console.error(err);
   document.getElementById('loading').textContent = 'Error loading textures: ' + err.message;
@@ -4666,8 +4525,29 @@ function applyAnisotropy(limit) {
 }
 
 let bakedDirty = true;
-function syncRenderTargets(force = false) {
+const landscapeWaiters = [];
+function waitForLandscape() {
+  if (!portraitPaused) return Promise.resolve();
+  return new Promise(resolve => landscapeWaiters.push(resolve));
+}
+
+let portraitPaused = IS_TOUCH && window.innerHeight > window.innerWidth;
+let orientationLoopStarted = false;
+let orientationResizePending = portraitPaused;
+
+function syncRenderTargets(force = false, resume = false) {
+  if (portraitPaused && orientationLoopStarted) {
+    orientationResizePending = true;
+    return;
+  }
   const cfg = graphicsConfig();
+  const keepReflection = resume && ready && bakedValid && !bakedDirty && !planarReflections && !cfg.planar
+    && activeGraphics && activeGraphics.refl === cfg.refl && activeGraphics.reflMin === cfg.reflMin
+    && composerWidth === Math.max(1, window.innerWidth) && composerHeight === Math.max(1, window.innerHeight);
+  const reuseTargets = resume && ready && composerWidth === Math.max(1, window.innerWidth)
+    && composerHeight === Math.max(1, window.innerHeight)
+    && composerDpr === cfg.dpr * renderScale
+    && activeGraphics && activeGraphics.bloomScale === cfg.bloomScale;
   activeGraphics = cfg;
   bloomFactor = cfg.bloomScale;
   composer.renderTarget1.samples = 0;
@@ -4675,10 +4555,15 @@ function syncRenderTargets(force = false) {
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
   const dpr = cfg.dpr * renderScale;
-  if (force || renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr);
+  const refreshTargets = force && !reuseTargets;
+  if (refreshTargets || renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr);
   renderer.setSize(w, h);
-  if (force) {
-    composer.setPixelRatio(dpr);
+  if (refreshTargets) {
+    if (composer._pixelRatio !== undefined && resume) {
+      composer._pixelRatio = dpr;
+    } else {
+      composer.setPixelRatio(dpr);
+    }
     composer.setSize(w, h);
   } else if (composerHeight !== h || composerWidth !== w || composerDpr !== dpr) {
     composer.setPixelRatio(dpr);
@@ -4722,14 +4607,14 @@ function syncRenderTargets(force = false) {
     forceReflUpdate = true;
   }
   if (planarReflections !== wasPlanar) forceReflUpdate = true;
-  if (!cfg.planar && (force || forceReflUpdate || planarReflections !== wasPlanar)) {
+  if (!cfg.planar && !keepReflection && (force || forceReflUpdate || planarReflections !== wasPlanar)) {
     bakedDirty = true;
   }
 
   bloomPass.enabled = cfg.bloom;
   const bloomW = Math.max(2, w * dpr * (IS_TOUCH ? 1 : cfg.bloomScale));
   const bloomH = Math.max(2, h * dpr * (IS_TOUCH ? 1 : cfg.bloomScale));
-  if (force || lastBloomW !== bloomW || lastBloomH !== bloomH) {
+  if (refreshTargets || lastBloomW !== bloomW || lastBloomH !== bloomH) {
     setBloomSize(bloomW, bloomH);
     lastBloomW = bloomW;
     lastBloomH = bloomH;
@@ -5408,9 +5293,93 @@ window.__stats = {
 let shadowObstacleCount = -1;
 let lastRainState = sharedUniforms.uRain.value;
 
+let animationFrameId = 0;
+const rotateOverlay = document.getElementById('rotateOverlay');
+
+function isTouchPortrait() {
+  return IS_TOUCH && window.innerHeight > window.innerWidth;
+}
+
+function resetOrientationTiming() {
+  hpPreviousIntervalStamp = 0;
+  fpsHead = 0; fpsCount = 0; fpsPrev = 0;
+  frames = 0;
+  lastFpsTime = performance.now();
+  frameDeadline = -1;
+  clock.getDelta();
+  resetPerfController();
+}
+
+function updateOrientation() {
+  const paused = isTouchPortrait();
+  if (paused) {
+    portraitPaused = true;
+    orientationResizePending = true;
+    rotateOverlay.classList.remove('resuming');
+    rotateOverlay.classList.add('active');
+    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+    animationFrameId = 0;
+    pointers.clear();
+    tapStart = null;
+    lastPinchDist = 0;
+    setGameControlsInert(true);
+    return;
+  }
+  if (portraitPaused) {
+    portraitPaused = false;
+    orientationResizePending = true;
+    rotateOverlay.classList.add('active', 'resuming');
+    resettingAfterRotation = true;
+    setGameControlsInert(false);
+    resetOrientationTiming();
+    while (landscapeWaiters.length) landscapeWaiters.shift()();
+  } else {
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    if (w !== viewportWidth || h !== viewportHeight) orientationResizePending = true;
+  }
+  if (orientationLoopStarted && !animationFrameId) {
+    animationFrameId = requestAnimationFrame(animate);
+  }
+}
+let resettingAfterRotation = portraitPaused;
+function setGameControlsInert(inert) {
+  for (const el of document.querySelectorAll('canvas#cv, .hud-top, .hud-bl, #fps, #graphicsControl, .obs-card')) {
+    el.toggleAttribute('inert', inert);
+  }
+}
+
+function lockLandscapeFullscreen() {
+  try {
+    const fullscreen = document.fullscreenElement || document.webkitFullscreenElement
+      || (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches);
+    if (fullscreen && screen.orientation && typeof screen.orientation.lock === 'function') {
+      const result = screen.orientation.lock('landscape');
+      if (result && typeof result.catch === 'function') result.catch(() => {});
+    }
+  } catch (_) { /* Orientation locking is not available on every browser. */ }
+}
+document.addEventListener('fullscreenchange', lockLandscapeFullscreen);
+document.addEventListener('webkitfullscreenchange', lockLandscapeFullscreen);
+lockLandscapeFullscreen();
+
 function animate(timestamp) {
-  requestAnimationFrame(animate);
+  animationFrameId = 0;
+  if (isTouchPortrait() || portraitPaused) {
+    updateOrientation();
+    return;
+  }
+  if (resettingAfterRotation && !ready) {
+    // Show the loading screen and let scene initialization do the single resize.
+    rotateOverlay.classList.remove('active', 'resuming');
+    return;
+  }
+  if (orientationResizePending) {
+    resizeViewport(resettingAfterRotation);
+    orientationResizePending = false;
+  }
+  animationFrameId = requestAnimationFrame(animate);
   const ts = typeof timestamp === 'number' ? timestamp : performance.now();
+  if (resettingAfterRotation) frameDeadline = -1;
   if (frameDeadline >= 0) {
     // Small tolerance prevents normal 60 Hz timestamp jitter dropping frames.
     if (ts < frameDeadline - 3.5) return;
@@ -5493,6 +5462,14 @@ function animate(timestamp) {
   }
 
   hpEnd();
+  if (resettingAfterRotation) {
+    rotateOverlay.classList.remove('active', 'resuming');
+    if (ready) {
+      resettingAfterRotation = false;
+      resetOrientationTiming();
+    }
+    return;
+  }
   frames++;
   const now = performance.now();
   if (showFps) recordFpsFrame(now);
@@ -5511,7 +5488,15 @@ function animate(timestamp) {
     lastFpsTime = now;
   }
 }
-animate();
+if (window.__removeInitialOrientationListeners) window.__removeInitialOrientationListeners();
+window.addEventListener('resize', updateOrientation);
+window.addEventListener('orientationchange', updateOrientation);
+if (screen.orientation && screen.orientation.addEventListener) {
+  screen.orientation.addEventListener('change', updateOrientation);
+}
+window.addEventListener('pageshow', updateOrientation);
+orientationLoopStarted = true;
+updateOrientation();
 </script>
 </body>
 </html>
