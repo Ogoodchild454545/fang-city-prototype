@@ -217,6 +217,63 @@
   }
   #rotateOverlay svg { width: 160px; height: 100px; display: block; }
   #rotateOverlay.resuming > * { visibility: hidden; }
+
+  .build-cream {
+    background: #f8f0df;
+    color: #28251f;
+    border: 1px solid rgba(40, 37, 31, 0.18);
+    box-shadow: 0 6px 18px rgba(15, 20, 28, 0.22);
+  }
+  #buildPrompt {
+    position: fixed; left: 50%; bottom: calc(var(--sab) + 42px); z-index: 18;
+    transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px 8px 14px; border-radius: 14px;
+  }
+  #buildPrompt[hidden], #placeActions[hidden], #buildTimer[hidden], #campCard[hidden] { display: none !important; }
+  .build-prompt-text { font-size: 14px; font-weight: 700; color: #28251f; }
+  #buildStart, #campCard button, .place-actions button {
+    appearance: none; cursor: pointer;
+    background: #f8f0df; color: #28251f;
+    border: 1px solid rgba(40, 37, 31, 0.22);
+    font: inherit; font-weight: 750;
+  }
+  #buildStart { border-radius: 10px; padding: 7px 14px; font-size: 14px; background: #fff8e9; }
+  .place-actions {
+    position: fixed; left: 0; top: 0; z-index: 18;
+    display: flex; gap: 10px;
+    margin-left: -46px; margin-top: 8px;
+    pointer-events: none;
+  }
+  .place-actions button {
+    pointer-events: auto;
+    width: 40px; height: 40px; border-radius: 50%;
+    font-size: 20px; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #placeConfirm { background: #e7f6ea; }
+  #placeConfirm.bad, #placeConfirm:disabled { opacity: 0.45; }
+  #placeCancel { background: #f8f0df; }
+  .build-timer {
+    position: fixed; left: 0; top: 0; z-index: 18;
+    transform-origin: center bottom;
+    margin-left: -46px; margin-top: -34px;
+    min-width: 92px; padding: 5px 8px 6px; border-radius: 999px;
+    text-align: center; pointer-events: none;
+    font-size: 12px; font-weight: 750; color: #28251f;
+  }
+  .build-bar { margin-top: 3px; height: 6px; border-radius: 999px; background: rgba(40,37,31,0.14); overflow: hidden; }
+  #buildBarFill { height: 100%; width: 0%; background: #3f8f55; }
+  .camp-card {
+    position: fixed; left: 0; top: 0; z-index: 18;
+    margin-left: -78px; margin-top: 6px;
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 8px; border-radius: 12px;
+    font-size: 12px; font-weight: 750; color: #28251f;
+  }
+  #campCard button { border-radius: 8px; padding: 5px 8px; font-size: 11px; background: #fff8e9; }
+  #campUpgrade:disabled { opacity: 0.7; cursor: default; }
+
 </style>
 <script type="importmap">
 {
@@ -308,7 +365,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
-import { OBSTACLES, obstacleWorldCenter, buildObstaclesSystem, buildStarterCamp } from './assets/base3d/obstacles.js?v=camp-20261231b';
+import { OBSTACLES, obstacleWorldCenter, buildObstaclesSystem, buildStarterCamp } from './assets/base3d/obstacles.js?v=camp-place-20261231';
+import { createBuildingSystem } from './assets/base3d/buildings.js?v=camp-place-20261231';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { configureKitTextures } from './assets/kit/kit.js?v=camp-20261231b';
 
@@ -2999,6 +3057,9 @@ canvas.addEventListener('pointerdown', (e) => {
   if (pointers.size === 2) {
     const pts = [...pointers.values()];
     lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (buildings) buildings.cancelDrag();
+  } else if (buildings && pointers.size === 1) {
+    buildings.pointerDown(e, 1);
   }
 });
 
@@ -3012,7 +3073,9 @@ canvas.addEventListener('pointermove', (e) => {
     tapMoved += Math.hypot(dx, dy);
   }
 
-  if (pointers.size === 1) {
+  if (buildings && buildings.pointerMove(e)) {
+    // Dragging the placement ghost.
+  } else if (pointers.size === 1) {
     panByScreenDelta(dx, dy);
   } else if (pointers.size === 2) {
     const pts = [...pointers.values()];
@@ -3027,6 +3090,13 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 function handleTapPick(clientX, clientY) {
+  if (buildings && buildings.isPlacing()) return;
+  if (buildings && buildings.hitsCamp(clientX, clientY)) {
+    selectObstacle(null);
+    buildings.selectCamp(true);
+    return;
+  }
+  if (buildings) buildings.selectCamp(false);
   if (!obsSys) return;
   const rect = canvas.getBoundingClientRect();
   ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
@@ -3041,7 +3111,8 @@ function handleTapPick(clientX, clientY) {
 }
 
 function releasePointer(e) {
-  if (tapStart && tapStart.id === e.pointerId && tapMoved < 8 && pointers.size === 1) {
+  const draggedGhost = buildings ? buildings.pointerUp(e) : false;
+  if (!draggedGhost && tapStart && tapStart.id === e.pointerId && tapMoved < 8 && pointers.size === 1) {
     handleTapPick(e.clientX, e.clientY);
   }
   tapStart = null;
@@ -4225,6 +4296,7 @@ window.__OBSTACLES = OBSTACLES;
 window.__selectObstacle = selectObstacle;
 let ready = false;
 let starterCamp = null;
+let buildings = null;
 let frameIdx = 0;
 
 loadAllTextures().then(async (tex) => {
@@ -4245,12 +4317,16 @@ loadAllTextures().then(async (tex) => {
   });
   scene.add(obsSys.root);
 
-  starterCamp = await buildStarterCamp({
+  buildings = await createBuildingSystem({
+    scene,
+    camera,
+    canvas,
     sharedUniforms,
     getTerrainHeight,
     waterY: WATER_Y,
+    renderer,
   });
-  scene.add(starterCamp.root);
+  starterCamp = buildings;
 
   waterMesh = buildHarbourWater();
   scene.add(waterMesh);
@@ -4270,6 +4346,7 @@ loadAllTextures().then(async (tex) => {
     o.updateMatrix();
     o.matrixAutoUpdate = false;
   });
+  if (buildings) buildings.keepDynamic();
 
   ready = true;
   if (!portraitPaused && orientationResizePending) {
@@ -5404,7 +5481,7 @@ function animate(timestamp) {
   sharedUniforms.uTime.value += dt;
 
   applyCamera(false);
-  if (starterCamp) starterCamp.update(sharedUniforms.uTime.value, camera);
+  if (buildings) buildings.update(sharedUniforms.uTime.value, dt);
 
   if (ready) {
     const t = sharedUniforms.uTime.value;
