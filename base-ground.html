@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="light only">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" href="data:,">
 <title>Fang City · Base Map (Stage 2)</title>
@@ -136,6 +137,78 @@
     .btn { font-size: 9.5px; padding: 4px 6px; }
     .hud-bl { font-size: 9.5px; padding: 3px 9px; }
   }
+
+  :root { color-scheme: light only; }
+  #fps {
+    position: fixed;
+    background: #fff8e9 !important;
+    background-color: #fff8e9 !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    opacity: 1 !important;
+    filter: none !important;
+    isolation: isolate;
+    color-scheme: light only;
+  }
+  #fps, #fps * {
+    color: #1c2026 !important;
+    -webkit-text-fill-color: #1c2026 !important;
+    text-shadow: none !important;
+  }
+  #graphicsControl {
+    position: fixed; top: calc(var(--sat) + 38px); left: var(--sal); z-index: 16;
+  }
+  #graphicsBtn {
+    appearance: none; cursor: pointer;
+    font: inherit; font-size: 12px; font-weight: 650;
+    min-height: 30px; padding: 5px 12px; border-radius: 999px;
+    white-space: nowrap;
+  }
+  #graphicsMenu {
+    position: absolute; top: calc(100% + 6px); left: 0;
+    width: 230px; max-width: calc(100vw - 24px);
+    padding: 6px; border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 4px 16px rgba(15,20,28,.20);
+  }
+  #graphicsMenu[hidden] { display: none; }
+  #graphicsMenu .graphics-title {
+    padding: 5px 8px 7px; font-size: 12px; font-weight: 700;
+  }
+  #graphicsMenu button {
+    appearance: none; display: block; width: 100%; text-align: left;
+    border: 1px solid transparent; border-radius: 8px;
+    padding: 8px; margin-top: 2px; cursor: pointer;
+    background: #fff8e9; font: inherit; font-size: 12px; font-weight: 650;
+  }
+  #graphicsMenu button small { display:block; margin-top:2px; font-size:11px; font-weight:400; }
+  #graphicsMenu button.selected {
+    background: #f2dfcf !important;
+    border-color: #9c2b23;
+  }
+  #graphicsBtn, #graphicsBtn *, #graphicsMenu, #graphicsMenu * {
+    color: #1c2026 !important;
+    -webkit-text-fill-color: #1c2026 !important;
+    color-scheme: light only;
+  }
+  #graphicsBtn, #graphicsMenu {
+    background: #fff8e9 !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    opacity: 1 !important;
+  }
+  @media (max-width: 760px) {
+    .hud-top { justify-content: flex-end; }
+    .hud-tl { display: none; }
+    .hud-tr { width: 100%; }
+    #viewPill { width: 100%; flex-wrap: wrap; justify-content: center; }
+    #graphicsControl { top: calc(var(--sat) + 72px); }
+    #fps {
+      top: auto; bottom: calc(var(--sab) + 34px);
+      left: auto; right: var(--sar);
+    }
+    .hud-bl { max-width: calc(100vw - 24px); white-space: normal; border-radius: 12px; }
+    .obs-card { bottom: auto; top: calc(var(--sat) + 112px); }
+  }
 </style>
 <script type="importmap">
 {
@@ -167,6 +240,17 @@
   </div>
 </div>
 
+<div id="graphicsControl">
+  <button type="button" class="pill" id="graphicsBtn" aria-haspopup="true" aria-expanded="false" aria-controls="graphicsMenu">Graphics: Auto</button>
+  <div id="graphicsMenu" role="radiogroup" aria-label="Graphics quality" hidden>
+    <div class="graphics-title">Graphics quality</div>
+    <button type="button" role="radio" data-graphics="auto">Auto (recommended)<small>Adjusts automatically to target 40 FPS</small></button>
+    <button type="button" role="radio" data-graphics="high">High<small>Fixed full quality for this device</small></button>
+    <button type="button" role="radio" data-graphics="medium">Medium<small>Lower resolution, reflections and rain</small></button>
+    <button type="button" role="radio" data-graphics="low">Low<small>Lightest setting for older iPhones</small></button>
+  </div>
+</div>
+
 <div class="obs-card" id="obsCard" role="status" aria-live="polite">
   <div class="obs-card-body">
     <div class="obs-card-title"><span id="obsName">Obstacle</span><span class="obs-card-size" id="obsSize">3×3</span></div>
@@ -175,7 +259,7 @@
   <button class="obs-card-x" id="obsClose" title="Dismiss">×</button>
 </div>
 
-<div class="pill fps" id="fps"><span id="fpsRate">-- FPS</span><span class="fps-res" id="fpsRes"></span></div>
+<div class="pill fps" id="fps"><span id="fpsRate">-- FPS</span><span class="fps-res" id="fpsRes"></span><span class="fps-res" id="fpsQuality"></span></div>
 
 <div class="hud-bl" id="caption"><b>Stage 2 Obstacles</b> · Drag to pan · Pinch to zoom · Tap obstacle to inspect</div>
 
@@ -186,10 +270,26 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OBSTACLES, obstacleWorldCenter, buildObstaclesSystem } from './assets/base3d/obstacles.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ============================================================================
 // 1. RENDERER & SCENE SETUP
 // ============================================================================
+const IS_TOUCH = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  || (navigator.maxTouchPoints > 0 && !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+const GRAPHICS_KEY = 'fang-city-graphics-v1';
+let graphicsMode = 'auto';
+try {
+  const saved = localStorage.getItem(GRAPHICS_KEY);
+  if (['auto','high','medium','low'].includes(saved)) graphicsMode = saved;
+} catch (_) { /* Use Auto when storage is unavailable. */ }
+let qualityTier = graphicsMode === 'low' ? 0 : graphicsMode === 'medium' ? 1 : 2;
+let renderScale = graphicsMode === 'low' ? 0.75 : graphicsMode === 'medium' ? 0.85 : 1;
+let reflInterval = IS_TOUCH ? 3 : 2;
+let loadedTextures = null;
+const RAIN_COUNT = 880;
+
 const canvas = document.getElementById('cv');
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -197,7 +297,7 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
   alpha: false,
 });
-const MAX_DPR = Math.min(window.devicePixelRatio || 1, 2);
+const MAX_DPR = Math.min(window.devicePixelRatio || 1, IS_TOUCH ? 1.5 : 2);
 renderer.setPixelRatio(MAX_DPR);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -348,7 +448,9 @@ scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight('#f6efe2', 2.65);
 sunLight.position.set(30, 36, -24);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.mapSize.set(IS_TOUCH ? 1024 : 2048, IS_TOUCH ? 1024 : 2048);
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 sunLight.shadow.camera.near = 4;
 sunLight.shadow.camera.far = 115;
 const S = 42;
@@ -368,9 +470,9 @@ scene.add(fillLight);
 // ============================================================================
 // 5. DUAL PLANAR REFLECTION RENDER TARGETS (CLEAN CLIPPING FOR PUDDLES & WATER)
 // ============================================================================
-const REFL_SCALE = 0.38;
-const reflW = Math.max(256, Math.floor(window.innerWidth * REFL_SCALE));
-const reflH = Math.max(256, Math.floor(window.innerHeight * REFL_SCALE));
+const REFL_SCALE = IS_TOUCH ? 0.24 : 0.38;
+const reflW = Math.max(IS_TOUCH ? 96 : 256, Math.floor(window.innerWidth * REFL_SCALE));
+const reflH = Math.max(IS_TOUCH ? 96 : 256, Math.floor(window.innerHeight * REFL_SCALE));
 const puddleReflRT = new THREE.WebGLRenderTarget(reflW, reflH, {
   minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat
 });
@@ -383,6 +485,10 @@ const waterReflMatrix = new THREE.Matrix4();
 const clipAboveZero = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.02)];
 const clipAboveWater = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 1.23)];
 
+const emptyPlanes = [];
+const reflPosition = new THREE.Vector3();
+const reflTarget = new THREE.Vector3();
+
 function updateReflectionCamera(planeY, outMat) {
   reflCamera.left = camera.left;
   reflCamera.right = camera.right;
@@ -393,14 +499,14 @@ function updateReflectionCamera(planeY, outMat) {
   reflCamera.zoom = camera.zoom;
   reflCamera.updateProjectionMatrix();
 
-  const pos = camera.position.clone();
-  pos.y = 2 * planeY - pos.y;
-  const tgt = camState.target.clone();
-  tgt.y = 2 * planeY - tgt.y;
+  reflPosition.copy(camera.position);
+  reflPosition.y = 2 * planeY - reflPosition.y;
+  reflTarget.copy(camState.target);
+  reflTarget.y = 2 * planeY - reflTarget.y;
 
-  reflCamera.position.copy(pos);
+  reflCamera.position.copy(reflPosition);
   reflCamera.up.set(0, -1, 0);
-  reflCamera.lookAt(tgt);
+  reflCamera.lookAt(reflTarget);
   reflCamera.updateMatrixWorld(true);
 
   outMat.set(
@@ -417,7 +523,7 @@ function updateReflectionCamera(planeY, outMat) {
 // 6. LOAD PBR TEXTURE SETS + ALPHA-CUTOUT FOLIAGE CLUSTERS
 // ============================================================================
 const texLoader = new THREE.TextureLoader();
-const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+const maxAniso = Math.min(IS_TOUCH ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
 
 function loadTex(url, srgb = false, repeatX = 1, repeatY = 1, wrapX = THREE.RepeatWrapping, wrapY = THREE.RepeatWrapping) {
   return new Promise((resolve, reject) => {
@@ -578,6 +684,7 @@ function getTerrainHeight(x, z) {
 }
 
 const sharedUniforms = {
+  uCheapReflections: { value: 0 },
   uTime: { value: 0 },
   uRain: { value: 1.0 },
   uPuddleReflMap: { value: puddleReflRT.texture },
@@ -629,6 +736,7 @@ function buildGroundMesh(tex) {
       uTime: sharedUniforms.uTime,
       uRain: sharedUniforms.uRain,
       uReflMap: sharedUniforms.uPuddleReflMap,
+      uCheapReflections: sharedUniforms.uCheapReflections,
       uReflMatrix: sharedUniforms.uPuddleReflMatrix,
       uMistColor: { value: MIST_COLOR },
 
@@ -680,6 +788,7 @@ function buildGroundMesh(tex) {
         uniform float uTime;
         uniform float uRain;
         uniform sampler2D uReflMap;
+        uniform float uCheapReflections;
         uniform vec3 uMistColor;
 
         uniform sampler2D tConcSlabAlb;
@@ -991,7 +1100,12 @@ function buildGroundMesh(tex) {
 
         vec2 reflUV = vReflCoord.xy / max(vReflCoord.w, 0.0001);
         reflUV += ripData.xy * 0.055;
-        vec3 reflCol = texture2D(uReflMap, clamp(reflUV, 0.003, 0.997)).rgb;
+        vec3 reflCol;
+        if (uCheapReflections > 0.5) {
+          reflCol = mix(vec3(0.25, 0.31, 0.34), vec3(0.43, 0.50, 0.54), clamp(0.5 + ripData.x * 0.3, 0.0, 1.0));
+        } else {
+          reflCol = texture2D(uReflMap, clamp(reflUV, 0.003, 0.997)).rgb;
+        }
         // Clear glossy mirror reflection: dark wet depth + crisp overcast sky & tree reflections
         vec3 mirrorCol = pow(max(reflCol, vec3(0.0)), vec3(1.10)) * 0.78;
 
@@ -1313,6 +1427,7 @@ function buildHarbourWater() {
       uTime: sharedUniforms.uTime,
       uRain: sharedUniforms.uRain,
       uReflMap: sharedUniforms.uWaterReflMap,
+      uCheapReflections: sharedUniforms.uCheapReflections,
       uReflMatrix: sharedUniforms.uWaterReflMatrix,
       uMistColor: { value: MIST_COLOR },
       uQuayZ: { value: QUAY_Z_EDGE },
@@ -1337,6 +1452,7 @@ function buildHarbourWater() {
       uniform float uTime;
       uniform float uRain;
       uniform sampler2D uReflMap;
+      uniform float uCheapReflections;
       uniform vec3 uMistColor;
       uniform float uQuayZ;
       uniform vec3 uSunDir;
@@ -1410,7 +1526,12 @@ function buildHarbourWater() {
 
         vec2 reflUV = vReflCoord.xy / max(vReflCoord.w, 0.0001);
         reflUV += N.xz * 0.042;
-        vec3 reflCol = texture2D(uReflMap, clamp(reflUV, 0.003, 0.997)).rgb;
+        vec3 reflCol;
+        if (uCheapReflections > 0.5) {
+          reflCol = mix(vec3(0.16, 0.23, 0.27), vec3(0.38, 0.46, 0.50), clamp(0.45 + N.x * 0.6 + N.z * 0.4, 0.0, 1.0));
+        } else {
+          reflCol = texture2D(uReflMap, clamp(reflUV, 0.003, 0.997)).rgb;
+        }
         vec3 deepRefl = pow(max(reflCol, vec3(0.0)), vec3(1.12)) * 0.74;
 
         vec3 col = mix(waterBody, deepRefl, clamp(0.22 + fresnel * 0.60, 0.0, 0.78));
@@ -1538,44 +1659,6 @@ function mergeCrownCards(configs, centerY, radius) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.setIndex(indices);
-  return geo;
-}
-
-// Natural dark damp moss-olive weed tufts (no bright white-green spikes!)
-function buildWeedTuftGeo() {
-  const positions = [], normals = [], colors = [], indices = [];
-  let vOff = 0;
-  const blades = 9;
-  for (let b = 0; b < blades; b++) {
-    const ang = (b / blades) * Math.PI * 2 + hash2(b, 3.1) * 0.5;
-    const lean = 0.16 + hash2(b, 7.2) * 0.22;
-    const h = 0.22 + hash2(b, 5.4) * 0.22;
-    const w = 0.038;
-    const dx = Math.cos(ang), dz = Math.sin(ang);
-    const px = -dz * w, pz = dx * w;
-    const ox = dx * 0.04, oz = dz * 0.04;
-
-    positions.push(ox - px, 0, oz - pz);
-    positions.push(ox + px, 0, oz + pz);
-    positions.push(ox + dx * lean, h, oz + dz * lean);
-
-    normals.push(dx * 0.4, 0.9, dz * 0.4);
-    normals.push(dx * 0.4, 0.9, dz * 0.4);
-    normals.push(dx * 0.3, 0.95, dz * 0.3);
-
-    // Rich dark damp urban weed green
-    colors.push(0.08, 0.13, 0.05);
-    colors.push(0.08, 0.13, 0.05);
-    colors.push(0.22, 0.33, 0.12);
-
-    indices.push(vOff, vOff + 1, vOff + 2);
-    vOff += 3;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   return geo;
@@ -1832,33 +1915,6 @@ function buildForest(tex) {
     group.add(rockInst);
   }
 
-  // Dark natural weed tufts in concrete cracks along kerbs
-  const weedGeo = buildWeedTuftGeo();
-  const weedMat = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.84, metalness: 0.0, side: THREE.DoubleSide
-  });
-  const weedCoords = [];
-  for (let i = 0; i < 85; i++) {
-    const side = i % 3;
-    let x, z;
-    if (side === 0) { x = -18.88 + hash2(i, 1.2) * 0.62; z = -18.5 + hash2(i, 2.3) * 33.2; }
-    else if (side === 1) { x = 18.88 - hash2(i, 1.2) * 0.62; z = -18.5 + hash2(i, 2.3) * 33.2; }
-    else { x = -18.5 + hash2(i, 2.3) * 37.0; z = -18.88 + hash2(i, 1.2) * 0.62; }
-    weedCoords.push({ x, z, s: 0.65 + hash2(i, 4.4) * 0.72 });
-  }
-  const weedInst = new THREE.InstancedMesh(weedGeo, weedMat, weedCoords.length);
-  weedInst.receiveShadow = true;
-  weedCoords.forEach((w, i) => {
-    const y = getTerrainHeight(w.x, w.z);
-    dummy.position.set(w.x, y, w.z);
-    dummy.rotation.set(0, hash2(i, 9.1) * 6.28, 0);
-    dummy.scale.set(w.s, w.s, w.s);
-    dummy.updateMatrix();
-    weedInst.setMatrixAt(i, dummy.matrix);
-  });
-  weedInst.instanceMatrix.needsUpdate = true;
-  group.add(weedInst);
-
   return group;
 }
 
@@ -1905,7 +1961,7 @@ function buildAtmosphericMist() {
 // 14. FINE LIGHT RAIN STREAKS (GPU ANIMATED)
 // ============================================================================
 function buildRainSystem() {
-  const COUNT = 880;
+  const COUNT = RAIN_COUNT;
   const positions = new Float32Array(COUNT * 2 * 3);
   const seeds = new Float32Array(COUNT * 2);
 
@@ -1977,6 +2033,14 @@ const bloomPass = new UnrealBloomPass(
   0.30,
   0.92
 );
+const originalBloomSetSize = bloomPass.setSize.bind(bloomPass);
+let bloomFactor = IS_TOUCH ? 0.5 : 1;
+function setBloomSize(width, height) {
+  originalBloomSetSize(width, height);
+}
+bloomPass.setSize = function(width, height) {
+  originalBloomSetSize(width * bloomFactor, height * bloomFactor);
+};
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 
@@ -2119,26 +2183,175 @@ btnFold.addEventListener('click', () => {
 });
 
 window.addEventListener('resize', () => {
-  const w = window.innerWidth, h = window.innerHeight;
+  const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
   const a = w / h;
   camera.left = -BASE_FRUSTUM * a * 0.5;
   camera.right = BASE_FRUSTUM * a * 0.5;
   camera.top = BASE_FRUSTUM * 0.5;
   camera.bottom = -BASE_FRUSTUM * 0.5;
   camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
-  composer.setSize(w, h);
-  const rw = Math.max(256, Math.floor(w * REFL_SCALE));
-  const rh = Math.max(256, Math.floor(h * REFL_SCALE));
-  puddleReflRT.setSize(rw, rh);
-  waterReflRT.setSize(rw, rh);
+  if (composerReady) syncRenderTargets(true);
   forceReflUpdate = true;
 });
 
 // ============================================================================
+// 17.// ============================================================================
 // 17. INITIALIZE SCENE & RENDER LOOP
 // ============================================================================
+
+// ============================================================================
+// STATIC SCENE OPTIMISATIONS
+// ============================================================================
+function mergeStaticGroup(root) {
+  root.updateMatrixWorld(true);
+  const inverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.children.length || !o.visible ||
+        Array.isArray(o.material) || !o.material || o.material.transparent) return;
+    const key = o.material.uuid + ':' + Number(o.castShadow) + ':' + Number(o.receiveShadow) + ':' + o.renderOrder;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(o);
+  });
+
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    const names = Object.keys(list[0].geometry.attributes).sort().join(',');
+    if (list.some(o => Object.keys(o.geometry.attributes).sort().join(',') !== names)) continue;
+    const parts = list.map(o => {
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      const m = new THREE.Matrix4().multiplyMatrices(inverse, o.matrixWorld);
+      g.applyMatrix4(m);
+      g.clearGroups();
+      return g;
+    });
+    const merged = mergeGeometries(parts, false);
+    parts.forEach(g => g.dispose());
+    if (!merged) continue;
+    merged.computeBoundingBox();
+    merged.computeBoundingSphere();
+    const first = list[0];
+    const mesh = new THREE.Mesh(merged, first.material);
+    mesh.castShadow = first.castShadow;
+    mesh.receiveShadow = first.receiveShadow;
+    mesh.renderOrder = first.renderOrder;
+    mesh.name = 'merged-static';
+    root.add(mesh);
+    const oldGeometries = new Set();
+    for (const o of list) {
+      o.removeFromParent();
+      oldGeometries.add(o.geometry);
+    }
+    oldGeometries.forEach(g => g.dispose());
+  }
+  return root;
+}
+
+function setupForestCulling(forest) {
+  // Spatial chunks use Three.js frustum culling in every camera and shadow pass.
+  // Instance buffers remain unchanged after initialisation.
+  const originals = [];
+  forest.traverse((o) => { if (o.isInstancedMesh) originals.push(o); });
+  const m = new THREE.Matrix4();
+  const color = new THREE.Color();
+
+  for (const o of originals) {
+    o.frustumCulled = true;
+    if (o.count < 100) {
+      o.computeBoundingSphere();
+      o.boundingSphere.radius += 0.4;
+      continue;
+    }
+    // Four quadrants around the central yard.
+    const groups = [[], [], [], []];
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m);
+      const x = m.elements[12], z = m.elements[14];
+      groups[(x >= 0 ? 1 : 0) + (z >= 0 ? 2 : 0)].push(i);
+    }
+    for (const indices of groups) {
+      if (!indices.length) continue;
+      const chunk = new THREE.InstancedMesh(o.geometry, o.material, indices.length);
+      chunk.castShadow = o.castShadow;
+      chunk.receiveShadow = o.receiveShadow;
+      chunk.renderOrder = o.renderOrder;
+      chunk.name = 'forest-chunk';
+      indices.forEach((source, dest) => {
+        o.getMatrixAt(source, m);
+        chunk.setMatrixAt(dest, m);
+        if (o.instanceColor) {
+          o.getColorAt(source, color);
+          chunk.setColorAt(dest, color);
+        }
+      });
+      chunk.instanceMatrix.needsUpdate = true;
+      if (chunk.instanceColor) chunk.instanceColor.needsUpdate = true;
+      chunk.computeBoundingSphere();
+      chunk.boundingSphere.radius += 0.4;
+      chunk.frustumCulled = true;
+      o.parent.add(chunk);
+    }
+    o.removeFromParent();
+    o.dispose();
+  }
+  forest.updateMatrixWorld(true);
+}
+
+function refreshTransform(o) {
+  o.updateMatrix();
+  o.updateMatrixWorld(true);
+}
+
+function updateDynamicMatrices() {
+  for (const p of mistObj.planes) refreshTransform(p.mesh);
+}
+
+function fitShadowCamera() {
+  // Shrink only the unused depth range and unused edges of the original shadow
+  // volume. Never expands beyond the original coverage.
+  const light = sunLight;
+  light.updateMatrixWorld(true);
+  light.target.updateMatrixWorld(true);
+  const cam = light.shadow.camera;
+  cam.position.copy(light.position);
+  cam.lookAt(light.target.position);
+  cam.updateMatrixWorld(true);
+
+  const view = new THREE.Matrix4().copy(cam.matrixWorld).invert();
+  const bounds = new THREE.Box3();
+  const p = new THREE.Vector3();
+  const m = new THREE.Matrix4();
+  const addBox = (b, matrix) => {
+    for (let i = 0; i < 8; i++) {
+      p.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z);
+      p.applyMatrix4(matrix).applyMatrix4(view);
+      bounds.expandByPoint(p);
+    }
+  };
+  scene.traverse((o) => {
+    if (!o.isMesh || !o.castShadow) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    if (o.isInstancedMesh) {
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m);
+        m.premultiply(o.matrixWorld);
+        addBox(o.geometry.boundingBox, m);
+      }
+    } else {
+      addBox(o.geometry.boundingBox, o.matrixWorld);
+    }
+  });
+  if (bounds.isEmpty()) return;
+  // Preserve the original light projection at full quality so shadow texels
+  // remain identical. Clipping unused depth planes cannot remove a valid caster.
+  cam.near = Math.max(cam.near, -bounds.max.z - 1);
+  cam.far = Math.min(cam.far, -bounds.min.z + 1);
+  if (cam.near >= cam.far) { cam.near = 4; cam.far = 115; }
+  cam.updateProjectionMatrix();
+}
+
 let waterMesh, rainObj, mistObj, groundMesh, obsSys;
+
 const obsCardEl = document.getElementById('obsCard');
 const obsNameEl = document.getElementById('obsName');
 const obsSizeEl = document.getElementById('obsSize');
@@ -2147,7 +2360,9 @@ document.getElementById('obsClose').addEventListener('click', () => selectObstac
 
 function selectObstacle(id) {
   if (!obsSys) return;
-  const entry = obsSys.setSelected(id);
+    const entry = obsSys.setSelected(id);
+    forceReflUpdate = true;
+    renderer.shadowMap.needsUpdate = true;
   if (entry) {
     obsNameEl.textContent = entry.obs.name;
     obsSizeEl.textContent = entry.obs.w + '×' + entry.obs.h;
@@ -2163,11 +2378,12 @@ let ready = false;
 let frameIdx = 0;
 
 loadAllTextures().then(async (tex) => {
+  loadedTextures = tex;
   groundMesh = buildGroundMesh(tex);
   scene.add(groundMesh);
 
-  scene.add(buildQuayStructure(tex));
-  scene.add(buildYardDetails(tex));
+  scene.add(mergeStaticGroup(buildQuayStructure(tex)));
+  scene.add(mergeStaticGroup(buildYardDetails(tex)));
 
   obsSys = await buildObstaclesSystem({
     tex,
@@ -2180,7 +2396,8 @@ loadAllTextures().then(async (tex) => {
   waterMesh = buildHarbourWater();
   scene.add(waterMesh);
 
-  scene.add(buildForest(tex));
+  const forest = buildForest(tex);
+  scene.add(forest);
 
   mistObj = buildAtmosphericMist();
   scene.add(mistObj.group);
@@ -2188,8 +2405,37 @@ loadAllTextures().then(async (tex) => {
   rainObj = buildRainSystem();
   scene.add(rainObj.lines);
 
+  scene.updateMatrixWorld(true);
+  fitShadowCamera();
+  setupForestCulling(forest);
+  scene.traverse((o) => {
+    o.updateMatrix();
+    o.matrixAutoUpdate = false;
+  });
+
   ready = true;
+  syncRenderTargets(false);
+  applyAnisotropy(activeGraphics.aniso);
+
+  // Compile visible and hidden scene materials before the first rendered frame.
+  const hidden = [];
+  scene.traverse((o) => {
+    if (!o.visible) { hidden.push(o); o.visible = true; }
+  });
+  const previousTarget = renderer.getRenderTarget();
+  try {
+    renderer.setRenderTarget(composer.readBuffer);
+    renderer.compile(scene, camera);
+  } catch (err) {
+    console.warn('Shader precompilation skipped:', err);
+  } finally {
+    renderer.setRenderTarget(previousTarget);
+    for (const o of hidden) o.visible = false;
+  }
+
   forceReflUpdate = true;
+  renderer.shadowMap.needsUpdate = true;
+  resetPerfController();
   window.__groundReady = true;
   document.getElementById('loading').classList.add('done');
 }).catch((err) => {
@@ -2200,6 +2446,7 @@ loadAllTextures().then(async (tex) => {
 const fpsEl = document.getElementById('fps');
 const fpsRateEl = document.getElementById('fpsRate');
 const fpsResEl = document.getElementById('fpsRes');
+const fpsQualityEl = document.getElementById('fpsQuality');
 const showFps = new URLSearchParams(window.location.search).get('fps') !== '0';
 if (!showFps) fpsEl.style.display = 'none';
 const FPS_WINDOW_MS = 5000;
@@ -2210,6 +2457,11 @@ let fpsHead = 0, fpsCount = 0, fpsPrev = 0;
 
 document.addEventListener('visibilitychange', () => {
   fpsHead = 0; fpsCount = 0; fpsPrev = 0;
+  frames = 0;
+  lastFpsTime = performance.now();
+  frameDeadline = -1;
+  clock.getDelta();
+  resetPerfController();
 });
 
 function recordFpsFrame(now) {
@@ -2241,7 +2493,7 @@ function updateFpsDisplay(now) {
     const lowFps = 1000 / (sum / slowest);
     lowText = lowFps < 10 ? lowFps.toFixed(1) : String(Math.round(lowFps));
   }
-  const measuredFps = (frames * 1000) / (now - lastFpsTime);
+  const measuredFps = displayedFps;
   const fpsText = measuredFps < 10 ? measuredFps.toFixed(1) : String(currentFps);
   const rate = `${fpsText} FPS · 1% low ${lowText}`;
   const dpr = renderer.getPixelRatio();
@@ -2251,45 +2503,361 @@ function updateFpsDisplay(now) {
   if (Math.abs(rw - canvas.width) > 1 || Math.abs(rh - canvas.height) > 1) {
     res = `${rw}×${rh} scene` + '\n' + `${canvas.width}×${canvas.height} output · DPR ${Number(dpr.toFixed(2))}`;
   }
+  const tierName = qualityTier === 2 ? 'Full' : qualityTier === 1 ? 'Reduced' : 'Fallback';
+  const modeName = graphicsMode === 'auto' ? 'Auto · ' + tierName : GRAPHICS_LABELS[graphicsMode];
+  const qualityText = modeName + ' · Scale ' + Math.round(renderScale * 100) + '%';
+  if (fpsQualityEl.textContent !== qualityText) fpsQualityEl.textContent = qualityText;
   if (fpsRateEl.textContent !== rate) fpsRateEl.textContent = rate;
   if (fpsResEl.textContent !== res) fpsResEl.textContent = res;
 }
-let frames = 0, lastFpsTime = performance.now(), currentFps = 0;
-let qualityTier = 2;
-let reflInterval = 2;
-let lowFpsStreak = 0;
-const startTimeMs = performance.now();
-window.__quality = qualityTier;
+let frames = 0, lastFpsTime = performance.now(), currentFps = 0, displayedFps = 0;
 const clock = new THREE.Clock();
+let composerReady = false;
+let composerWidth = 0, composerHeight = 0, composerDpr = 0;
+let lastBloomW = 0, lastBloomH = 0;
+let frameDeadline = -1;
+const FRAME_INTERVAL = 1000 / 60;
+window.__quality = qualityTier;
+
+
+const GRAPHICS_LABELS = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
+
+function graphicsConfig() {
+  const deviceDpr = window.devicePixelRatio || 1;
+  const baseDpr = Math.min(deviceDpr, IS_TOUCH ? 1.5 : 2);
+  const cfg = {
+    dpr: baseDpr,
+    shadow: IS_TOUCH ? 1024 : 2048,
+    refl: IS_TOUCH ? 0.24 : 0.38,
+    reflMin: IS_TOUCH ? 96 : 256,
+    interval: IS_TOUCH ? 3 : 2,
+    planar: true,
+    bloom: true,
+    bloomScale: IS_TOUCH ? 0.5 : 1,
+    aniso: IS_TOUCH ? 4 : 8,
+    rain: 1,
+    mist: true,
+  };
+  if (graphicsMode === 'high') {
+    // High is fixed at the best setting for this device.
+  } else if (graphicsMode === 'medium') {
+    cfg.dpr = Math.min(deviceDpr, IS_TOUCH ? 1.25 : 1.5);
+    cfg.shadow = 1024;
+    cfg.refl = IS_TOUCH ? 0.18 : 0.26;
+    cfg.reflMin = 64;
+    cfg.interval = 4;
+    cfg.bloomScale = 0.5;
+    cfg.aniso = 4;
+    cfg.rain = 0.6;
+  } else if (graphicsMode === 'low') {
+    cfg.dpr = Math.min(deviceDpr, 1);
+    cfg.shadow = 512;
+    cfg.refl = 0;
+    cfg.reflMin = 1;
+    cfg.interval = 6;
+    cfg.planar = false;
+    cfg.bloom = false;
+    cfg.bloomScale = 0.5;
+    cfg.aniso = 1;
+    cfg.rain = 0.28;
+    cfg.mist = false;
+  } else if (qualityTier === 1) {
+    cfg.refl = IS_TOUCH ? 0.18 : 0.28;
+    cfg.reflMin = IS_TOUCH ? 64 : 192;
+    cfg.interval = IS_TOUCH ? 4 : 4;
+    cfg.bloomScale = 0.5;
+  } else if (qualityTier === 0) {
+    cfg.refl = IS_TOUCH ? 0.15 : 0.22;
+    cfg.reflMin = IS_TOUCH ? 64 : 160;
+    cfg.interval = 6;
+    cfg.bloom = false;
+  }
+  return cfg;
+}
+
+let activeGraphics = null;
+let planarReflections = true;
+let reflFramesSince = 0;
+const graphicsTextures = new Set();
+
+function applyAnisotropy(limit) {
+  graphicsTextures.clear();
+  scene.traverse((o) => {
+    if (!o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const mat of mats) {
+      for (const key in mat) {
+        const v = mat[key];
+        if (v && v.isTexture) graphicsTextures.add(v);
+      }
+    }
+  });
+  if (loadedTextures) {
+    for (const key in loadedTextures) {
+      const t = loadedTextures[key];
+      if (t && t.isTexture && !t.isCanvasTexture) graphicsTextures.add(t);
+    }
+  }
+  const desired = Math.min(limit, renderer.capabilities.getMaxAnisotropy());
+  for (const t of graphicsTextures) {
+    if (t.isRenderTargetTexture || t.isCanvasTexture || t.isDataTexture || t.isDepthTexture) continue;
+    // GLTF textures originally use anisotropy 1; don't increase their filtering.
+    if (t.userData.baseAnisotropy === undefined) t.userData.baseAnisotropy = t.anisotropy;
+    const target = Math.min(t.userData.baseAnisotropy, desired);
+    if (t.anisotropy !== target) {
+      t.anisotropy = target;
+      t.needsUpdate = true;
+    }
+  }
+}
+
+function syncRenderTargets(force = false) {
+  const cfg = graphicsConfig();
+  activeGraphics = cfg;
+  bloomFactor = cfg.bloomScale;
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  const dpr = cfg.dpr * renderScale;
+  if (force || renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr);
+  renderer.setSize(w, h);
+  if (force) {
+    composer.setPixelRatio(dpr);
+    composer.setSize(w, h);
+  } else if (composerHeight !== h || composerWidth !== w || composerDpr !== dpr) {
+    composer.setPixelRatio(dpr);
+    composer.setSize(w, h);
+  }
+  composerWidth = w;
+  composerHeight = h;
+  composerDpr = dpr;
+
+  reflInterval = cfg.interval;
+  const wasPlanar = planarReflections;
+  planarReflections = cfg.planar;
+  sharedUniforms.uCheapReflections.value = cfg.planar ? 0 : 1;
+
+  let rw = 1, rh = 1;
+  if (cfg.planar) {
+    // Desktop full quality retains the original reflection dimensions.
+    const scale = renderScale;
+    const minSize = Math.max(32, Math.floor(cfg.reflMin * scale));
+    rw = Math.max(minSize, Math.floor(w * cfg.refl * scale));
+    rh = Math.max(minSize, Math.floor(h * cfg.refl * scale));
+    if (renderScale === 1) {
+      rw = Math.max(cfg.reflMin, Math.floor(w * cfg.refl));
+      rh = Math.max(cfg.reflMin, Math.floor(h * cfg.refl));
+    }
+  }
+  if (puddleReflRT.width !== rw || puddleReflRT.height !== rh) {
+    puddleReflRT.setSize(rw, rh);
+    forceReflUpdate = true;
+  }
+  if (waterReflRT.width !== rw || waterReflRT.height !== rh) {
+    waterReflRT.setSize(rw, rh);
+    forceReflUpdate = true;
+  }
+  if (planarReflections !== wasPlanar) forceReflUpdate = true;
+
+  bloomPass.enabled = cfg.bloom;
+  const bloomW = Math.max(2, w * dpr * cfg.bloomScale);
+  const bloomH = Math.max(2, h * dpr * cfg.bloomScale);
+  if (force || lastBloomW !== bloomW || lastBloomH !== bloomH) {
+    setBloomSize(bloomW, bloomH);
+    lastBloomW = bloomW;
+    lastBloomH = bloomH;
+  }
+
+  if (sunLight.shadow.mapSize.x !== cfg.shadow || sunLight.shadow.mapSize.y !== cfg.shadow) {
+    sunLight.shadow.mapSize.set(cfg.shadow, cfg.shadow);
+    if (sunLight.shadow.map) {
+      sunLight.shadow.map.dispose();
+      sunLight.shadow.map = null;
+    }
+    renderer.shadowMap.needsUpdate = true;
+  }
+  if (ready) {
+    rainObj.lines.geometry.setDrawRange(0, Math.round(RAIN_COUNT * cfg.rain) * 2);
+    mistObj.group.visible = cfg.mist;
+  }
+}
 
 function applyQualityTier(tier) {
   qualityTier = tier;
   window.__quality = tier;
-  if (tier === 1) {
-    reflInterval = 4;
-    const dpr = Math.min(MAX_DPR, 1.5);
-    renderer.setPixelRatio(dpr);
-    const rw = Math.max(192, Math.floor(window.innerWidth * 0.28));
-    const rh = Math.max(192, Math.floor(window.innerHeight * 0.28));
-    puddleReflRT.setSize(rw, rh);
-    waterReflRT.setSize(rw, rh);
-  } else if (tier === 0) {
-    reflInterval = 6;
-    renderer.setPixelRatio(1);
-    bloomPass.enabled = false;
-    const rw = Math.max(160, Math.floor(window.innerWidth * 0.22));
-    const rh = Math.max(160, Math.floor(window.innerHeight * 0.22));
-    puddleReflRT.setSize(rw, rh);
-    waterReflRT.setSize(rw, rh);
+  if (composerReady) syncRenderTargets(false);
+}
+
+function setRenderScale(scale) {
+  renderScale = Math.max(0.6, Math.min(1, Math.round(scale * 100) / 100));
+  syncRenderTargets(false);
+}
+
+// Rolling one-second controller. Drops quickly, recovers slowly.
+const perfDeltaRing = new Float64Array(256);
+let perfRingHead = 0;
+let perfRingCount = 0;
+let perfPrev = 0;
+let perfAccum = 0;
+let perfHighTime = 0;
+let perfLastChange = -100000;
+let perfLastUp = -100000;
+let perfUpWait = 3500;
+let perfReadyAt = 0;
+
+function resetPerfController(now = performance.now()) {
+  perfRingHead = 0;
+  perfRingCount = 0;
+  perfPrev = 0;
+  perfAccum = 0;
+  perfHighTime = 0;
+  perfLastChange = now;
+  perfReadyAt = now;
+}
+
+function clearPerfSamples(now) {
+  perfRingHead = 0;
+  perfRingCount = 0;
+  perfPrev = now;
+  perfAccum = 0;
+  perfHighTime = 0;
+  perfLastChange = now;
+}
+
+function updateDynamicResolution(now) {
+  if (graphicsMode !== 'auto') return;
+  if (perfPrev === 0) { perfPrev = now; return; }
+  const elapsed = Math.max(0, now - perfPrev);
+  perfPrev = now;
+  if (now - perfReadyAt < 1500) return;
+
+  perfDeltaRing[perfRingHead] = elapsed;
+  perfRingHead = (perfRingHead + 1) % perfDeltaRing.length;
+  perfRingCount = Math.min(perfRingCount + 1, perfDeltaRing.length);
+  perfAccum += elapsed;
+  if (perfAccum < 500) return;
+  const stepTime = perfAccum;
+  perfAccum = 0;
+
+  let sum = 0, n = 0;
+  for (let i = 0; i < perfRingCount; i++) {
+    const idx = (perfRingHead - 1 - i + perfDeltaRing.length) % perfDeltaRing.length;
+    sum += perfDeltaRing[idx];
+    n++;
+    if (sum >= 1000) break;
+  }
+  if (sum < 1000 || n === 0) return;
+  const fps = 1000 * n / sum;
+
+  if (fps < 40) {
+    perfHighTime = 0;
+    if (now - perfLastChange < 1000) return;
+    let changed = false;
+    if (qualityTier === 2 && renderScale > 0.6001) {
+      const drop = fps < 25 ? 0.2 : fps < 35 ? 0.15 : 0.1;
+      setRenderScale(Math.max(0.6, renderScale - drop));
+      changed = true;
+    } else if (qualityTier > 0) {
+      applyQualityTier(qualityTier - 1);
+      changed = true;
+    }
+    if (changed) {
+      if (now - perfLastUp < 6000) perfUpWait = Math.min(12000, perfUpWait + 2000);
+      clearPerfSamples(now);
+    }
+  } else if (fps > 55) {
+    perfHighTime += stepTime;
+    if (perfHighTime >= perfUpWait && now - perfLastChange >= perfUpWait) {
+      let changed = false;
+      if (qualityTier < 2) {
+        applyQualityTier(qualityTier + 1);
+        changed = true;
+      } else if (renderScale < 0.9999) {
+        setRenderScale(Math.min(1, renderScale + 0.1));
+        changed = true;
+      }
+      if (changed) {
+        if (now - perfLastUp > 15000) perfUpWait = Math.max(3500, perfUpWait - 1000);
+        perfLastUp = now;
+        clearPerfSamples(now);
+      }
+    }
+  } else {
+    // 40–55 FPS is the hysteresis band: keep the current quality.
+    perfHighTime = 0;
   }
 }
 
+const graphicsBtn = document.getElementById('graphicsBtn');
+const graphicsMenu = document.getElementById('graphicsMenu');
+
+function updateGraphicsUI() {
+  graphicsBtn.textContent = 'Graphics: ' + GRAPHICS_LABELS[graphicsMode];
+  graphicsMenu.querySelectorAll('[data-graphics]').forEach((b) => {
+    const selected = b.dataset.graphics === graphicsMode;
+    b.classList.toggle('selected', selected);
+    b.setAttribute('aria-checked', selected ? 'true' : 'false');
+  });
+}
+
+function closeGraphicsMenu() {
+  graphicsMenu.hidden = true;
+  graphicsBtn.setAttribute('aria-expanded', 'false');
+}
+
+function setGraphicsMode(mode, persist = true) {
+  if (!Object.prototype.hasOwnProperty.call(GRAPHICS_LABELS, mode)) return;
+  graphicsMode = mode;
+  qualityTier = mode === 'low' ? 0 : mode === 'medium' ? 1 : 2;
+  window.__quality = qualityTier;
+  renderScale = mode === 'low' ? 0.75 : mode === 'medium' ? 0.85 : 1;
+  syncRenderTargets(false);
+  applyAnisotropy(activeGraphics.aniso);
+  // Ensure restored higher settings regain their original filtering.
+  perfUpWait = 3500;
+  resetPerfController();
+  forceReflUpdate = true;
+  renderer.shadowMap.needsUpdate = true;
+  if (persist) {
+    try { localStorage.setItem(GRAPHICS_KEY, mode); } catch (_) { /* Storage may be unavailable. */ }
+  }
+  updateGraphicsUI();
+  if (ready && showFps) updateFpsDisplay(performance.now());
+}
+
+graphicsBtn.addEventListener('click', () => {
+  graphicsMenu.hidden = !graphicsMenu.hidden;
+  graphicsBtn.setAttribute('aria-expanded', graphicsMenu.hidden ? 'false' : 'true');
+});
+graphicsMenu.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-graphics]');
+  if (!b) return;
+  setGraphicsMode(b.dataset.graphics);
+  closeGraphicsMenu();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!graphicsMenu.hidden && !document.getElementById('graphicsControl').contains(e.target)) closeGraphicsMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeGraphicsMenu();
+});
+updateGraphicsUI();
+
+composerReady = true;
+syncRenderTargets(true);
+
+const lastReflectionTarget = new THREE.Vector3(Infinity, Infinity, Infinity);
+let lastReflectionZoom = -1;
+let lastReflectionAspect = -1;
+let lastReflectionTime = -Infinity;
+
 function renderReflections() {
+  if (!planarReflections) return;
   const prevRainVis = rainObj.lines.visible;
   waterMesh.visible = false;
   rainObj.lines.visible = false;
   reflSkyDome.visible = true;
   reflSkyDome.position.copy(camState.target);
+  refreshTransform(reflSkyDome);
   reflSkyMat.uniforms.uTime.value = sharedUniforms.uTime.value;
 
   // 1. Puddle reflection at y = 0.0 (clipped strictly above y = 0.02, reflects real clouds & trees!)
@@ -2307,14 +2875,35 @@ function renderReflections() {
   renderer.render(scene, reflCamera);
 
   reflSkyDome.visible = false;
-  renderer.clippingPlanes = [];
+  renderer.clippingPlanes = emptyPlanes;
   renderer.setRenderTarget(null);
   waterMesh.visible = true;
   rainObj.lines.visible = prevRainVis;
+  lastReflectionTarget.copy(camState.target);
+  lastReflectionZoom = camera.zoom;
+  lastReflectionAspect = camera.right / Math.max(0.0001, camera.top);
+  lastReflectionTime = sharedUniforms.uTime.value;
 }
 
-function animate() {
+window.__stats = {
+  calls: 0, triangles: 0, geometries: 0, textures: 0, programs: 0
+};
+let shadowObstacleCount = -1;
+let lastRainState = sharedUniforms.uRain.value;
+
+function animate(timestamp) {
   requestAnimationFrame(animate);
+  const ts = typeof timestamp === 'number' ? timestamp : performance.now();
+  if (frameDeadline >= 0) {
+    // Small tolerance prevents normal 60 Hz timestamp jitter dropping frames.
+    if (ts < frameDeadline - 3.5) return;
+    if (ts - frameDeadline > FRAME_INTERVAL) frameDeadline = ts + FRAME_INTERVAL;
+    else frameDeadline += FRAME_INTERVAL;
+  } else {
+    frameDeadline = ts + FRAME_INTERVAL;
+  }
+  if (document.hidden) return;
+
   const dt = Math.min(clock.getDelta(), 0.05);
   sharedUniforms.uTime.value += dt;
 
@@ -2322,47 +2911,73 @@ function animate() {
 
   if (ready) {
     const t = sharedUniforms.uTime.value;
-    for (const p of mistObj.planes) {
-      p.mesh.position.x = p.baseX + Math.sin(t * 0.14 + p.phase) * 2.2;
-      p.mesh.position.z = p.baseZ + Math.cos(t * 0.11 + p.phase) * 1.4;
+    if (mistObj.group.visible) {
+      for (let i = 0; i < mistObj.planes.length; i++) {
+        const p = mistObj.planes[i];
+        p.mesh.position.x = p.baseX + Math.sin(t * 0.14 + p.phase) * 2.2;
+        p.mesh.position.z = p.baseZ + Math.cos(t * 0.11 + p.phase) * 1.4;
+      }
+      updateDynamicMatrices();
     }
 
     rainObj.mat.uniforms.uCenter.value.copy(camState.target);
     rainObj.lines.visible = sharedUniforms.uRain.value > 0.05;
 
-    if (forceReflUpdate || (frameIdx % reflInterval === 0)) {
-      renderReflections();
+    // The sun and shadow casters are static. Rain, ripples and camera motion
+    // don't change the light's shadow map.
+    let obstacleSignature = obsSys.root.children.length;
+    for (let i = 0; i < obsSys.root.children.length; i++) {
+      const child = obsSys.root.children[i];
+      if (child.visible) obstacleSignature += (i + 1) * 32;
+      if (child.matrixWorldNeedsUpdate) renderer.shadowMap.needsUpdate = true;
+    }
+    if (obstacleSignature !== shadowObstacleCount) {
+      shadowObstacleCount = obstacleSignature;
+      renderer.shadowMap.needsUpdate = true;
+      forceReflUpdate = true;
+    }
+    if (lastRainState !== sharedUniforms.uRain.value) {
+      lastRainState = sharedUniforms.uRain.value;
+      forceReflUpdate = true;
+    }
+
+    if (planarReflections) {
+      reflFramesSince++;
+      const moved = Math.abs(camState.target.x - lastReflectionTarget.x) > 0.0005
+        || Math.abs(camState.target.y - lastReflectionTarget.y) > 0.0005
+        || Math.abs(camState.target.z - lastReflectionTarget.z) > 0.0005
+        || Math.abs(camera.zoom - lastReflectionZoom) > 0.0005
+        || Math.abs(camera.right / Math.max(0.0001, camera.top) - lastReflectionAspect) > 0.0005;
+      // Stationary reflections still refresh slowly for drifting clouds and foliage.
+      const ambientInterval = qualityTier === 0 ? 1.0 : 0.5;
+      if (forceReflUpdate || (reflFramesSince >= reflInterval &&
+          (moved || t - lastReflectionTime >= ambientInterval || t < lastReflectionTime))) {
+        renderReflections();
+        forceReflUpdate = false;
+        reflFramesSince = 0;
+      }
+    } else {
       forceReflUpdate = false;
     }
     frameIdx++;
 
     composer.render();
-    window.__stats = {
-      calls: renderer.info.render.calls,
-      triangles: renderer.info.render.triangles,
-      geometries: renderer.info.memory.geometries,
-      textures: renderer.info.memory.textures,
-    };
   }
 
   frames++;
   const now = performance.now();
   if (showFps) recordFpsFrame(now);
+  if (ready) updateDynamicResolution(now);
   if (now - lastFpsTime >= 500) {
     currentFps = Math.round((frames * 1000) / (now - lastFpsTime));
+    displayedFps = (frames * 1000) / (now - lastFpsTime);
     window.__fps = currentFps;
     if (showFps && ready) updateFpsDisplay(now);
-    if (ready && now - startTimeMs > 3500 && currentFps >= 6) {
-      if (qualityTier === 2 && currentFps < 26) {
-        lowFpsStreak++;
-        if (lowFpsStreak >= 5) { applyQualityTier(1); lowFpsStreak = 0; }
-      } else if (qualityTier === 1 && currentFps < 20) {
-        lowFpsStreak++;
-        if (lowFpsStreak >= 5) { applyQualityTier(0); lowFpsStreak = 0; }
-      } else {
-        lowFpsStreak = 0;
-      }
-    }
+    window.__stats.calls = renderer.info.render.calls;
+    window.__stats.triangles = renderer.info.render.triangles;
+    window.__stats.geometries = renderer.info.memory.geometries;
+    window.__stats.textures = renderer.info.memory.textures;
+    window.__stats.programs = renderer.info.programs ? renderer.info.programs.length : 0;
     frames = 0;
     lastFpsTime = now;
   }
