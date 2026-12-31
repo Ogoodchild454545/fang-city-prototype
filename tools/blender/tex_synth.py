@@ -519,7 +519,7 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
     # 7. WOOD_PLANK (Boarded window planks, crates, pallets, container floor)
     m = mat_idx == key_to_i['WOOD_PLANK']
     if np.any(m):
-        grain = n3.fbm(wx[m] * 2.5, wy[m] * 18.0, wz[m] * 18.0, octaves=2)
+        grain = n3.fbm(wx[m] * 2.5, wy[m] * 22.0, wz[m] * 22.0, octaves=3)
         w1 = np.array([0.44, 0.32, 0.19], dtype=np.float32)
         w2 = np.array([0.27, 0.21, 0.14], dtype=np.float32)
         col = w2 * (1.0 - grain[:, None]) + w1 * grain[:, None]
@@ -529,7 +529,7 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
         albedo[m] = col
         rough[m] = np.clip(0.82 + 0.12 * (grain - 0.5), 0.68, 0.96)
         metal[m] = 0.0
-        height[m] = 0.5 + 0.16 * (grain - 0.5)
+        height[m] = 0.5 + 0.22 * (grain - 0.5)
 
     # 8. TARP_BLUE (Torn weathered blue-grey canvas tarp)
     m = mat_idx == key_to_i['TARP_BLUE']
@@ -649,7 +649,8 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
         wet = _smoothstep(0.45, 0.85, up_mask[m]) * 0.35
         rough[m] = np.clip(0.48 + 0.10 * (canvas - 0.5) + 0.10 * mud - 0.16 * wet, 0.22, 0.86)
         metal[m] = 0.0
-        height[m] = 0.5 + 0.012 * (n_coarse[m] - 0.5)
+        weave = np.sin(wx[m] * 48.0) * np.sin(wy[m] * 48.0 + wz[m] * 36.0) * 0.5 + 0.5
+        height[m] = 0.5 + 0.016 * (weave - 0.5) + 0.028 * (n_fine[m] - 0.5) + 0.03 * (curv[m] - 0.3)
 
     m = mat_idx == key_to_i['SLEEP_BAG']
     if np.any(m):
@@ -666,8 +667,8 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
 
     m = mat_idx == key_to_i['POOL_WATER']
     if np.any(m):
-        albedo[m] = np.array([0.035, 0.048, 0.055], dtype=np.float32) * (0.85 + 0.25 * n_fine[m, None])
-        rough[m] = 0.08
+        albedo[m] = np.array([0.07, 0.11, 0.10], dtype=np.float32) * (0.90 + 0.18 * n_fine[m, None])
+        rough[m] = 0.12
         metal[m] = 0.02
         height[m] = 0.5 + 0.02 * (n_fine[m] - 0.5)
 

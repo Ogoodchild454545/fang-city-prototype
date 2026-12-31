@@ -189,9 +189,9 @@
         4,
         4
       ],
-      "tris": 9296,
-      "sizeBytes": 910328,
-      "textures": "1536x1536 WebP embedded (Albedo, Normal, ORM)",
+      "tris": 15530,
+      "sizeBytes": 1573048,
+      "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
       "role": "home-base level 1",
       "upgradeStage": 1,
       "notes": "Home-base level 1. Later upgrade stages can replace or extend this starter camp.",

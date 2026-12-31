@@ -78,8 +78,10 @@ def tarp_point(u, v):
     p = back.lerp(front, v)
     # Broad sag toward the middle, deeper toward the front half so water pools.
     sag = math.sin(u * math.pi) * math.sin(v * math.pi)
-    p.z -= 0.28 * sag
-    p.z -= 0.16 * math.sin(u * math.pi) * math.sin(v * math.pi) * (0.4 + v)
+    p.z -= 0.36 * sag
+    p.z -= 0.20 * math.sin(u * math.pi) * math.sin(v * math.pi) * (0.4 + v)
+    p.z += 0.028 * math.sin(u * math.pi * 5.0 + v * 2.2) * sag
+    p.z += 0.018 * math.sin(v * math.pi * 4.0 - u * 3.1) * sag
     corners = ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (0.0, 0.55), (1.0, 0.48))
     crease = 0.0
     for cu, cv in corners:
@@ -88,7 +90,7 @@ def tarp_point(u, v):
         ang = math.atan2(dv, du)
         spoke = math.cos(ang * 3.0 + dist * 9.0)
         crease += math.exp(-dist * 1.6) * spoke
-    p.z += 0.016 * crease * math.sin(u * math.pi) * math.sin(v * math.pi + 0.2)
+    p.z += 0.034 * crease * math.sin(u * math.pi) * math.sin(v * math.pi + 0.2)
     edge = min(u, 1.0 - u, v, 1.0 - v)
     if edge < 0.045:
         p.z += 0.012 * math.sin(u * 47.0 + v * 31.0)
@@ -97,7 +99,7 @@ def tarp_point(u, v):
 
 
 def make_tarp(mat):
-    nu, nv = 22, 16
+    nu, nv = 36, 26
     bm = bmesh.new()
     grid = []
     for j in range(nv + 1):
@@ -110,6 +112,21 @@ def make_tarp(mat):
     for j in range(nv):
         for i in range(nu):
             bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+    for j in range(nv + 1):
+        for i in range(nu + 1):
+            if i not in (0, nu) and j not in (0, nv):
+                continue
+            vrt = grid[j][i]
+            wobble = math.sin(i * 2.7 + j * 1.9) * 0.018 + math.sin(i * 5.1 - j * 3.3) * 0.010
+            if i == 0:
+                vrt.co.x -= 0.012 + abs(wobble)
+            elif i == nu:
+                vrt.co.x += 0.012 + abs(wobble)
+            if j == 0:
+                vrt.co.y += 0.010 + abs(wobble) * 0.6
+            elif j == nv:
+                vrt.co.y -= 0.014 + abs(wobble)
+            vrt.co.z += wobble * 0.7
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     obj = mesh_obj('camp_tarp', bm, mat, smooth=True)
     solid = obj.modifiers.new('solid', 'SOLIDIFY')
@@ -140,7 +157,7 @@ def make_pool(mat):
             x = c.x + math.cos(a) * rx * rr
             y = c.y + math.sin(a) * ry * rr
             # Slightly above the cloth
-            z = c.z + 0.010 + 0.003 * (1.0 - rr)
+            z = c.z + 0.028 + 0.004 * (1.0 - rr)
             row.append(bm.verts.new((x, y, z)))
         rows.append(row)
     for s in range(segs):
@@ -316,12 +333,179 @@ def make_pallet_anchor(name, loc, rot, mat):
     return kc.make_pallet(name, loc=loc, rot=rot, mat_wood=mat)
 
 
+
+def make_plank_crate(name, size, loc, rot, mat_wood, mat_metal, mat_stencil):
+    """Weathered crate built from separate planks, with nail heads and a stencil."""
+    wx, wy, wz = size
+    objs = []
+    gap = 0.012
+    thick = 0.022
+    objs.append(kc.make_box(name + '_floor', (wx - 0.02, wy - 0.02, 0.02), loc=(0, 0, 0.012), bevel=0.003, mat=mat_wood))
+    courses = 3
+    plank_h = (wz - 0.04 - gap * (courses - 1)) / courses
+    for side, axis in (('front', 'y'), ('back', 'y'), ('left', 'x'), ('right', 'x')):
+        for c in range(courses):
+            z = 0.03 + plank_h * 0.5 + c * (plank_h + gap)
+            if axis == 'y':
+                sy = (-wy * 0.5 + thick * 0.5) if side == 'front' else (wy * 0.5 - thick * 0.5)
+                objs.append(kc.make_box(name + f'_{side}{c}', (wx - 0.05, thick, plank_h), loc=(0, sy, z), bevel=0.003, mat=mat_wood))
+            else:
+                sx = (-wx * 0.5 + thick * 0.5) if side == 'left' else (wx * 0.5 - thick * 0.5)
+                objs.append(kc.make_box(name + f'_{side}{c}', (thick, wy - 0.05, plank_h), loc=(sx, 0, z), bevel=0.003, mat=mat_wood))
+    lid_n = 4
+    lid_w = (wy - 0.04 - gap * (lid_n - 1)) / lid_n
+    for i in range(lid_n):
+        y = -wy * 0.5 + 0.02 + lid_w * 0.5 + i * (lid_w + gap)
+        objs.append(kc.make_box(name + f'_lid{i}', (wx - 0.03, lid_w, 0.024), loc=(0, y, wz - 0.012), bevel=0.003, mat=mat_wood))
+    post = 0.046
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            objs.append(kc.make_box(name + '_post', (post, post, wz + 0.01),
+                                    loc=(sx * (wx * 0.5 - post * 0.42), sy * (wy * 0.5 - post * 0.42), wz * 0.5),
+                                    bevel=0.003, mat=mat_wood))
+            if mat_metal:
+                for sz in (0.03, wz - 0.03):
+                    objs.append(kc.make_box(name + '_strap', (0.07, 0.07, 0.028),
+                                            loc=(sx * (wx * 0.5 - 0.028), sy * (wy * 0.5 - 0.028), sz),
+                                            bevel=0.002, mat=mat_metal))
+    nail_r = 0.007
+    for i in range(lid_n):
+        y = -wy * 0.5 + 0.02 + lid_w * 0.5 + i * (lid_w + gap)
+        for sx in (-wx * 0.38, wx * 0.38):
+            objs.append(kc.make_cyl(name + '_nail', nail_r, nail_r * 0.7, 0.008, segs=6,
+                                    loc=(sx, y, wz + 0.004), mat=mat_metal or mat_wood))
+    for c in range(courses):
+        z = 0.03 + plank_h * 0.5 + c * (plank_h + gap)
+        for sx in (-wx * 0.40, wx * 0.40):
+            objs.append(kc.make_cyl(name + '_nailf', nail_r, nail_r * 0.6, 0.007, segs=6,
+                                    loc=(sx, -wy * 0.5 - 0.002, z), rot=(math.pi * 0.5, 0, 0), mat=mat_metal or mat_wood))
+    fy = -wy * 0.5 - 0.004
+    objs.append(kc.make_box(name + '_st0', (wx * 0.34, 0.006, 0.028), loc=(-wx * 0.02, fy, wz * 0.55), bevel=0.001, mat=mat_stencil))
+    objs.append(kc.make_box(name + '_st1', (0.026, 0.006, wz * 0.22), loc=(-wx * 0.16, fy, wz * 0.50), bevel=0.001, mat=mat_stencil))
+    objs.append(kc.make_box(name + '_st2', (0.026, 0.006, wz * 0.22), loc=(wx * 0.12, fy, wz * 0.50), bevel=0.001, mat=mat_stencil))
+    objs.append(kc.make_box(name + '_st3', (wx * 0.22, 0.006, 0.018), loc=(wx * 0.0, fy, wz * 0.40), bevel=0.001, mat=mat_stencil))
+    xf = Matrix.Translation(loc) @ Euler(rot, 'XYZ').to_matrix().to_4x4()
+    for o in objs:
+        o.matrix_world = xf @ o.matrix_world
+    return objs
+
+
+def make_split_log(name, loc, rot_z, length, radius, mat_bark, mat_end):
+    """Half log for seating: bark ridges on the round side, growth rings on the cut ends."""
+    objs = []
+    segs = 12
+    rings_x = 7
+    bm = bmesh.new()
+    grid = []
+    for i in range(rings_x):
+        t = i / (rings_x - 1)
+        x = -length * 0.5 + length * t
+        row = []
+        for sidx in range(segs + 1):
+            a = math.pi * sidx / segs
+            bark = 1.0 + 0.045 * math.sin(sidx * 2.4 + i * 1.3) + 0.025 * math.sin(sidx * 5.1 - i)
+            y = math.cos(a) * radius * bark
+            z = -math.sin(a) * radius * 0.92 * bark + radius * 0.92
+            row.append(bm.verts.new((x, y, z)))
+        grid.append(row)
+    for i in range(rings_x - 1):
+        for sidx in range(segs):
+            bm.faces.new((grid[i][sidx], grid[i][sidx + 1], grid[i + 1][sidx + 1], grid[i + 1][sidx]))
+    for i in range(rings_x - 1):
+        bm.faces.new((grid[i][0], grid[i + 1][0], grid[i + 1][-1], grid[i][-1]))
+    # end caps
+    bm.faces.new(list(reversed(grid[0])))
+    bm.faces.new(grid[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    body = mesh_obj(name, bm, mat_bark, smooth=False)
+    objs.append(body)
+    for end, sx in (('a', -length * 0.5 - 0.004), ('b', length * 0.5 + 0.004)):
+        for k, rr in enumerate((0.72, 0.46, 0.22)):
+            disc = kc.make_cyl(name + f'_ring{end}{k}', radius * rr, radius * rr, 0.01, segs=12,
+                               loc=(sx, 0, radius * 0.42),
+                               rot=(0, math.pi * 0.5, 0), mat=mat_end)
+            disc.scale = (1.0, 1.0, 0.62)
+            objs.append(disc)
+    xf = Matrix.Translation(loc) @ Euler((0, 0, rot_z), 'XYZ').to_matrix().to_4x4()
+    for o in objs:
+        o.matrix_world = xf @ o.matrix_world
+    return objs
+
+
+def make_stone_ring(name, loc, mat_stone, mat_brick):
+    objs = []
+    n = 11
+    for i in range(n):
+        a = 2 * math.pi * i / n + 0.15
+        rad = 0.48 + 0.02 * math.sin(i * 1.7)
+        sx = 0.14 + 0.025 * math.sin(i * 2.2)
+        sy = 0.11 + 0.02 * math.cos(i * 1.4)
+        sz = 0.10 + 0.025 * math.sin(i)
+        mat = mat_brick if i % 3 == 0 else mat_stone
+        objs.append(kc.make_box(name + f'_{i}', (sx, sy, sz),
+                                loc=(loc[0] + math.cos(a) * rad, loc[1] + math.sin(a) * rad, sz * 0.42),
+                                rot=(0.05 * math.sin(i), 0.04 * math.cos(i), a), bevel=0.012, mat=mat))
+    return objs
+
+
+def make_charred_logs(name, loc, mat_char):
+    objs = []
+    specs = [(-0.08, 0.02, 0.4, 0.34), (0.07, -0.03, 1.3, 0.30), (0.0, 0.06, 2.2, 0.28), (-0.02, -0.07, 0.2, 0.26)]
+    for i, (ox, oy, ang, length) in enumerate(specs):
+        objs.append(kc.make_cyl(name + f'_{i}', 0.032, 0.024, length, segs=7,
+                          loc=(loc[0] + ox, loc[1] + oy, loc[2] + 0.08 + 0.025 * (i % 2)),
+                          rot=(1.05, 0.15 * (i - 1), ang), mat=mat_char))
+    return objs
+
+
+def make_folded_blanket(name, loc, rot_z, mat):
+    objs = []
+    nu, nv = 14, 8
+    length, width = 0.95, 0.52
+    bm = bmesh.new()
+    grid = []
+    for j in range(nv + 1):
+        row = []
+        v = j / nv
+        for i in range(nu + 1):
+            u = i / nu
+            x = (u - 0.5) * length
+            y = (v - 0.5) * width
+            z = 0.02
+            z += 0.030 * math.sin(v * math.pi * 4.0 + u * 1.5) * math.sin(u * math.pi)
+            z += 0.012 * math.sin(u * math.pi * 3.0 + v * 2.0)
+            if v < 0.08 or v > 0.92:
+                z += 0.018
+            row.append(bm.verts.new((x, y, z)))
+        grid.append(row)
+    for j in range(nv):
+        for i in range(nu):
+            bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    blanket = mesh_obj(name, bm, mat, smooth=True)
+    solid = blanket.modifiers.new('solid', 'SOLIDIFY')
+    solid.thickness = 0.016
+    bpy.context.view_layer.objects.active = blanket
+    blanket.select_set(True)
+    bpy.ops.object.modifier_apply(modifier='solid')
+    blanket.select_set(False)
+    objs.append(blanket)
+    roll = kc.make_cyl(name + '_roll', 0.07, 0.065, width * 0.92, segs=12,
+                       loc=(-length * 0.48, 0, 0.07), rot=(math.pi * 0.5, 0, 0), mat=mat)
+    objs.append(roll)
+    xf = Matrix.Translation(loc) @ Euler((0, 0, rot_z), 'XYZ').to_matrix().to_4x4()
+    for o in objs:
+        o.matrix_world = xf @ o.matrix_world
+    return objs
+
+
+
 def build_geometry():
     mats = {k: kc.get_or_create_mat_id('ID_' + k, tuple(c / 255.0 for c in rgb)) for k, rgb in MAT_IDS.items()}
     objs = []
 
     objs.append(make_tarp(mats['CAMP_TARP']))
-    objs.append(make_pool(mats['POOL_WATER']))
+    # Rain puddle omitted: from above it read as a hole in the tarp.
     for gi, (gu, gv) in enumerate(((0.02, 0.02), (0.98, 0.02), (0.02, 0.98), (0.98, 0.98), (0.02, 0.55), (0.98, 0.48), (0.5, 0.02))):
         gp = tarp_point(gu, gv)
         objs.append(kc.make_torus(f'grommet_{gi}', 0.028, 0.008, 10, 6, loc=(gp.x, gp.y, gp.z + 0.012), mat=mats['GALV_STEEL']))
@@ -339,23 +523,27 @@ def build_geometry():
     # Short front stake holding the low corner
     objs.extend(make_post('stake', (1.20, -0.52, 0.0), 0.82, 0.032, mats['WOOD_PLANK'], broken=True, lean=(0.06, 0.02)))
 
-    # Pallets used as anchors and a dry floor patch
-    objs.extend(make_pallet_anchor('pal_l', (-0.92, -0.78, 0.0), (0, 0, 0.12), mats['WOOD_PLANK']))
-    objs.extend(make_pallet_anchor('pal_r', (0.42, 0.55, 0.0), (0, 0, -0.28), mats['WOOD_PLANK']))
+    # Split logs used as seating, with bark and end grain
+    objs.extend(make_split_log('log_l', (-0.95, -0.82, 0.0), 0.18, 1.15, 0.16, mats['WOOD_PLANK'], mats['SIGN_CREAM']))
+    objs.extend(make_split_log('log_l2', (-0.78, -0.48, 0.0), 0.05, 1.05, 0.14, mats['WOOD_PLANK'], mats['SIGN_CREAM']))
+    objs.extend(make_split_log('log_r', (0.55, 0.62, 0.0), -0.35, 1.10, 0.15, mats['WOOD_PLANK'], mats['SIGN_CREAM']))
 
     # Fire barrel, slightly toward the open front
     barrel_loc = (0.22, -0.62, 0.0)
     objs.extend(make_fire_barrel('fire_barrel', barrel_loc, mats['RUST_STEEL'], mats['GALV_STEEL']))
+    objs.extend(make_stone_ring('stones', barrel_loc, mats['CONCRETE'], mats['BRICK']))
+    objs.extend(make_charred_logs('char', (barrel_loc[0], barrel_loc[1], 0.55), mats['RUBBER']))
     objs.extend(make_kettle('kettle', (barrel_loc[0] + 0.16, barrel_loc[1] + 0.08, 0.86), mats['ENAMEL'], mats['GALV_STEEL']))
 
-    # Bedroll on the left pallet
-    objs.extend(make_bedroll('bedroll', (-0.78, -0.62, 0.12), 0.10, mats['SLEEP_BAG']))
+    # Bedroll and folded blanket beside the left logs
+    objs.extend(make_bedroll('bedroll', (-1.02, -0.42, 0.02), 0.10, mats['SLEEP_BAG']))
+    objs.extend(make_folded_blanket('blanket', (-0.62, -1.05, 0.01), 0.28, mats['SLEEP_BAG']))
 
     # Crates and jerry can on the right / front
-    objs.extend(kc.make_wooden_crate('crate_a', size=(0.52, 0.46, 0.42), loc=(1.02, -0.95, 0.0), rot=(0, 0, -0.22),
-                                     mat_wood=mats['WOOD_PLANK'], mat_metal=mats['RUST_STEEL']))
-    objs.extend(kc.make_wooden_crate('crate_b', size=(0.40, 0.36, 0.32), loc=(1.18, -0.42, 0.0), rot=(0, 0, 0.38),
-                                     mat_wood=mats['WOOD_PLANK'], mat_metal=mats['GALV_STEEL']))
+    objs.extend(make_plank_crate('crate_a', size=(0.54, 0.48, 0.44), loc=(1.02, -0.95, 0.0), rot=(0, 0, -0.22),
+                                 mat_wood=mats['WOOD_PLANK'], mat_metal=mats['RUST_STEEL'], mat_stencil=mats['DARK_INT']))
+    objs.extend(make_plank_crate('crate_b', size=(0.42, 0.38, 0.34), loc=(1.22, -0.40, 0.0), rot=(0, 0, 0.38),
+                                 mat_wood=mats['WOOD_PLANK'], mat_metal=mats['GALV_STEEL'], mat_stencil=mats['SIGN_CREAM']))
     objs.extend(kc.make_jerrycan('jcan', loc=(-1.22, -0.18, 0.0), rot=(0, 0, 0.5), mat_body=mats['DRUM_OCHRE'], mat_cap=mats['GALV_STEEL']))
     objs.extend(kc.make_coiled_rope('rope_coil', loc=(1.02, -0.95, 0.42), mat_rope=mats['ROPE_HEMP']))
 
@@ -549,7 +737,7 @@ def main():
     if stage == 'bake':
         kc.reset_scene()
         obj = build_geometry()
-        kc.bake_utility_maps(obj, BAKE_DIR, tex_size=1536, ao_samples=36)
+        kc.bake_utility_maps(obj, BAKE_DIR, tex_size=2048, ao_samples=48)
         os.makedirs(BLEND_DIR, exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BLEND_DIR, 'pre_tex.blend'))
         print('BAKE DONE', len(obj.data.polygons))
