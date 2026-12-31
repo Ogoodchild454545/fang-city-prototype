@@ -35,6 +35,10 @@ MAT_IDS = {
     'BOAT_UPPER':   (225, 228, 215),
     'TUG_HULL':     ( 55,  62,  72),
     'BUOY_ORANGE':  (235, 105,  30),
+    'CAMP_TARP':    ( 22,  92,  58),
+    'SLEEP_BAG':    ( 72,  58,  96),
+    'POOL_WATER':   ( 16,  42,  78),
+    'ENAMEL':       ( 92, 108,  98),
 }
 
 
@@ -624,6 +628,57 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
         rough[m] = 0.78
         metal[m] = 0.0
         height[m] = 0.5 + 0.12 * (n_fine[m] - 0.5)
+
+    # Starter-camp materials
+    m = mat_idx == key_to_i['CAMP_TARP']
+    if np.any(m):
+        weave = np.sin(wx[m] * 42.0) * np.sin(wy[m] * 42.0 + wz[m] * 36.0) * 0.5 + 0.5
+        dark = np.array([0.070, 0.125, 0.100], dtype=np.float32)
+        mid = np.array([0.105, 0.165, 0.145], dtype=np.float32)
+        blue = np.array([0.075, 0.125, 0.165], dtype=np.float32)
+        col = dark * (1.0 - n_coarse[m, None]) + mid * n_coarse[m, None]
+        patch = _smoothstep(0.58, 0.82, n_med[m]) * 0.55
+        col = col * (1.0 - patch[:, None]) + blue * patch[:, None]
+        fade = _smoothstep(0.40, 0.80, curv[m]) * 0.22
+        col = col * (1.0 - fade[:, None]) + np.array([0.16, 0.20, 0.17]) * fade[:, None]
+        mud = _smoothstep(0.45, 0.88, base_grime[m]) * 0.42
+        col = col * (1.0 - mud[:, None]) + np.array([0.13, 0.11, 0.08]) * mud[:, None]
+        albedo[m] = col
+        rough[m] = np.clip(0.62 + 0.18 * (weave - 0.5) + 0.08 * mud, 0.38, 0.92)
+        metal[m] = 0.0
+        height[m] = 0.5 + 0.07 * (weave - 0.5) + 0.05 * (n_fine[m] - 0.5)
+
+    m = mat_idx == key_to_i['SLEEP_BAG']
+    if np.any(m):
+        quilt = np.sin(wx[m] * 28.0) * np.sin(wy[m] * 9.0) * 0.5 + 0.5
+        a = np.array([0.16, 0.13, 0.10], dtype=np.float32)
+        b = np.array([0.24, 0.18, 0.12], dtype=np.float32)
+        col = a * (1.0 - n_coarse[m, None]) + b * n_coarse[m, None]
+        stain = _smoothstep(0.50, 0.82, n_med[m] * 0.6 + base_grime[m] * 0.5) * 0.40
+        col = col * (1.0 - stain[:, None]) + np.array([0.10, 0.09, 0.07]) * stain[:, None]
+        albedo[m] = col
+        rough[m] = np.clip(0.88 + 0.06 * (quilt - 0.5), 0.76, 0.97)
+        metal[m] = 0.0
+        height[m] = 0.5 + 0.14 * (quilt - 0.5)
+
+    m = mat_idx == key_to_i['POOL_WATER']
+    if np.any(m):
+        albedo[m] = np.array([0.035, 0.048, 0.055], dtype=np.float32) * (0.85 + 0.25 * n_fine[m, None])
+        rough[m] = 0.08
+        metal[m] = 0.02
+        height[m] = 0.5 + 0.02 * (n_fine[m] - 0.5)
+
+    m = mat_idx == key_to_i['ENAMEL']
+    if np.any(m):
+        base = np.array([0.28, 0.32, 0.30], dtype=np.float32) * (0.82 + 0.30 * n_coarse[m, None])
+        chip = _smoothstep(0.55, 0.86, curv[m] * 0.7 + n_fine[m] * 0.4)
+        soot = _smoothstep(0.35, 0.75, 1.0 - ao[m]) * 0.45
+        col = base * (1.0 - chip[:, None] * 0.7) + np.array([0.42, 0.40, 0.36]) * (chip[:, None] * 0.7)
+        col *= (1.0 - soot[:, None] * 0.65)
+        albedo[m] = col
+        rough[m] = np.clip(0.38 + 0.28 * chip + 0.18 * soot, 0.22, 0.86)
+        metal[m] = np.clip(0.08 + 0.45 * chip, 0.0, 0.7)
+        height[m] = 0.5 + 0.05 * (n_fine[m] - 0.5) - 0.08 * chip
 
     # 17. DARK_INT (Deep shadowed interior)
     m = mat_idx == key_to_i['DARK_INT']

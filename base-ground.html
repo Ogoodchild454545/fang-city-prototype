@@ -308,9 +308,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
-import { OBSTACLES, obstacleWorldCenter, buildObstaclesSystem } from './assets/base3d/obstacles.js?v=seams-20261231';
+import { OBSTACLES, obstacleWorldCenter, buildObstaclesSystem, buildStarterCamp } from './assets/base3d/obstacles.js?v=camp-20261231';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { configureKitTextures } from './assets/kit/kit.js?v=seams-20261231';
+import { configureKitTextures } from './assets/kit/kit.js?v=camp-20261231';
 
 // ============================================================================
 // 1. RENDERER & SCENE SETUP
@@ -4224,6 +4224,7 @@ function selectObstacle(id) {
 window.__OBSTACLES = OBSTACLES;
 window.__selectObstacle = selectObstacle;
 let ready = false;
+let starterCamp = null;
 let frameIdx = 0;
 
 loadAllTextures().then(async (tex) => {
@@ -4243,6 +4244,13 @@ loadAllTextures().then(async (tex) => {
     waterY: WATER_Y,
   });
   scene.add(obsSys.root);
+
+  starterCamp = await buildStarterCamp({
+    sharedUniforms,
+    getTerrainHeight,
+    waterY: WATER_Y,
+  });
+  scene.add(starterCamp.root);
 
   waterMesh = buildHarbourWater();
   scene.add(waterMesh);
@@ -5396,6 +5404,7 @@ function animate(timestamp) {
   sharedUniforms.uTime.value += dt;
 
   applyCamera(false);
+  if (starterCamp) starterCamp.update(sharedUniforms.uTime.value);
 
   if (ready) {
     const t = sharedUniforms.uTime.value;

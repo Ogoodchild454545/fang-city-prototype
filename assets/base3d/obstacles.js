@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadKitAsset } from '../kit/kit.js?v=seams-20261231';
+import { loadKitAsset } from '../kit/kit.js?v=camp-20261231';
 
 // ============================================================================
 // STAGE 2 OBSTACLE DATA (44x44 GRID ALIGNED, 1 TILE = 1.0 WORLD UNIT)
@@ -1159,4 +1159,103 @@ export async function buildObstaclesSystem({ tex, sharedUniforms, getTerrainHeig
     setSelected,
     getSelectedId: () => selectedId,
   };
+}
+
+
+// ============================================================================
+// STARTER CAMP — home-base level 1. Not a clearable obstacle.
+// Placed on the yard just short of the quay, east of centre, clear of the dock.
+// ============================================================================
+export const STARTER_CAMP = {
+  id: 'starter_camp',
+  kitId: 'starter-camp',
+  name: 'Starter Camp',
+  role: 'home-base level 1',
+  x: 3.4,
+  z: 11.6,
+  rotation: 0.15,
+};
+
+export async function buildStarterCamp({ sharedUniforms, getTerrainHeight, waterY }) {
+  const { group } = await loadKitAsset(STARTER_CAMP.kitId, {
+    sharedUniforms,
+    waterY,
+    wetStrength: 1.0,
+  });
+  const root = new THREE.Group();
+  root.name = 'starter_camp';
+  const groundY = getTerrainHeight(STARTER_CAMP.x, STARTER_CAMP.z);
+  root.position.set(STARTER_CAMP.x, groundY, STARTER_CAMP.z);
+  root.rotation.y = STARTER_CAMP.rotation;
+  root.add(group);
+
+  const flames = [];
+  const smoke = [];
+  group.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.name.startsWith('fx_')) {
+      o.castShadow = false;
+      o.receiveShadow = false;
+    }
+    if (o.name.startsWith('fx_flame') || o.name.startsWith('fx_ember')) flames.push(o);
+    if (o.name.startsWith('fx_smoke')) smoke.push(o);
+    if (o.material && o.material.emissive) {
+      o.material.toneMapped = true;
+    }
+  });
+
+  // Barrel centre in Blender is (0.22, -0.62). glTF turns Blender -Y into +Z.
+  const fireLocal = new THREE.Vector3(0.22, 0.72, 0.62);
+  const fireLight = new THREE.PointLight('#ff9a42', 2.4, 6.5, 2);
+  fireLight.name = 'starter_camp_fire';
+  fireLight.castShadow = false;
+  fireLight.position.copy(fireLocal);
+  root.add(fireLight);
+
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = 128;
+  glowCanvas.height = 128;
+  const ctx = glowCanvas.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(255, 168, 72, 0.55)');
+  grad.addColorStop(0.35, 'rgba(255, 112, 36, 0.22)');
+  grad.addColorStop(1, 'rgba(255, 90, 20, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const glowTex = new THREE.CanvasTexture(glowCanvas);
+  glowTex.colorSpace = THREE.SRGBColorSpace;
+  const glow = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 3.4),
+    new THREE.MeshBasicMaterial({
+      map: glowTex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: true,
+    })
+  );
+  glow.name = 'starter_camp_glow';
+  glow.rotation.x = -Math.PI * 0.5;
+  glow.position.set(fireLocal.x, 0.025, fireLocal.z);
+  glow.renderOrder = 2;
+  root.add(glow);
+
+  const baseFlameScale = flames.map((o) => o.scale.clone());
+  function update(time) {
+    const flicker = 0.86
+      + 0.10 * Math.sin(time * 9.3)
+      + 0.06 * Math.sin(time * 17.1 + 1.7)
+      + 0.03 * Math.sin(time * 27.4 + 0.4);
+    fireLight.intensity = 2.35 * flicker;
+    glow.material.opacity = 0.78 + 0.22 * flicker;
+    for (let i = 0; i < flames.length; i++) {
+      const s = 0.94 + 0.08 * Math.sin(time * 11.0 + i * 1.3);
+      flames[i].scale.set(baseFlameScale[i].x * s, baseFlameScale[i].y * (0.92 + 0.12 * flicker), baseFlameScale[i].z * s);
+    }
+    for (let i = 0; i < smoke.length; i++) {
+      smoke[i].position.x = Math.sin(time * 0.7 + i) * 0.015;
+    }
+  }
+
+  return { root, update, fireLight };
 }

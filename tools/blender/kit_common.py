@@ -34,6 +34,10 @@ MAT_IDS = {
     'BOAT_UPPER':   (225, 228, 215),
     'TUG_HULL':     ( 55,  62,  72),
     'BUOY_ORANGE':  (235, 105,  30),
+    'CAMP_TARP':    ( 22,  92,  58),
+    'SLEEP_BAG':    ( 72,  58,  96),
+    'POOL_WATER':   ( 16,  42,  78),
+    'ENAMEL':       ( 92, 108,  98),
 }
 
 

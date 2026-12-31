@@ -181,6 +181,29 @@
       ],
       "compressedFile": "sunk-harbour-tug/sunk-harbour-tug-ktx2-v2.glb",
       "mobileCompressedFile": "sunk-harbour-tug/sunk-harbour-tug-ktx2-v2-mobile.glb"
+    },
+    "starter-camp": {
+      "name": "Starter Camp",
+      "file": "starter-camp/starter-camp.glb",
+      "footprint": [
+        3,
+        3
+      ],
+      "tris": 7317,
+      "sizeBytes": 751176,
+      "textures": "1536x1536 WebP embedded (Albedo, Normal, ORM)",
+      "role": "home-base level 1",
+      "upgradeStage": 1,
+      "notes": "Home-base level 1. Later upgrade stages can replace or extend this starter camp.",
+      "tags": [
+        "home-base",
+        "level-1",
+        "camp",
+        "shelter",
+        "starting-map"
+      ],
+      "compressedFile": "starter-camp/starter-camp-ktx2-v2.glb",
+      "mobileCompressedFile": "starter-camp/starter-camp-ktx2-v2-mobile.glb"
     }
   }
 }
