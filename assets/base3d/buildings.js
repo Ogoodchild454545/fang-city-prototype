@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=camp-place-20261231';
+import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=camp-fx-20261231';
+import { createImpactFX } from './building-fx.js?v=camp-fx-20261231';
+import { createBuildingAudio } from './building-audio.js?v=camp-fx-20261231';
+import { createBuildingNeighbours } from './building-neighbours.js?v=camp-fx-20261231';
 
 // Data-driven buildings. Later HQ levels and a town centre slot into levels[].
 export const BUILDINGS = {
@@ -8,6 +11,10 @@ export const BUILDINGS = {
     name: 'Camp',
     role: 'hq',
     footprint: [4, 4],
+    onComplete: {
+      connections: [{ target: 'rook-arrival', type: 'path', width: 1.35 }],
+      props: 2,
+    },
     levels: [
       { level: 1, name: 'Camp (Level 1)', model: 'starter-camp', buildTime: 10 },
       { level: 2, name: 'Camp (Level 2)', model: null, buildTime: 30, comingSoon: true },
@@ -44,6 +51,8 @@ function overlaps(a, b) {
   return a.minX < b.maxX - 0.001 && a.maxX > b.minX + 0.001 && a.minZ < b.maxZ - 0.001 && a.maxZ > b.minZ + 0.001;
 }
 
+const TIMER_LABELS = Array.from({ length: 121 }, (_, i) => i + 's');
+
 export async function createBuildingSystem(opts) {
   const { scene, camera, canvas, sharedUniforms, getTerrainHeight, waterY, renderer } = opts;
   const params = new URLSearchParams(location.search);
@@ -56,20 +65,35 @@ export async function createBuildingSystem(opts) {
   camp.root.traverse((o) => { o.matrixAutoUpdate = true; });
   scene.add(camp.root);
 
+  const ghostTime = { value: 0 };
   const blockers = obstacleRects();
   const def = BUILDINGS.camp;
   const fw = def.footprint[0];
   const fh = def.footprint[1];
 
   // Footprint overlay: one instanced mesh, 16 tiles.
-  const tileGeo = new THREE.PlaneGeometry(0.92, 0.92);
+  const tileGeo = new THREE.PlaneGeometry(0.98, 0.98);
   tileGeo.rotateX(-Math.PI * 0.5);
   const tileMat = new THREE.MeshBasicMaterial({
     transparent: true,
-    opacity: 0.72,
+    opacity: 1,
     depthWrite: false,
     toneMapped: false,
   });
+  tileMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGhostTime = ghostTime;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vTileUv;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTileUv = vec2(position.x, position.z) / 0.98 + 0.5;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vTileUv;\nuniform float uGhostTime;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' +
+        'vec2 tileEdge = min(vTileUv, 1.0 - vTileUv);\n' +
+        'float edgeDist = min(tileEdge.x, tileEdge.y);\n' +
+        'float edgeAA = max(fwidth(edgeDist), 0.001);\n' +
+        'float tileLine = 1.0 - smoothstep(0.055, 0.055 + edgeAA, edgeDist);\n' +
+        'diffuseColor.rgb = mix(diffuseColor.rgb, min(diffuseColor.rgb * 1.65 + vec3(0.04), vec3(1.0)), tileLine);\n' +
+        'diffuseColor.a = mix(0.20 + 0.035 * sin(uGhostTime * 3.2), 1.0, tileLine);');
+  };
+  tileMat.customProgramCacheKey = () => 'building-footprint-outline-v1';
   const overlay = new THREE.InstancedMesh(tileGeo, tileMat, fw * fh);
   overlay.name = 'build_footprint';
   overlay.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -117,46 +141,72 @@ export async function createBuildingSystem(opts) {
   }
   scene.add(scaffold);
 
-  // Dust puff
-  const dust = [];
-  const dustGeo = new THREE.SphereGeometry(0.22, 8, 6);
-  for (let i = 0; i < 7; i++) {
-    const m = new THREE.Mesh(dustGeo, new THREE.MeshBasicMaterial({
-      color: '#cbb89a', transparent: true, opacity: 0, depthWrite: false,
-    }));
-    m.visible = false;
-    m.raycast = () => {};
-    scene.add(m);
-    dust.push({ mesh: m, ox: Math.cos(i * 0.9) * 0.7, oz: Math.sin(i * 0.9) * 0.7 });
-  }
-  let dustT = -1;
+  const impactFX = createImpactFX(scene);
+  const groundImpact = sharedUniforms.uBuildImpact || null;
+
+  const ghostColor = { value: new THREE.Color('#3fbf62') };
+  const ghostMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+    uniforms: { uGhostColor: ghostColor, uGhostTime: ghostTime },
+    vertexShader: [
+      'varying vec3 vGhostNormal;',
+      'void main() {',
+      '  vGhostNormal = normalize(mat3(modelMatrix) * normal);',
+      '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      'uniform vec3 uGhostColor;',
+      'uniform float uGhostTime;',
+      'varying vec3 vGhostNormal;',
+      'void main() {',
+      '  vec3 n = normalize(vGhostNormal);',
+      '  float shade = 0.86 + 0.14 * abs(n.y) + 0.10 * max(n.x, n.z);',
+      '  float pulse = 0.5 + 0.5 * sin(uGhostTime * 3.2);',
+      '  gl_FragColor = vec4(uGhostColor * shade * (0.96 + 0.08 * pulse), 0.66 + 0.08 * pulse);',
+      '  #include <colorspace_fragment>',
+      '}'
+    ].join('\n')
+  });
 
   const storedMats = [];
+  const storedMeshes = [];
   camp.root.traverse((o) => {
     if (!o.isMesh || !o.material) return;
+    storedMeshes.push({ mesh: o, material: o.material, castShadow: o.castShadow });
     const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (let i = 0; i < mats.length; i++) {
-      storedMats.push({
-        mat: mats[i],
-        transparent: mats[i].transparent,
-        opacity: mats[i].opacity,
-        depthWrite: mats[i].depthWrite,
-      });
+    for (const mat of mats) {
+      storedMats.push({ mat, transparent: mat.transparent, opacity: mat.opacity, depthWrite: mat.depthWrite });
     }
   });
 
-  function setGhostLook(on, opacity) {
+  // -1 unset, 0 finished, 1 placement ghost, 2 construction.
+  let look = -1;
+  function setGhostLook(on, opacity, placement = false) {
+    const next = !on ? 0 : placement ? 1 : 2;
+    if (next === look) return;
+    look = next;
+    for (let i = 0; i < storedMeshes.length; i++) {
+      const m = storedMeshes[i];
+      m.mesh.material = placement && on ? ghostMat : m.material;
+      m.mesh.castShadow = next === 0 ? m.castShadow : false;
+    }
     for (let i = 0; i < storedMats.length; i++) {
-      const s = storedMats[i];
-      if (on) {
-        s.mat.transparent = true;
-        s.mat.opacity = opacity;
-        s.mat.depthWrite = false;
+      const st = storedMats[i];
+      const construction = next === 2 && !st.mat.name.startsWith('FX_Smoke');
+      if (construction) {
+        st.mat.transparent = true;
+        st.mat.opacity = opacity;
+        st.mat.depthWrite = false;
       } else {
-        s.mat.transparent = s.transparent;
-        s.mat.opacity = s.opacity;
-        s.mat.depthWrite = s.depthWrite;
+        st.mat.transparent = st.transparent;
+        if (!st.mat.name.startsWith('FX_Smoke')) st.mat.opacity = st.opacity;
+        st.mat.depthWrite = st.depthWrite;
       }
+      st.mat.needsUpdate = true;
     }
   }
 
@@ -187,8 +237,10 @@ export async function createBuildingSystem(opts) {
     '<button type="button" id="campUpgrade" disabled>Upgrade · Coming soon</button>',
     '<button type="button" id="campMove">Move</button>',
     '</div>',
+    '<button type="button" id="buildMute" class="build-cream">Sound: on</button>',
   ].join('');
   document.body.appendChild(ui);
+  const audio = createBuildingAudio(document.getElementById('buildMute'));
 
   const promptEl = document.getElementById('buildPrompt');
   const actionsEl = document.getElementById('placeActions');
@@ -240,29 +292,58 @@ export async function createBuildingSystem(opts) {
         const tz = state.oz + z;
         const blocked = tileBlocked(tx, tz);
         if (blocked) all = false;
-        dummy.position.set(tx + 0.5, getTerrainHeight(tx + 0.5, tz + 0.5) + 0.04, tz + 0.5);
+        dummy.position.set(x + 0.5 - fw * 0.5, getTerrainHeight(tx + 0.5, tz + 0.5) + 0.045, z + 0.5 - fh * 0.5);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         overlay.setMatrixAt(i, dummy.matrix);
-        overlay.setColorAt(i, blocked ? red : green);
+        overlay.setColorAt(i, green);
         i++;
       }
     }
     overlay.instanceMatrix.needsUpdate = true;
     overlay.instanceColor.needsUpdate = true;
     state.valid = all;
+    ghostColor.value.copy(all ? green : red);
+    if (!all) {
+      for (let k = 0; k < fw * fh; k++) overlay.setColorAt(k, red);
+    }
     confirmBtn.disabled = !all;
     confirmBtn.classList.toggle('bad', !all);
   }
 
-  function placeModel(ox, oz) {
-    const c = centerOf(ox, oz);
-    camp.root.position.set(c.x, getTerrainHeight(c.x, c.z), c.z);
+  let baseX = 0, baseY = 0, baseZ = 0;
+  let targetX = 0, targetZ = 0;
+  let dropT = -1;
+  let dropImpacted = false;
+  let dropKind = 0; // 1 construction, 2 finished
+  let groundRippleT = -1;
+  const DROP_FALL = 0.14;
+  const DROP_TIME = 0.46;
+
+  function writeTransform(height = 0, sy = 1) {
+    const sxz = 1 + (1 - sy) * 0.55;
+    baseY = getTerrainHeight(baseX, baseZ);
+    camp.root.position.set(baseX, baseY + height, baseZ);
     camp.root.rotation.y = 0.15;
-    camp.root.updateMatrix();
-    scaffold.position.copy(camp.root.position);
-    scaffold.updateMatrix();
+    camp.root.scale.set(sxz, sy, sxz);
+    scaffold.position.set(baseX, baseY + height, baseZ);
+    scaffold.scale.set(sxz, sy, sxz);
+    overlay.position.set(baseX, 0, baseZ);
+  }
+
+  function placeModel(ox, oz) {
+    baseX = targetX = ox + fw * 0.5;
+    baseZ = targetZ = oz + fh * 0.5;
+    dropT = -1;
+    writeTransform();
+  }
+
+  function startDrop(kind) {
+    dropT = 0;
+    dropKind = kind;
+    dropImpacted = false;
+    writeTransform(1.15, 1.04);
   }
 
   function save() {
@@ -300,6 +381,33 @@ export async function createBuildingSystem(opts) {
     promptEl.hidden = !on;
   }
 
+  function soundLevel() {
+    const tx = opts.camState ? opts.camState.target.x : camera.position.x - 37;
+    const tz = opts.camState ? opts.camState.target.z : camera.position.z - 37;
+    const dx = tx - baseX, dz = tz - baseZ;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    const zoom = camera.zoom || 1;
+    const distanceFade = 1 / (1 + (dist * dist) / 100);
+    const zoomFade = Math.max(0.18, Math.min(1, 0.25 + (zoom - 0.6) / 2.2));
+    return distanceFade * zoomFade;
+  }
+
+  const neighbours = createBuildingNeighbours({
+    scene, getTerrainHeight, blockers, renderer,
+    onPropImpact(x, y, z) {
+      impactFX.burst(x, y, z, 0.38, 0.38, 0.35);
+      audio.play('wood-thunk', 0.38 * (0.35 + 0.65 * soundLevel()), 1.28);
+    },
+  });
+
+  function growNeighbours(instant) {
+    const spec = levelDef('camp', state.level);
+    neighbours.complete({
+      id: 'camp', type: 'camp', x: state.ox + fw * 0.5, z: state.oz + fh * 0.5,
+      footprint: spec.footprint || def.footprint,
+    }, spec.onComplete || def.onComplete, instant);
+  }
+
   function enterPlacement(fromMove) {
     state.moving = !!fromMove;
     state.prevOx = state.ox;
@@ -307,13 +415,17 @@ export async function createBuildingSystem(opts) {
     state.mode = 'placing';
     state.selected = false;
     cardEl.hidden = true;
+    neighbours.hide('camp', true);
+    impactFX.clear();
+    groundRippleT = -1;
+    if (groundImpact) groundImpact.value.w = -1;
     timerEl.hidden = true;
     showPrompt(false);
     actionsEl.hidden = false;
     overlay.visible = true;
     scaffold.visible = false;
     camp.root.visible = true;
-    setGhostLook(true, 0.5);
+    setGhostLook(true, 0.7, true);
     setFireVisible(false);
     placeModel(state.ox, state.oz);
     refreshOverlay();
@@ -330,6 +442,7 @@ export async function createBuildingSystem(opts) {
       state.moving = false;
       finishVisual(true);
       state.mode = 'done';
+      growNeighbours(true);
       return;
     }
     camp.root.visible = false;
@@ -343,7 +456,7 @@ export async function createBuildingSystem(opts) {
     camp.root.visible = true;
     scaffold.visible = false;
     setGhostLook(false);
-    setFireVisible(true);
+    setFireVisible(lit);
     placeModel(state.ox, state.oz);
     state.fireLit = lit ? 1 : 0;
     camp.fireLight.intensity = lit ? 2.7 : 0;
@@ -364,6 +477,7 @@ export async function createBuildingSystem(opts) {
     setFireVisible(false);
     placeModel(state.ox, state.oz);
     timerEl.hidden = false;
+    startDrop(1);
     save();
     renderer.shadowMap.needsUpdate = true;
   }
@@ -372,14 +486,22 @@ export async function createBuildingSystem(opts) {
     state.mode = 'done';
     timerEl.hidden = true;
     finishVisual(false);
-    state.fireLit = 0;
-    dustT = 0;
-    const c = centerOf(state.ox, state.oz);
-    for (let i = 0; i < dust.length; i++) {
-      dust[i].mesh.visible = true;
-      dust[i].mesh.position.set(c.x + dust[i].ox, 0.25, c.z + dust[i].oz);
-    }
+    startDrop(2);
     save();
+  }
+
+  function land() {
+    impactFX.burst(baseX, baseY, baseZ, fw * 0.5, fh * 0.5, dropKind === 2 ? 1 : 0.8);
+    groundRippleT = 0;
+    if (groundImpact) groundImpact.value.set(baseX, baseZ, Math.max(fw, fh) * 0.5, 0);
+    audio.play('wood-thunk', 0.85 * (0.3 + 0.7 * soundLevel()), dropKind === 2 ? 0.92 : 1.06);
+    if (dropKind === 2) {
+      setFireVisible(true);
+      audio.play('fire-ignite', 0.62 * (0.3 + 0.7 * soundLevel()));
+      growNeighbours(false);
+    }
+    if (dropKind === 3) growNeighbours(false);
+    renderer.shadowMap.needsUpdate = true;
   }
 
   function confirmPlacement() {
@@ -390,6 +512,7 @@ export async function createBuildingSystem(opts) {
       actionsEl.hidden = true;
       overlay.visible = false;
       finishVisual(true);
+      startDrop(3);
       save();
       return;
     }
@@ -435,7 +558,8 @@ export async function createBuildingSystem(opts) {
     if (ox === state.ox && oz === state.oz) return;
     state.ox = ox;
     state.oz = oz;
-    placeModel(ox, oz);
+    targetX = ox + fw * 0.5;
+    targetZ = oz + fh * 0.5;
     refreshOverlay();
   }
 
@@ -497,69 +621,123 @@ export async function createBuildingSystem(opts) {
     document.getElementById('campMove').hidden = state.mode !== 'done';
   }
 
-  function worldToScreen(x, y, z) {
+  const uiRect = { left: 0, top: 0, width: 1, height: 1 };
+  const screen = { x: 0, y: 0 };
+  function refreshRect() {
+    const r = canvas.getBoundingClientRect();
+    uiRect.left = r.left; uiRect.top = r.top; uiRect.width = r.width; uiRect.height = r.height;
+  }
+  refreshRect();
+  window.addEventListener('resize', refreshRect);
+  if (window.ResizeObserver) new ResizeObserver(refreshRect).observe(canvas);
+
+  const elements = [actionsEl, timerEl, cardEl];
+  const lastX = new Int32Array(3).fill(-99999);
+  const lastY = new Int32Array(3).fill(-99999);
+  function positionUI(index, x, y, z) {
     proj.set(x, y, z).project(camera);
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: (proj.x * 0.5 + 0.5) * rect.width + rect.left,
-      y: (-proj.y * 0.5 + 0.5) * rect.height + rect.top,
-    };
+    screen.x = Math.round((proj.x * 0.5 + 0.5) * uiRect.width + uiRect.left);
+    screen.y = Math.round((-proj.y * 0.5 + 0.5) * uiRect.height + uiRect.top);
+    if (screen.x !== lastX[index] || screen.y !== lastY[index]) {
+      lastX[index] = screen.x; lastY[index] = screen.y;
+      elements[index].style.transform = 'translate(' + screen.x + 'px,' + screen.y + 'px)';
+    }
   }
 
-  let lastTimerLabel = '';
+  function updateDrop(dt) {
+    if (dropT < 0) return;
+    dropT += dt;
+    const t = dropT;
+    if (t < DROP_FALL) {
+      const f = t / DROP_FALL;
+      writeTransform(1.15 * (1 - f * f), 1.04 + 0.09 * f);
+      return;
+    }
+    if (!dropImpacted) {
+      dropImpacted = true;
+      land();
+    }
+    if (t >= DROP_TIME) {
+      dropT = -1;
+      writeTransform();
+      audio.play('wood-creak', 0.42 * (0.3 + 0.7 * soundLevel()));
+      renderer.shadowMap.needsUpdate = true;
+      return;
+    }
+    const u = t - DROP_FALL;
+    let h = 0, sy = 1;
+    if (u < 0.055) {
+      sy = 1.13 + (0.80 - 1.13) * (u / 0.055);
+    } else if (u < 0.16) {
+      const f = (u - 0.055) / 0.105;
+      const e = f * f * (3 - 2 * f);
+      sy = 0.80 + (1.045 - 0.80) * e;
+      h = 0.13 * Math.sin(f * Math.PI * 0.5);
+    } else {
+      const f = (u - 0.16) / (DROP_TIME - DROP_FALL - 0.16);
+      sy = 1 + 0.045 * Math.cos(f * Math.PI * 1.5) * (1 - f);
+      h = 0.13 * Math.max(0, Math.cos(f * Math.PI * 0.5)) * (1 - f) * (1 - f);
+    }
+    writeTransform(h, sy);
+  }
+
+  let lastTimerSecond = -1;
+  let lastProgress = -1;
+  const smoke = camp.smoke || [];
   function update(time, dt) {
+    ghostTime.value = time;
     if (state.mode === 'building') {
       const spec = levelDef('camp', state.level);
       const remain = Math.max(0, (state.finishAt - Date.now()) / 1000);
-      const label = Math.ceil(remain) + 's';
-      if (label !== lastTimerLabel) {
-        timerText.textContent = label;
-        lastTimerLabel = label;
+      const seconds = Math.ceil(remain);
+      if (seconds !== lastTimerSecond) {
+        timerText.textContent = TIMER_LABELS[seconds] || (seconds + 's');
+        lastTimerSecond = seconds;
       }
-      const p = 1 - remain / spec.buildTime;
-      barFill.style.width = Math.round(Math.max(0, Math.min(1, p)) * 100) + '%';
+      const progress = Math.round(Math.max(0, Math.min(1, 1 - remain / spec.buildTime)) * 100);
+      if (progress !== lastProgress) {
+        barFill.style.width = progress + '%';
+        lastProgress = progress;
+      }
       if (remain <= 0) completeConstruction();
     }
 
-    if (state.mode === 'done' && state.fireLit < 1) {
+    if (state.mode === 'placing' && (baseX !== targetX || baseZ !== targetZ)) {
+      const ease = 1 - Math.exp(-22 * dt);
+      baseX += (targetX - baseX) * ease;
+      baseZ += (targetZ - baseZ) * ease;
+      if (Math.abs(targetX - baseX) < 0.002 && Math.abs(targetZ - baseZ) < 0.002) {
+        baseX = targetX;
+        baseZ = targetZ;
+      }
+      writeTransform();
+    }
+
+    updateDrop(dt);
+    if (state.mode === 'done' && state.fireLit < 1 && !(dropT >= 0 && !dropImpacted)) {
       state.fireLit = Math.min(1, state.fireLit + dt * 1.4);
     }
-
-    if (dustT >= 0) {
-      dustT += dt;
-      const k = dustT / 0.9;
-      for (let i = 0; i < dust.length; i++) {
-        const m = dust[i].mesh;
-        if (k >= 1) {
-          m.visible = false;
-          continue;
-        }
-        m.position.y = 0.2 + k * 0.7;
-        const s = 0.6 + k * 1.6;
-        m.scale.set(s, s * 0.7, s);
-        m.material.opacity = 0.55 * (1 - k);
-      }
-      if (k >= 1) dustT = -1;
+    impactFX.update(dt);
+    neighbours.update(dt);
+    if (groundRippleT >= 0) {
+      groundRippleT += dt;
+      if (groundRippleT >= 0.85) groundRippleT = -1;
+      if (groundImpact) groundImpact.value.w = groundRippleT < 0 ? -1 : groundRippleT / 0.85;
     }
 
-    const c = centerOf(state.ox, state.oz);
-    if (state.mode === 'placing') {
-      const s = worldToScreen(c.x, 0.2, c.z + fh * 0.55);
-      actionsEl.style.transform = 'translate(' + Math.round(s.x) + 'px,' + Math.round(s.y) + 'px)';
-    }
-    if (state.mode === 'building') {
-      const s = worldToScreen(c.x, 2.6, c.z);
-      timerEl.style.transform = 'translate(' + Math.round(s.x) + 'px,' + Math.round(s.y) + 'px)';
-    }
-    if (state.selected && !cardEl.hidden) {
-      const s = worldToScreen(c.x, 0.1, c.z + fh * 0.62);
-      cardEl.style.transform = 'translate(' + Math.round(s.x) + 'px,' + Math.round(s.y) + 'px)';
-    }
+    if (state.mode === 'placing') positionUI(0, baseX, 0.2, baseZ + fh * 0.55);
+    if (state.mode === 'building') positionUI(1, baseX, 2.6, baseZ);
+    if (state.selected && !cardEl.hidden) positionUI(2, baseX, 0.1, baseZ + fh * 0.62);
 
-    if (camp.root.visible && (state.mode === 'done')) {
+    const fireOn = camp.root.visible && state.mode === 'done' && !(dropKind === 2 && dropT >= 0 && !dropImpacted);
+    if (fireOn) {
       camp.update(time, camera);
-      if (state.fireLit < 1) camp.fireLight.intensity *= state.fireLit;
+      if (state.fireLit < 1) {
+        camp.fireLight.intensity *= state.fireLit;
+        for (let i = 0; i < smoke.length; i++) smoke[i].material.opacity *= state.fireLit;
+      }
     }
+    audio.setFire(fireOn ? 0.30 * state.fireLit * soundLevel() : 0, dt);
   }
 
   // Restore
@@ -582,6 +760,7 @@ export async function createBuildingSystem(opts) {
       state.mode = 'done';
       showPrompt(false);
       finishVisual(true);
+      growNeighbours(true);
       if (saved.state === 'building') save();
     }
   } else {
@@ -589,13 +768,12 @@ export async function createBuildingSystem(opts) {
   }
 
   function keepDynamic() {
-    scene.traverse((o) => {
-      if (o === camp.root || o === overlay || o === scaffold) o.matrixAutoUpdate = true;
-    });
     camp.root.traverse((o) => { o.matrixAutoUpdate = true; });
     scaffold.traverse((o) => { o.matrixAutoUpdate = true; });
     overlay.matrixAutoUpdate = true;
-    for (let i = 0; i < dust.length; i++) dust[i].mesh.matrixAutoUpdate = true;
+    // Dynamic neighbour groups are created after the initial freeze.
+    neighbours.root.traverse((o) => { o.matrixAutoUpdate = true; });
+    impactFX.mesh.matrixAutoUpdate = true;
   }
 
   return {
@@ -609,6 +787,14 @@ export async function createBuildingSystem(opts) {
     selectCamp,
     isPlacing: () => state.mode === 'placing',
     mode: () => state.mode,
+    neighbours,
+    audio,
     debug: state,
+    effects: {
+      impact: impactFX.mesh,
+      camp: camp.root,
+      overlay,
+      ghostColor,
+    },
   };
 }

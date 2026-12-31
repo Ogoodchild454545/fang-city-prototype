@@ -1282,5 +1282,5 @@ export async function buildStarterCamp({ sharedUniforms, getTerrainHeight, water
     }
   }
 
-  return { root, update, fireLight };
+  return { root, update, fireLight, smoke };
 }
