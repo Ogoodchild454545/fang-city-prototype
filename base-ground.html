@@ -53,12 +53,18 @@
   }
   .badge span { color: var(--accent); }
   .fps {
-    display: none;
-    border-radius: 999px; padding: 4px 9px;
-    font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums;
-    color: #1f5c35; white-space: nowrap;
+    position: fixed; bottom: var(--sab); right: var(--sar); z-index: 11;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+    border-radius: 11px; padding: 5px 10px;
+    background: var(--cream-hi);
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    font-size: 12px; line-height: 1.25; font-weight: 600; font-variant-numeric: tabular-nums;
+    color: var(--ink); white-space: nowrap; pointer-events: none;
   }
-  .fps.show { display: flex; }
+  .fps .fps-res { white-space: pre-line; font-size: 11px; font-weight: 500; color: var(--ink-muted); }
+  @media (max-width: 760px) {
+    .fps { top: calc(var(--sat) + 40px); bottom: auto; left: var(--sal); right: auto; }
+  }
   .btn {
     appearance: none;
     border: 1px solid rgba(28, 32, 38, 0.14);
@@ -147,7 +153,6 @@
 <div class="hud-top">
   <div class="hud-tl">
     <div class="pill badge">Fang City · <span>Base Map</span></div>
-    <div class="pill fps" id="fps">-- FPS</div>
   </div>
   <div class="hud-tr">
     <div class="pill" id="viewPill">
@@ -169,6 +174,8 @@
   </div>
   <button class="obs-card-x" id="obsClose" title="Dismiss">×</button>
 </div>
+
+<div class="pill fps" id="fps"><span id="fpsRate">-- FPS</span><span class="fps-res" id="fpsRes"></span></div>
 
 <div class="hud-bl" id="caption"><b>Stage 2 Obstacles</b> · Drag to pan · Pinch to zoom · Tap obstacle to inspect</div>
 
@@ -2191,8 +2198,62 @@ loadAllTextures().then(async (tex) => {
 });
 
 const fpsEl = document.getElementById('fps');
-const showFps = new URLSearchParams(window.location.search).get('fps') === '1';
-if (showFps) fpsEl.classList.add('show');
+const fpsRateEl = document.getElementById('fpsRate');
+const fpsResEl = document.getElementById('fpsRes');
+const showFps = new URLSearchParams(window.location.search).get('fps') !== '0';
+if (!showFps) fpsEl.style.display = 'none';
+const FPS_WINDOW_MS = 5000;
+const fpsTimes = new Float64Array(2048);
+const fpsDeltas = new Float64Array(2048);
+const fpsSorted = new Float64Array(2048);
+let fpsHead = 0, fpsCount = 0, fpsPrev = 0;
+
+document.addEventListener('visibilitychange', () => {
+  fpsHead = 0; fpsCount = 0; fpsPrev = 0;
+});
+
+function recordFpsFrame(now) {
+  if (!ready || document.hidden) return;
+  if (fpsPrev > 0) {
+    fpsTimes[fpsHead] = now;
+    fpsDeltas[fpsHead] = Math.max(0.001, now - fpsPrev);
+    fpsHead = (fpsHead + 1) % fpsTimes.length;
+    fpsCount = Math.min(fpsCount + 1, fpsTimes.length);
+  }
+  fpsPrev = now;
+}
+
+function updateFpsDisplay(now) {
+  let n = 0;
+  for (let i = 0; i < fpsCount; i++) {
+    const idx = (fpsHead - 1 - i + fpsTimes.length) % fpsTimes.length;
+    if (now - fpsTimes[idx] > FPS_WINDOW_MS) break;
+    fpsSorted[n++] = fpsDeltas[idx];
+  }
+  let lowText = '--';
+  if (n > 0) {
+    // 1% low: average duration of the slowest 1% of frames in the last 5 seconds.
+    const slowest = Math.max(1, Math.ceil(n * 0.01));
+    const recent = fpsSorted.subarray(0, n);
+    recent.sort();
+    let sum = 0;
+    for (let i = n - slowest; i < n; i++) sum += recent[i];
+    const lowFps = 1000 / (sum / slowest);
+    lowText = lowFps < 10 ? lowFps.toFixed(1) : String(Math.round(lowFps));
+  }
+  const measuredFps = (frames * 1000) / (now - lastFpsTime);
+  const fpsText = measuredFps < 10 ? measuredFps.toFixed(1) : String(currentFps);
+  const rate = `${fpsText} FPS · 1% low ${lowText}`;
+  const dpr = renderer.getPixelRatio();
+  const rw = Math.floor(composer.readBuffer.width);
+  const rh = Math.floor(composer.readBuffer.height);
+  let res = `${canvas.width}×${canvas.height} · DPR ${Number(dpr.toFixed(2))}`;
+  if (Math.abs(rw - canvas.width) > 1 || Math.abs(rh - canvas.height) > 1) {
+    res = `${rw}×${rh} scene` + '\n' + `${canvas.width}×${canvas.height} output · DPR ${Number(dpr.toFixed(2))}`;
+  }
+  if (fpsRateEl.textContent !== rate) fpsRateEl.textContent = rate;
+  if (fpsResEl.textContent !== res) fpsResEl.textContent = res;
+}
 let frames = 0, lastFpsTime = performance.now(), currentFps = 0;
 let qualityTier = 2;
 let reflInterval = 2;
@@ -2286,10 +2347,11 @@ function animate() {
 
   frames++;
   const now = performance.now();
+  if (showFps) recordFpsFrame(now);
   if (now - lastFpsTime >= 500) {
     currentFps = Math.round((frames * 1000) / (now - lastFpsTime));
     window.__fps = currentFps;
-    if (showFps) fpsEl.textContent = currentFps + ' FPS';
+    if (showFps && ready) updateFpsDisplay(now);
     if (ready && now - startTimeMs > 3500 && currentFps >= 6) {
       if (qualityTier === 2 && currentFps < 26) {
         lowFpsStreak++;
