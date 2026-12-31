@@ -186,11 +186,11 @@
       "name": "Starter Camp",
       "file": "starter-camp/starter-camp.glb",
       "footprint": [
-        3,
-        3
+        4,
+        4
       ],
-      "tris": 7317,
-      "sizeBytes": 751176,
+      "tris": 9296,
+      "sizeBytes": 910328,
       "textures": "1536x1536 WebP embedded (Albedo, Normal, ORM)",
       "role": "home-base level 1",
       "upgradeStage": 1,

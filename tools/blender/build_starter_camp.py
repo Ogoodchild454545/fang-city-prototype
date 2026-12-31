@@ -66,10 +66,10 @@ def rope_along(name, pts, radius, mat):
 
 # Lean-to tarp. Back ridge is high, front lip is low, cloth sags and holds rain.
 # Front faces -Y, the side the beauty camera and the game camera see.
-RIDGE_L = Vector((-1.22, 1.05, 1.78))
-RIDGE_R = Vector((1.16, 1.12, 1.62))
-FRONT_L = Vector((-1.30, -0.42, 0.92))
-FRONT_R = Vector((1.24, -0.55, 0.78))
+RIDGE_L = Vector((-1.22, 1.05, 1.98))
+RIDGE_R = Vector((1.16, 1.12, 1.84))
+FRONT_L = Vector((-1.30, -0.28, 1.22))
+FRONT_R = Vector((1.24, -0.40, 1.08))
 
 
 def tarp_point(u, v):
@@ -80,9 +80,19 @@ def tarp_point(u, v):
     sag = math.sin(u * math.pi) * math.sin(v * math.pi)
     p.z -= 0.28 * sag
     p.z -= 0.16 * math.sin(u * math.pi) * math.sin(v * math.pi) * (0.4 + v)
-    # Small wrinkles
-    p.z += 0.018 * math.sin(u * 18.0 + v * 7.0) * math.sin(v * math.pi)
-    p.x += 0.012 * math.sin(v * 14.0 + u * 5.0)
+    corners = ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (0.0, 0.55), (1.0, 0.48))
+    crease = 0.0
+    for cu, cv in corners:
+        du, dv = u - cu, v - cv
+        dist = math.hypot(du, dv)
+        ang = math.atan2(dv, du)
+        spoke = math.cos(ang * 3.0 + dist * 9.0)
+        crease += math.exp(-dist * 1.6) * spoke
+    p.z += 0.016 * crease * math.sin(u * math.pi) * math.sin(v * math.pi + 0.2)
+    edge = min(u, 1.0 - u, v, 1.0 - v)
+    if edge < 0.045:
+        p.z += 0.012 * math.sin(u * 47.0 + v * 31.0)
+        p.x += 0.010 * math.sin(v * 39.0)
     return p
 
 
@@ -217,21 +227,13 @@ def make_fire_barrel(name, loc, mat_body, mat_rim):
     body.location = loc
     objs.append(body)
 
-    # Cut a ragged opening in the front so the fire is visible from the game camera.
-    # Done by deleting a few front faces and leaving the rim.
-    bm = bmesh.new()
-    bm.from_mesh(body.data)
-    bm.faces.ensure_lookup_table()
-    kill = []
-    for f in bm.faces:
-        c = f.calc_center_median()
-        jag = 0.03 * math.sin(c.z * 28.0) + 0.02 * math.sin(c.x * 19.0)
-        if c.y < -0.15 and 0.26 < c.z < 0.74 + jag and abs(c.x) < 0.19 + jag:
-            kill.append(f)
-    if kill:
-        bmesh.ops.delete(bm, geom=kill, context='FACES')
-    bm.to_mesh(body.data)
-    bm.free()
+    for i, a in enumerate((0.4, 1.3, 2.2, 3.2, 4.3, 5.3)):
+        hx = loc[0] + math.cos(a) * 0.262
+        hy = loc[1] + math.sin(a) * 0.262
+        hole = kc.make_cyl(name + f'_hole{i}', 0.028, 0.028, 0.018, segs=8,
+                           loc=(hx, hy, loc[2] + 0.16),
+                           rot=(math.pi * 0.5, 0, a + math.pi * 0.5), mat=mat_rim)
+        objs.append(hole)
 
     # Two iron straps / rim already in profile. Add a grate bar across the mouth for the kettle.
     bar = kc.make_cyl(name + '_grate', 0.012, 0.012, 0.50, segs=6,
@@ -299,10 +301,14 @@ def make_bedroll(name, loc, rot_z, mat):
     obj.location = loc
     obj.rotation_euler = (0, 0, rot_z)
     objs.append(obj)
-    # Strap
-    strap = kc.make_box(name + '_strap', (0.045, 0.34, 0.012), loc=(loc[0] + 0.18, loc[1], loc[2] + 0.24),
-                        rot=(0, 0, rot_z), bevel=0.003, mat=mat)
-    objs.append(strap)
+    for sx in (-0.22, 0.24):
+        strap = kc.make_torus(name + '_strap', 0.155, 0.012, 12, 6,
+                              loc=(loc[0] + sx, loc[1], loc[2] + 0.12),
+                              rot=(0, math.pi * 0.5, rot_z), mat=mat)
+        objs.append(strap)
+    blanket = kc.make_box(name + '_blanket', (0.42, 0.30, 0.045), loc=(loc[0] - 0.05, loc[1] + 0.02, loc[2] + 0.24),
+                          rot=(0.05, 0.02, rot_z + 0.15), bevel=0.012, mat=mat)
+    objs.append(blanket)
     return objs
 
 
@@ -316,6 +322,16 @@ def build_geometry():
 
     objs.append(make_tarp(mats['CAMP_TARP']))
     objs.append(make_pool(mats['POOL_WATER']))
+    for gi, (gu, gv) in enumerate(((0.02, 0.02), (0.98, 0.02), (0.02, 0.98), (0.98, 0.98), (0.02, 0.55), (0.98, 0.48), (0.5, 0.02))):
+        gp = tarp_point(gu, gv)
+        objs.append(kc.make_torus(f'grommet_{gi}', 0.028, 0.008, 10, 6, loc=(gp.x, gp.y, gp.z + 0.012), mat=mats['GALV_STEEL']))
+    patch_c = tarp_point(0.28, 0.38)
+    objs.append(kc.make_box('tarp_patch', (0.28, 0.22, 0.012), loc=(patch_c.x, patch_c.y, patch_c.z + 0.014), rot=(0.35, -0.18, 0.4), bevel=0.004, mat=mats['CAMP_TARP']))
+    tear_c = tarp_point(0.72, 0.78)
+    objs.append(kc.make_box('tarp_tear', (0.16, 0.07, 0.008), loc=(tear_c.x, tear_c.y - 0.02, tear_c.z - 0.01), rot=(0.9, 0.2, -0.3), bevel=0.002, mat=mats['CAMP_TARP']))
+    drip_c = tarp_point(0.52, 0.96)
+    objs.append(kc.make_cyl('drip', 0.012, 0.004, 0.07, segs=6, loc=(drip_c.x, drip_c.y, drip_c.z - 0.05), mat=mats['POOL_WATER']))
+    objs.append(kc.make_cyl('drip2', 0.010, 0.006, 0.035, segs=6, loc=(drip_c.x + 0.04, drip_c.y + 0.02, drip_c.z - 0.09), mat=mats['POOL_WATER']))
 
     # Supports: tall pole at back-left, broken fence post at back-right
     objs.extend(make_post('pole', (-1.18, 1.02, 0.0), 1.92, 0.045, mats['WOOD_PLANK'], broken=False, lean=(0.03, -0.02)))
@@ -330,7 +346,7 @@ def build_geometry():
     # Fire barrel, slightly toward the open front
     barrel_loc = (0.22, -0.62, 0.0)
     objs.extend(make_fire_barrel('fire_barrel', barrel_loc, mats['RUST_STEEL'], mats['GALV_STEEL']))
-    objs.extend(make_kettle('kettle', (barrel_loc[0] - 0.02, barrel_loc[1] + 0.01, 0.86), mats['ENAMEL'], mats['GALV_STEEL']))
+    objs.extend(make_kettle('kettle', (barrel_loc[0] + 0.16, barrel_loc[1] + 0.08, 0.86), mats['ENAMEL'], mats['GALV_STEEL']))
 
     # Bedroll on the left pallet
     objs.extend(make_bedroll('bedroll', (-0.78, -0.62, 0.12), 0.10, mats['SLEEP_BAG']))
@@ -373,12 +389,48 @@ def build_geometry():
     objs.append(kc.make_weed_clump('w1', loc=(-1.28, 1.22, 0.0), scale=0.7, blades=6, seed=81, mat=mats['MOSS_WEED']))
     objs.append(kc.make_weed_clump('w2', loc=(1.32, -1.15, 0.0), scale=0.65, blades=6, seed=82, mat=mats['MOSS_WEED']))
 
+    objs.append(kc.make_cyl('tin_cup', 0.038, 0.034, 0.07, segs=10, loc=(-0.42, -1.05, 0.035), mat=mats['GALV_STEEL']))
+    objs.append(kc.make_cyl('tin_food', 0.042, 0.042, 0.09, segs=10, loc=(0.72, -1.12, 0.045), mat=mats['RUST_STEEL']))
+    objs.append(kc.make_cyl('tin_food2', 0.038, 0.038, 0.08, segs=10, loc=(0.82, -1.05, 0.04), rot=(0, 0, 0.4), mat=mats['GALV_STEEL']))
+    objs.append(kc.make_cyl('lantern_base', 0.055, 0.06, 0.03, segs=8, loc=(-1.15, -0.95, 0.015), mat=mats['RUST_STEEL']))
+    objs.append(kc.make_cyl('lantern_glass', 0.042, 0.038, 0.12, segs=8, loc=(-1.15, -0.95, 0.09), mat=mats['ENAMEL']))
+    objs.append(kc.make_cyl('lantern_top', 0.05, 0.03, 0.035, segs=8, loc=(-1.15, -0.95, 0.165), mat=mats['RUST_STEEL']))
+    objs.append(kc.make_torus('lantern_handle', 0.035, 0.006, 8, 5, loc=(-1.15, -0.95, 0.20), rot=(math.pi * 0.5, 0, 0), mat=mats['GALV_STEEL']))
+    objs.append(kc.make_box('map', (0.28, 0.20, 0.006), loc=(0.55, -1.18, 0.004), rot=(0, 0, -0.25), mat=mats['SIGN_CREAM']))
+    objs.append(kc.make_cyl('map_stone', 0.045, 0.038, 0.035, segs=7, loc=(0.58, -1.16, 0.02), mat=mats['CONCRETE']))
+
+    bpy.context.view_layer.update()
+    for o in objs:
+        if o is None:
+            continue
+        o.location *= 1.25
+        o.scale *= 1.25
     return kc.join_and_unwrap(objs, 'starter_camp', island_margin=0.0035, angle_deg=62.0)
+
+
+def make_smoke_image():
+    import numpy as np
+    size = 128
+    img = bpy.data.images.new('fx_smoke_soft', size, size, alpha=True)
+    yy, xx = np.mgrid[0:size, 0:size]
+    dx = (xx - 63.5) / 63.5
+    dy = (yy - 63.5) / 63.5
+    r = np.sqrt(dx * dx + dy * dy)
+    alpha = np.clip(1.0 - r, 0.0, 1.0) ** 1.7
+    noise = 0.82 + 0.18 * np.sin(dx * 9.0 + dy * 4.0) * np.cos(dy * 7.0 - dx * 3.0)
+    alpha *= noise
+    px = np.zeros((size, size, 4), dtype=np.float32)
+    px[:, :, 0] = 0.72
+    px[:, :, 1] = 0.73
+    px[:, :, 2] = 0.74
+    px[:, :, 3] = alpha
+    img.pixels = px.reshape(-1)
+    img.pack()
+    return img
 
 
 def build_fx():
     """Fire, embers and smoke are separate so they can glow without baking."""
-    # Remove previous fx if re-running
     for o in list(bpy.data.objects):
         if o.name.startswith('fx_'):
             bpy.data.objects.remove(o, do_unlink=True)
@@ -398,57 +450,96 @@ def build_fx():
     flame_mat = emissive('FX_Flame', (1.0, 0.42, 0.08), 6.0)
     ember_mat = emissive('FX_Ember', (1.0, 0.22, 0.04), 3.5)
     core_mat = emissive('FX_Core', (1.0, 0.78, 0.32), 9.0)
+    hole_mat = emissive('FX_Hole', (1.0, 0.32, 0.05), 4.0)
 
-    bx, by = 0.22, -0.62
+    S = 1.25
+    bx, by = 0.22 * S, -0.62 * S
     flames = []
     specs = [
-        (0.00, 0.00, 0.055, 0.28, core_mat),
-        (0.05, -0.02, 0.040, 0.22, flame_mat),
-        (-0.05, 0.03, 0.038, 0.20, flame_mat),
-        (0.02, 0.05, 0.032, 0.16, flame_mat),
-        (-0.03, -0.04, 0.030, 0.15, ember_mat),
+        (0.00, 0.00, 0.06, 0.34, core_mat),
+        (0.06, -0.02, 0.045, 0.28, flame_mat),
+        (-0.05, 0.03, 0.042, 0.26, flame_mat),
+        (0.02, 0.05, 0.036, 0.22, flame_mat),
+        (-0.03, -0.05, 0.032, 0.18, flame_mat),
     ]
+    rim = 0.84 * S
     for i, (ox, oy, r, h, mat) in enumerate(specs):
         bm = bmesh.new()
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=7, radius1=r, radius2=0.004, depth=h)
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=7, radius1=r * S, radius2=0.004, depth=h * S)
         obj = mesh_obj(f'fx_flame_{i}', bm, mat, smooth=True)
-        obj.location = (bx + ox, by + oy, 0.62 + h * 0.45)
-        obj.rotation_euler = (0.08 * (i - 2), 0.05 * (i % 3 - 1), i)
+        obj.location = (bx + ox * S, by + oy * S, rim - 0.04 * S + h * S * 0.42)
+        obj.rotation_euler = (0.12 * (i - 2), 0.08 * (i % 3 - 1), i)
         flames.append(obj)
 
-    # Embers in the barrel mouth
-    for i in range(7):
-        a = i * 0.9
+    for i in range(8):
+        a = i * 0.8
         bm = bmesh.new()
-        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.018 + 0.006 * (i % 3))
+        bmesh.ops.create_icosphere(bm, subdivisions=1, radius=(0.018 + 0.006 * (i % 3)) * S)
         obj = mesh_obj(f'fx_ember_{i}', bm, ember_mat, smooth=True)
-        obj.location = (bx + math.cos(a) * 0.11, by + math.sin(a) * 0.10, 0.58 + 0.02 * (i % 2))
+        obj.location = (bx + math.cos(a) * 0.12 * S, by + math.sin(a) * 0.11 * S, rim - 0.02 * S)
         flames.append(obj)
 
-    # Smoke wisp: thin curved ribbon drifting up and out of the open front.
+    for i, a in enumerate((0.4, 1.3, 2.2, 3.2, 4.3, 5.3)):
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=0.022 * S, radius2=0.022 * S, depth=0.012 * S)
+        obj = mesh_obj(f'fx_hole_{i}', bm, hole_mat, smooth=True)
+        obj.location = (bx + math.cos(a) * 0.275 * S, by + math.sin(a) * 0.275 * S, 0.16 * S)
+        obj.rotation_euler = (math.pi * 0.5, 0, a + math.pi * 0.5)
+        flames.append(obj)
+
+    smoke_img = make_smoke_image()
     smoke_mat = bpy.data.materials.new('FX_Smoke')
     smoke_mat.use_nodes = True
     smoke_mat.blend_method = 'BLEND'
-    bsdf = smoke_mat.node_tree.nodes.get('Principled BSDF')
-    bsdf.inputs['Base Color'].default_value = (0.62, 0.63, 0.64, 1)
-    bsdf.inputs['Alpha'].default_value = 0.32
+    nt = smoke_mat.node_tree
+    bsdf = nt.nodes.get('Principled BSDF')
+    tex = nt.nodes.new('ShaderNodeTexImage')
+    tex.image = smoke_img
+    nt.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
+    nt.links.new(tex.outputs['Alpha'], bsdf.inputs['Alpha'])
     bsdf.inputs['Roughness'].default_value = 1.0
+
+    for i, (ox, oy, z, size) in enumerate([
+        (0.00, -0.02, 1.18, 0.28),
+        (0.05, -0.10, 1.42, 0.40),
+        (-0.02, -0.20, 1.68, 0.52),
+        (0.06, -0.32, 1.96, 0.64),
+    ]):
+        bm = bmesh.new()
+        h = size * 0.5 * S
+        verts = [
+            bm.verts.new((-h, 0, -h)),
+            bm.verts.new((h, 0, -h)),
+            bm.verts.new((h, 0, h)),
+            bm.verts.new((-h, 0, h)),
+        ]
+        bm.faces.new(verts)
+        bm.faces.ensure_lookup_table()
+        uv = bm.loops.layers.uv.new()
+        uvs = [(0, 0), (1, 0), (1, 1), (0, 1)]
+        for loop, co in zip(bm.faces[0].loops, uvs):
+            loop[uv].uv = co
+        obj = mesh_obj(f'fx_smoke_{i}', bm, smoke_mat, smooth=False)
+        obj.location = (bx + ox * S, by + oy * S, z * S)
+        flames.append(obj)
+
+    # faint steam above the kettle
     bm = bmesh.new()
-    n = 14
-    left = []
-    right = []
-    for i in range(n + 1):
-        t = i / n
-        x = bx + 0.04 * math.sin(t * 5.0) + 0.10 * t
-        y = by - 0.02 - 0.55 * t * t
-        z = 0.98 + 0.95 * t
-        w = 0.008 + 0.022 * t
-        left.append(bm.verts.new((x - w, y, z)))
-        right.append(bm.verts.new((x + w, y + 0.01, z)))
-    for i in range(n):
-        bm.faces.new((left[i], right[i], right[i + 1], left[i + 1]))
-    obj = mesh_obj('fx_smoke_0', bm, smoke_mat, smooth=True)
-    flames.append(obj)
+    h = 0.10 * S
+    verts = [
+        bm.verts.new((-h, 0, -h)),
+        bm.verts.new((h, 0, -h)),
+        bm.verts.new((h, 0, h)),
+        bm.verts.new((-h, 0, h)),
+    ]
+    bm.faces.new(verts)
+    bm.faces.ensure_lookup_table()
+    uv = bm.loops.layers.uv.new()
+    for loop, co in zip(bm.faces[0].loops, [(0, 0), (1, 0), (1, 1), (0, 1)]):
+        loop[uv].uv = co
+    steam = mesh_obj('fx_smoke_steam', bm, smoke_mat, smooth=False)
+    steam.location = (bx, by, 1.12 * S)
+    flames.append(steam)
     return flames
 
 

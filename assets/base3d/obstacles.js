@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadKitAsset } from '../kit/kit.js?v=camp-20261231';
+import { loadKitAsset } from '../kit/kit.js?v=camp-20261231b';
 
 // ============================================================================
 // STAGE 2 OBSTACLE DATA (44x44 GRID ALIGNED, 1 TILE = 1.0 WORLD UNIT)
@@ -1198,14 +1198,17 @@ export async function buildStarterCamp({ sharedUniforms, getTerrainHeight, water
       o.receiveShadow = false;
     }
     if (o.name.startsWith('fx_flame') || o.name.startsWith('fx_ember')) flames.push(o);
-    if (o.name.startsWith('fx_smoke')) smoke.push(o);
+    if (o.name.startsWith('fx_smoke')) {
+      o.material = o.material.clone();
+      smoke.push(o);
+    }
     if (o.material && o.material.emissive) {
       o.material.toneMapped = true;
     }
   });
 
   // Barrel centre in Blender is (0.22, -0.62). glTF turns Blender -Y into +Z.
-  const fireLocal = new THREE.Vector3(0.22, 0.72, 0.62);
+  const fireLocal = new THREE.Vector3(0.275, 0.95, 0.775);
   const fireLight = new THREE.PointLight('#ff9a42', 2.4, 6.5, 2);
   fireLight.name = 'starter_camp_fire';
   fireLight.castShadow = false;
@@ -1225,7 +1228,7 @@ export async function buildStarterCamp({ sharedUniforms, getTerrainHeight, water
   const glowTex = new THREE.CanvasTexture(glowCanvas);
   glowTex.colorSpace = THREE.SRGBColorSpace;
   const glow = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 3.4),
+    new THREE.PlaneGeometry(4.8, 4.8),
     new THREE.MeshBasicMaterial({
       map: glowTex,
       transparent: true,
@@ -1241,19 +1244,41 @@ export async function buildStarterCamp({ sharedUniforms, getTerrainHeight, water
   root.add(glow);
 
   const baseFlameScale = flames.map((o) => o.scale.clone());
-  function update(time) {
+  const smokeBase = smoke.map((spr) => ({
+      x: spr.position.x, y: spr.position.y, z: spr.position.z,
+      sx: spr.scale.x, sy: spr.scale.y, sz: spr.scale.z,
+      opacity: spr.material.opacity,
+    }));
+  const smokeWorld = new THREE.Vector3();
+  function update(time, camera) {
     const flicker = 0.86
       + 0.10 * Math.sin(time * 9.3)
       + 0.06 * Math.sin(time * 17.1 + 1.7)
       + 0.03 * Math.sin(time * 27.4 + 0.4);
-    fireLight.intensity = 2.35 * flicker;
+    fireLight.intensity = 2.7 * flicker;
     glow.material.opacity = 0.78 + 0.22 * flicker;
     for (let i = 0; i < flames.length; i++) {
       const s = 0.94 + 0.08 * Math.sin(time * 11.0 + i * 1.3);
       flames[i].scale.set(baseFlameScale[i].x * s, baseFlameScale[i].y * (0.92 + 0.12 * flicker), baseFlameScale[i].z * s);
     }
     for (let i = 0; i < smoke.length; i++) {
-      smoke[i].position.x = Math.sin(time * 0.7 + i) * 0.015;
+      const spr = smoke[i];
+      const base = smokeBase[i];
+      const cycle = (time * 0.18 + i * 0.23) % 1;
+      spr.position.set(
+        base.x + Math.sin(time * 0.55 + i) * 0.04,
+        base.y + cycle * 0.42,
+        base.z - cycle * 0.08
+      );
+      const grow = 0.85 + cycle * 0.55;
+      spr.scale.set(base.sx * grow, base.sy * grow, base.sz * grow);
+      spr.material.transparent = true;
+      spr.material.depthWrite = false;
+      spr.material.opacity = Math.max(0.0, (1.0 - cycle) * (i === smoke.length - 1 ? 0.28 : 0.55));
+      if (camera) {
+        spr.getWorldPosition(smokeWorld);
+        spr.lookAt(camera.position);
+      }
     }
   }
 

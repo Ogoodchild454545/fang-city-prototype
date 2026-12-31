@@ -632,21 +632,24 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
     # Starter-camp materials
     m = mat_idx == key_to_i['CAMP_TARP']
     if np.any(m):
-        weave = np.sin(wx[m] * 42.0) * np.sin(wy[m] * 42.0 + wz[m] * 36.0) * 0.5 + 0.5
-        dark = np.array([0.070, 0.125, 0.100], dtype=np.float32)
-        mid = np.array([0.105, 0.165, 0.145], dtype=np.float32)
-        blue = np.array([0.075, 0.125, 0.165], dtype=np.float32)
+        canvas = 0.5 + 0.18 * (n_fine[m] - 0.5)
+        dark = np.array([0.055, 0.095, 0.078], dtype=np.float32)
+        mid = np.array([0.090, 0.140, 0.112], dtype=np.float32)
+        blue = np.array([0.060, 0.100, 0.130], dtype=np.float32)
         col = dark * (1.0 - n_coarse[m, None]) + mid * n_coarse[m, None]
-        patch = _smoothstep(0.58, 0.82, n_med[m]) * 0.55
-        col = col * (1.0 - patch[:, None]) + blue * patch[:, None]
-        fade = _smoothstep(0.40, 0.80, curv[m]) * 0.22
-        col = col * (1.0 - fade[:, None]) + np.array([0.16, 0.20, 0.17]) * fade[:, None]
-        mud = _smoothstep(0.45, 0.88, base_grime[m]) * 0.42
-        col = col * (1.0 - mud[:, None]) + np.array([0.13, 0.11, 0.08]) * mud[:, None]
+        tint = _smoothstep(0.55, 0.80, n_med[m]) * 0.35
+        col = col * (1.0 - tint[:, None]) + blue * tint[:, None]
+        streak = _smoothstep(0.52, 0.78, n_streak[m]) * (0.35 + 0.4 * (1.0 - up_mask[m]))
+        col = col * (1.0 - streak[:, None] * 0.45) + np.array([0.045, 0.055, 0.040]) * (streak[:, None] * 0.45)
+        mould = _smoothstep(0.62, 0.86, n_med[m] * 0.5 + (1.0 - ao[m]) * 0.6) * 0.40
+        col = col * (1.0 - mould[:, None]) + np.array([0.07, 0.09, 0.05]) * mould[:, None]
+        mud = _smoothstep(0.40, 0.85, base_grime[m]) * 0.38
+        col = col * (1.0 - mud[:, None]) + np.array([0.11, 0.09, 0.06]) * mud[:, None]
         albedo[m] = col
-        rough[m] = np.clip(0.62 + 0.18 * (weave - 0.5) + 0.08 * mud, 0.38, 0.92)
+        wet = _smoothstep(0.45, 0.85, up_mask[m]) * 0.35
+        rough[m] = np.clip(0.48 + 0.10 * (canvas - 0.5) + 0.10 * mud - 0.16 * wet, 0.22, 0.86)
         metal[m] = 0.0
-        height[m] = 0.5 + 0.07 * (weave - 0.5) + 0.05 * (n_fine[m] - 0.5)
+        height[m] = 0.5 + 0.012 * (n_coarse[m] - 0.5)
 
     m = mat_idx == key_to_i['SLEEP_BAG']
     if np.any(m):
