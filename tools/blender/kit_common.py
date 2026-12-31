@@ -356,6 +356,233 @@ def make_weed_clump(name, loc=(0, 0, 0), scale=1.0, blades=9, seed=1, mat=None):
     return obj
 
 
+def remove_coplanar_overlaps(objs):
+    """Trim duplicate, same-facing coplanar surfaces before joining and unwrapping."""
+    import collections
+    import numpy as np
+
+    bpy.context.view_layer.update()
+    groups = collections.defaultdict(list)
+    bms = {}
+
+    def clean(poly):
+        out = []
+        for p in poly:
+            if not out or np.linalg.norm(p - out[-1]) > 1e-6:
+                out.append(p)
+        if len(out) > 1 and np.linalg.norm(out[0] - out[-1]) <= 1e-6:
+            out.pop()
+        return out
+
+    def area3(poly):
+        if len(poly) < 3:
+            return 0.0
+        v = np.zeros(3)
+        for i in range(1, len(poly) - 1):
+            v += np.cross(poly[i] - poly[0], poly[i + 1] - poly[0])
+        return float(np.linalg.norm(v) * 0.5)
+
+    for oi, o in enumerate(objs):
+        if o.data.users > 1:
+            o.data = o.data.copy()
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bms[oi] = bm
+        bad = []
+        for f in bm.faces:
+            if len(f.verts) <= 3:
+                continue
+            pts = [v.co for v in f.verts]
+            f.normal_update()
+            n = f.normal
+            planar = all(abs((p - pts[0]).dot(n)) < 1e-5 for p in pts)
+            convex = all(
+                (pts[(i + 1) % len(pts)] - pts[i]).cross(
+                    pts[(i + 2) % len(pts)] - pts[(i + 1) % len(pts)]
+                ).dot(n) >= -1e-7
+                for i in range(len(pts))
+            )
+            if not planar or not convex:
+                bad.append(f)
+        if bad:
+            bmesh.ops.triangulate(bm, faces=bad)
+        bm.faces.ensure_lookup_table()
+        bm.faces.index_update()
+        bm.normal_update()
+        M = o.matrix_world
+        N = M.to_3x3().inverted().transposed()
+        flip = -1.0 if M.to_3x3().determinant() < 0 else 1.0
+        for f in bm.faces:
+            if len(f.verts) < 3 or f.calc_area() < 1e-8:
+                continue
+            n = np.array((N @ f.normal).normalized(), dtype=np.float64) * flip
+            vs = np.array([list(M @ v.co) for v in f.verts], dtype=np.float64)
+            # Faces resting on the ground are never visible in the game.
+            if n[2] < -0.999 and vs[:, 2].max() <= 0.001:
+                continue
+            d = float(n @ vs[0])
+            axis = int(np.argmax(np.abs(n)))
+            rec = dict(oi=oi, fi=f.index, n=n, d=d, vs=vs,
+                       lo=vs.min(axis=0), hi=vs.max(axis=0))
+            groups[(axis, 1 if n[axis] >= 0 else -1)].append(rec)
+
+    cutters = collections.defaultdict(list)
+
+    def split(poly, origin, axis_n):
+        inside, outside = [], []
+        if not poly:
+            return inside, outside
+        prev = poly[-1]
+        dp = float((prev - origin) @ axis_n)
+        for cur in poly:
+            dc = float((cur - origin) @ axis_n)
+            if (dp >= -1e-8) != (dc >= -1e-8):
+                t = dp / (dp - dc)
+                hit = prev + t * (cur - prev)
+                inside.append(hit)
+                outside.append(hit)
+            if dc >= -1e-8:
+                inside.append(cur)
+            if dc < -1e-8:
+                outside.append(cur)
+            prev, dp = cur, dc
+        return clean(inside), clean(outside)
+
+    def edges(B):
+        result = []
+        vs = B['vs']
+        for i in range(len(vs)):
+            e = vs[(i + 1) % len(vs)] - vs[i]
+            length = np.linalg.norm(e)
+            if length < 1e-8:
+                continue
+            inward = np.cross(B['n'], e / length)
+            result.append((vs[i], inward))
+        return result
+
+    for ids in groups.values():
+        ids.sort(key=lambda r: r['d'])
+        for ai, A in enumerate(ids):
+            for bi in range(ai + 1, len(ids)):
+                B = ids[bi]
+                if B['d'] - A['d'] > 0.0008:
+                    break
+                if A['oi'] == B['oi']:
+                    continue
+                if float(A['n'] @ B['n']) < 0.9999:
+                    continue
+                if np.any(A['lo'] >= B['hi'] - 1e-6) or np.any(B['lo'] >= A['hi'] - 1e-6):
+                    # Bounding boxes of axis-aligned faces share one flat axis.
+                    if np.any(A['lo'] > B['hi'] + 1e-6) or np.any(B['lo'] > A['hi'] + 1e-6):
+                        continue
+                low, high = (A, B) if A['oi'] < B['oi'] else (B, A)
+                if np.max(np.abs((high['vs'] - low['vs'][0]) @ low['n'])) > 0.0005:
+                    continue
+                inter = [p.copy() for p in low['vs']]
+                for origin, inward in edges(high):
+                    inter, _ = split(inter, origin, inward)
+                    if len(inter) < 3:
+                        break
+                if area3(inter) > 0.00002:
+                    cutters[(low['oi'], low['fi'])].append(high)
+
+    removed = 0.0
+    changed = collections.defaultdict(list)
+    for (oi, fi), bs in cutters.items():
+        changed[oi].append((fi, bs))
+
+    for oi, items in changed.items():
+        o = objs[oi]
+        bm = bms[oi]
+        M = o.matrix_world
+        inv = M.inverted()
+        tag = bm.faces.layers.int.new('_overlap_source')
+        bm.faces.ensure_lookup_table()
+        source_faces = [(bm.faces[fi], bs) for fi, bs in items]
+        vertex_map = {}
+
+        def key(co):
+            return tuple(round(float(c), 6) for c in co)
+
+        for v in bm.verts:
+            vertex_map.setdefault(key(v.co), v)
+
+        for source_id, (f, bs) in enumerate(source_faces, 1):
+            original = [np.array(list(M @ v.co), dtype=np.float64) for v in f.verts]
+            pieces = [original]
+            for B in sorted(bs, key=lambda r: -r['oi']):
+                next_pieces = []
+                be = edges(B)
+                for piece in pieces:
+                    inter = piece
+                    for origin, inward in be:
+                        inter, _ = split(inter, origin, inward)
+                        if len(inter) < 3:
+                            break
+                    if area3(inter) < 1e-8:
+                        next_pieces.append(piece)
+                        continue
+                    remaining = piece
+                    for origin, inward in be:
+                        remaining, outside = split(remaining, origin, inward)
+                        if area3(outside) > 1e-9:
+                            next_pieces.append(outside)
+                        if len(remaining) < 3:
+                            break
+                pieces = next_pieces
+            removed += max(0.0, area3(original) - sum(area3(p) for p in pieces))
+            mat_index, smooth = f.material_index, f.smooth
+            bm.faces.remove(f)
+            for piece in pieces:
+                verts = []
+                for p in piece:
+                    co = inv @ Vector(tuple(float(c) for c in p))
+                    k = key(co)
+                    v = vertex_map.get(k)
+                    if v is None or not v.is_valid:
+                        v = bm.verts.new(co)
+                        vertex_map[k] = v
+                    if not verts or verts[-1] != v:
+                        verts.append(v)
+                if len(verts) > 1 and verts[0] == verts[-1]:
+                    verts.pop()
+                if len(verts) < 3 or len(set(verts)) != len(verts):
+                    continue
+                if bm.faces.get(verts) is not None:
+                    continue
+                try:
+                    nf = bm.faces.new(verts)
+                except ValueError:
+                    continue
+                nf.material_index = mat_index
+                nf.smooth = smooth
+                nf[tag] = source_id
+
+        # Merge fragments of the same original face where possible to limit triangles.
+        internal = [
+            e for e in bm.edges
+            if len(e.link_faces) == 2
+            and e.link_faces[0][tag] != 0
+            and e.link_faces[0][tag] == e.link_faces[1][tag]
+        ]
+        if internal:
+            bmesh.ops.dissolve_limit(
+                bm, angle_limit=0.001, verts=[], edges=internal,
+                delimit={'MATERIAL'}
+            )
+        loose = [v for v in bm.verts if not v.link_faces]
+        if loose:
+            bmesh.ops.delete(bm, geom=loose, context='VERTS')
+        bm.faces.layers.int.remove(tag)
+        bm.normal_update()
+        bm.to_mesh(o.data)
+        o.data.update()
+
+    for bm in bms.values():
+        bm.free()
+    print(f"[kit_common] Removed coplanar overlap: {len(cutters)} faces, {removed:.4f} square units", flush=True)
+
+
 def join_and_unwrap(objs, name, island_margin=0.004, angle_deg=60.0):
     """Join objects into one mesh, apply transforms, triangulate, and Smart UV Project."""
     bpy.ops.object.select_all(action='DESELECT')
@@ -364,6 +591,7 @@ def join_and_unwrap(objs, name, island_margin=0.004, angle_deg=60.0):
         o.select_set(True)
     bpy.context.view_layer.objects.active = valid[0]
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    remove_coplanar_overlaps(valid)
     if len(valid) > 1:
         bpy.ops.object.join()
     obj = bpy.context.active_object
@@ -423,7 +651,7 @@ def bake_utility_maps(obj, out_dir, tex_size=2048, ao_samples=48):
     scene.cycles.use_denoising = False
     scene.view_settings.view_transform = 'Raw'
     scene.view_settings.look = 'None'
-    scene.render.bake.margin = 12
+    scene.render.bake.margin = 32
     scene.render.bake.margin_type = 'ADJACENT_FACES'
     scene.render.bake.use_clear = True
 

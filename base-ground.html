@@ -273,9 +273,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
-import { OBSTACLES, obstacleWorldCenter, buildObstaclesSystem } from './assets/base3d/obstacles.js';
+import { OBSTACLES, obstacleWorldCenter, buildObstaclesSystem } from './assets/base3d/obstacles.js?v=seams-20261231';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { configureKitTextures } from './assets/kit/kit.js';
+import { configureKitTextures } from './assets/kit/kit.js?v=seams-20261231';
 
 // ============================================================================
 // 1. RENDERER & SCENE SETUP
@@ -342,12 +342,21 @@ const camState = {
   maxZoom: 3.4,
 };
 
+const expandedMapSurfaces = [];
 function applyCamera(instant = false) {
   const lerp = instant ? 1.0 : 0.16;
   camState.target.lerp(camState.desiredTarget, lerp);
   camState.zoom += (camState.desiredZoom - camState.zoom) * lerp;
+  if (camState.limitsReady) {
+    camState.zoom = Math.max(camState.minZoom, Math.min(camState.maxZoom, camState.zoom));
+    clampCameraPosition(camState.target, camState.zoom);
+  }
   camera.zoom = camState.zoom;
+  const expanded = camera.zoom < 0.5999;
+  camera.near = expanded ? -300 : -140;
+  camera.far = expanded ? 450 : 280;
   camera.position.copy(camState.target).addScaledVector(CAM_DIR, CAM_DIST);
+  for (let i = 0; i < expandedMapSurfaces.length; i++) expandedMapSurfaces[i].visible = expanded;
   camera.lookAt(camState.target);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld(true);
@@ -735,6 +744,55 @@ const sharedUniforms = {
 // ============================================================================
 // 8. BUILD MAIN GROUND TERRAIN (HIGH-CONTRAST WET CRACKED CONCRETE + QUAY + FOREST)
 // ============================================================================
+function extendMapSurface(mesh, bounds, outer, material, heightAt, spacing) {
+  const [minX, maxX, minZ, maxZ] = bounds;
+  const [oMinX, oMaxX, oMinZ, oMaxZ] = outer;
+  const strips = [
+    [oMinX, minX, oMinZ, oMaxZ],
+    [maxX, oMaxX, oMinZ, oMaxZ],
+    [minX, maxX, oMinZ, minZ],
+    [minX, maxX, maxZ, oMaxZ]
+  ];
+  const positions = [], normals = [], indices = [];
+  for (const [x0, x1, z0, z1] of strips) {
+    if (x1 <= x0 || z1 <= z0) continue;
+    const nx = Math.ceil((x1 - x0) / spacing), nz = Math.ceil((z1 - z0) / spacing);
+    const base = positions.length / 3;
+    for (let j = 0; j <= nz; j++) {
+      for (let i = 0; i <= nx; i++) {
+        const x = x0 + (x1 - x0) * i / nx;
+        const z = z0 + (z1 - z0) * j / nz;
+        const y = heightAt(x, z);
+        positions.push(x, y, z);
+        const dx = heightAt(x + 0.5, z) - heightAt(x - 0.5, z);
+        const dz = heightAt(x, z + 0.5) - heightAt(x, z - 0.5);
+        const n = new THREE.Vector3(-dx, 1, -dz).normalize();
+        normals.push(n.x, n.y, n.z);
+      }
+    }
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const a = base + j * (nx + 1) + i;
+        const b = a + 1, c = a + nx + 1, d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setIndex(indices);
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  const extension = new THREE.Mesh(geo, material);
+  extension.name = 'expanded-map-surface';
+  extension.receiveShadow = mesh.receiveShadow;
+  extension.visible = false;
+  mesh.add(extension);
+  expandedMapSurfaces.push(extension);
+  return extension;
+}
+
 function buildGroundMesh(tex) {
   const SIZE = 176;
   const SEGS = 224;
@@ -1219,6 +1277,7 @@ function buildGroundMesh(tex) {
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
+  extendMapSurface(mesh, [-88, 88, -88, 88], [-220, 220, -220, 220], mat, getTerrainHeight, 4);
   return mesh;
 }
 
@@ -1650,6 +1709,10 @@ function buildHarbourWater() {
 
   const water = new THREE.Mesh(geo, mat);
   water.position.set(0, WATER_Y, 17.0 + 50.0);
+  // Child coordinates are relative to the original water plane.
+  const waterExtension = extendMapSurface(water,
+    [-105, 105, 17, 117], [-220, 220, 17, 320], mat, () => WATER_Y, 40);
+  waterExtension.position.set(0, -WATER_Y, -water.position.z);
   return water;
 }
 
@@ -2351,12 +2414,32 @@ function buildForestOnOriginalTerrain(tex) {
   // Remove forest objects that never contribute more than a few pixels.
   // Keep the full forest on wider screens, which can see beyond the baked area.
   const cullForest = window.innerWidth / Math.max(1, window.innerHeight) <= FOREST_CULL_MAX_ASPECT;
+  const removedForExpandedView = [];
   {
     const keep = (kind) => (t) => !cullForest ||
       !HIDDEN_FOREST[kind].has(Math.round(t.x * 1000) + ',' + Math.round(t.z * 1000));
     for (const [list, kind] of [[oaks, 'tree'], [pines, 'tree'], [bushes, 'bush'], [rocks, 'rock']]) {
-      const kept = list.filter(keep(kind));
+      const predicate = keep(kind);
+      const kept = [];
+      for (const item of list) {
+        if (predicate(item)) kept.push(item);
+        else removedForExpandedView.push({ kind, item: { ...item, isPine: list === pines } });
+      }
       list.splice(0, list.length, ...kept);
+    }
+  }
+
+  const expandedTrees = { restored: [], restoredBushes: [] };
+  {
+    const restore = new Set('-75826,-72882;-75260,-65925;-75696,-60658;-75554,-57439;-76548,-52418;-76407,-49839;-75921,-46455;-76714,-43012;-76424,-40680;-76741,-37452;-76094,-35086;-73495,-73735;-74075,-67496;-72776,-64623;-73176,-60025;-72610,-58018;-73748,-54510;-73406,-47145;-73434,-39844;-72565,-35828;-74266,-32478;-69775,-76131;-69569,-67071;-69905,-64711;-70499,-62177;-69870,-52544;-69926,-40177;-69827,-37212;-70532,-33007;-68119,-75731;-68298,-72971;-66818,-65073;-67229,-62015;-67674,-59538;-67314,-57327;-67070,-54253;-67608,-52465;-68521,-46705;-68447,-44198;-67294,-40589;-65924,-75475;-66229,-72211;-64711,-66980;-64334,-62324;-64109,-59817;-65868,-57181;-64437,-49859;-65815,-43233;-61770,-76566;-61594,-73167;-63094,-61596;-63007,-60621;-61660,-55025;-62208,-52286;-58915,-75631;-59605,-71687;-58803,-67800;-59391,-64175;-59112,-61600;-59528,-59217;-59472,-57873;-59284,-54847;-60783,-52286;-60228,-48757;-59237,-47040;-56606,-76314;-56335,-67986;-56188,-65186;-56470,-60725;-56947,-57737;-56740,-50941;-55216,-72977;-53548,-70519;-54749,-67040;-53378,-65888;-53622,-57840;-54982,-55102;-51204,-73811;-50828,-67636;-51512,-57320;-48499,-75873;-48868,-73052;-48863,-68853;-48578,-59326;-47178,-73576;-46204,-65449;-45461,-62108;-43173,-67345;-42962,-65960;-44312,-60881;-41024,-75230;-41912,-72833;-41989,-71035;-37116,-70530;-36209,-75991;-32853,-76601;-76051,-76511;-76860,-69543;-76565,-54274;-77071,-32935;-74128,-75939;-73648,-48127;-73183,-37515;-71626,-69677;-71127,-60692;-71031,-57460;-70302,-54065;-69902,-50052;-70063,-47330;-67616,-69800;-68255,-68764;-65067,-64892;-65656,-54340;-63282,-69927;-62496,-64400;-61957,-56661;-63290,-49871;-63279,-45636;-59596,-74271;-59196,-43010;-56972,-72375;-58075,-69576;-57063,-63574;-54842,-75463;-55495,-63282;-53994,-60243;-50953,-75266;-51427,-70048;-51200,-65801;-52672,-63471;-52314,-60367;-49222,-69965;-49349,-64246;-49996,-63220;-48397,-57551;-46401,-75136;-45778,-69881;-46627,-67099;-43586,-76970;-42978,-70478;-37359,-76977;-38880,-73121;-35582,-70284;-29911,-75284;-10948,-32913'.split(';'));
+    for (const entry of removedForExpandedView) {
+      const { kind, item } = entry;
+      if (kind === 'tree' && restore.has(Math.round(item.x * 1000) + ',' + Math.round(item.z * 1000))) {
+        // Original trunk tilt is irrelevant to the combined impostor.
+        expandedTrees.restored.push(item);
+      } else if (kind === 'bush' && restore.has(Math.round(item.x * 1000) + ',' + Math.round(item.z * 1000))) {
+        expandedTrees.restoredBushes.push(item);
+      }
     }
   }
 
@@ -2536,6 +2619,7 @@ function buildForestOnOriginalTerrain(tex) {
   trunkInst.userData = { forestKind: 'trunk', forestVariation: variation, forestPine: pineFlags };
   oakInst.userData = { forestKind: 'oak', forestVariation: variation.slice(0, oaks.length) };
   pineInst.userData = { forestKind: 'pine', forestVariation: variation.slice(oaks.length) };
+  group.userData.expandedTrees = expandedTrees;
   return group;
 }
 
@@ -2852,13 +2936,58 @@ composer.renderTarget2.samples = 0;
 // 16. CAMERA CONTROLS (DRAG PAN, PINCH ZOOM, WHEEL ZOOM, PRESETS)
 // ============================================================================
 const PAN_LIMIT = 24;
+const YARD_VIEW_CENTER = new THREE.Vector3(0, 0, (YARD_Z_MIN + YARD_Z_MAX) / 2);
+let overviewSelected = false;
+
+function yardFitZoom(a = window.innerWidth / Math.max(1, window.innerHeight)) {
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  const kerb = 0.65;
+  for (const x of [-YARD_X - kerb, YARD_X + kerb]) {
+    for (const z of [YARD_Z_MIN - kerb, YARD_Z_MAX + kerb]) {
+      const p = new THREE.Vector3(x, 0, z);
+      minX = Math.min(minX, p.dot(right)); maxX = Math.max(maxX, p.dot(right));
+      minY = Math.min(minY, p.dot(up)); maxY = Math.max(maxY, p.dot(up));
+    }
+  }
+  // Leave a small margin around the whole concrete yard and its kerb.
+  const usable = 0.91;
+  return Math.min(BASE_FRUSTUM * a * usable / (maxX - minX),
+                  BASE_FRUSTUM * usable / (maxY - minY));
+}
+
+function updateCameraZoomLimit() {
+  // Wider screens already show the whole yard; retain their previous range.
+  camState.minZoom = Math.min(0.60, yardFitZoom());
+}
+
+function cameraPanBounds(zoom) {
+  const t = THREE.MathUtils.clamp((zoom - camState.minZoom) /
+    Math.max(0.001, 0.92 - camState.minZoom), 0, 1);
+  const ease = t * t * (3 - 2 * t);
+  const mix = (a, b) => a + (b - a) * ease;
+  return {
+    minX: mix(-2, -PAN_LIMIT),
+    maxX: mix(2, PAN_LIMIT),
+    minZ: mix(YARD_VIEW_CENTER.z - 2, -PAN_LIMIT),
+    maxZ: mix(YARD_VIEW_CENTER.z + 2, PAN_LIMIT + 6)
+  };
+}
+
+function clampCameraPosition(p, zoom) {
+  const b = cameraPanBounds(zoom);
+  p.x = Math.max(b.minX, Math.min(b.maxX, p.x));
+  p.z = Math.max(b.minZ, Math.min(b.maxZ, p.z));
+}
+
 function clampTarget() {
-  camState.desiredTarget.x = Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, camState.desiredTarget.x));
-  camState.desiredTarget.z = Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT + 6, camState.desiredTarget.z));
   camState.desiredZoom = Math.max(camState.minZoom, Math.min(camState.maxZoom, camState.desiredZoom));
+  clampCameraPosition(camState.desiredTarget, camState.desiredZoom);
 }
 
 function panByScreenDelta(dx, dy) {
+  overviewSelected = false;
   const worldH = BASE_FRUSTUM / camState.zoom;
   const scale = worldH / window.innerHeight;
   const invSq2 = 0.70710678;
@@ -2905,7 +3034,8 @@ canvas.addEventListener('pointermove', (e) => {
     const pts = [...pointers.values()];
     const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
     if (lastPinchDist > 10) {
-      camState.desiredZoom *= dist / lastPinchDist;
+          overviewSelected = false;
+          camState.desiredZoom *= dist / lastPinchDist;
       clampTarget();
     }
     lastPinchDist = dist;
@@ -2939,6 +3069,7 @@ canvas.addEventListener('pointercancel', releasePointer);
 
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  overviewSelected = false;
   camState.desiredZoom *= Math.exp(-e.deltaY * 0.0012);
   clampTarget();
 }, { passive: false });
@@ -2956,8 +3087,14 @@ let forceReflUpdate = true;
 function setView(name, instant = false) {
   const p = VIEW_PRESETS[name];
   if (!p) return;
-  camState.desiredTarget.set(p.target[0], p.target[1], p.target[2]);
-  camState.desiredZoom = p.zoom;
+  overviewSelected = name === 'overview';
+  if (overviewSelected) {
+    camState.desiredTarget.copy(YARD_VIEW_CENTER);
+    camState.desiredZoom = camState.minZoom;
+  } else {
+    camState.desiredTarget.set(p.target[0], p.target[1], p.target[2]);
+    camState.desiredZoom = Math.max(camState.minZoom, p.zoom);
+  }
   if (instant) {
     applyCamera(true);
     forceReflUpdate = true;
@@ -2967,6 +3104,8 @@ function setView(name, instant = false) {
   });
 }
 window.__setView = (name) => setView(name, true);
+updateCameraZoomLimit();
+camState.limitsReady = true;
 
 document.querySelectorAll('#viewPill .btn[data-view]').forEach(btn => {
   btn.addEventListener('click', () => setView(btn.dataset.view, false));
@@ -2993,7 +3132,14 @@ window.addEventListener('resize', () => {
   camera.right = BASE_FRUSTUM * a * 0.5;
   camera.top = BASE_FRUSTUM * 0.5;
   camera.bottom = -BASE_FRUSTUM * 0.5;
+  updateCameraZoomLimit();
+  if (overviewSelected) {
+    camState.desiredTarget.copy(YARD_VIEW_CENTER);
+    camState.desiredZoom = camState.minZoom;
+  }
+  clampTarget();
   camera.updateProjectionMatrix();
+  applyCamera(false);
   if (composerReady) syncRenderTargets(true);
   forceReflUpdate = true;
 });
@@ -3680,12 +3826,129 @@ function setupForestCulling(forest) {
     }
   }
 
+  // Additional distant forest for the expanded portrait view. These are
+  // separate batches so closer views retain the previous hidden-tree removal.
+  const expandedForest = [];
+  {
+    const saved = forest.userData.expandedTrees || { restored: [], restoredBushes: [] };
+    const lists = { oak: [], pine: [] };
+    for (const t of saved.restored) (t.isPine ? lists.pine : lists.oak).push(t);
+
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+    const coverage = [];
+    const aspects = [];
+    for (let a = 0.36; a < 1.25; a += 0.04) aspects.push(a);
+    for (const a of aspects) {
+      const minimum = Math.min(0.60, yardFitZoom(a));
+      if (minimum >= 0.60) continue;
+      for (let j = 0; j <= 8; j++) {
+        const z = minimum + (0.60 - minimum) * j / 8;
+        coverage.push({ hw: BASE_FRUSTUM * a / (2 * z) + 14, hh: BASE_FRUSTUM / (2 * z) + 16 });
+      }
+    }
+    const step = 2.7;
+    const p = new THREE.Vector3();
+    for (let gx = -201; gx <= 201; gx += step) {
+      for (let gz = -201; gz <= 52; gz += step) {
+        // Continue beyond the original forest grid without duplicating it.
+        const insideX = gx >= -76.1 && gx <= 76.1;
+        const insideZ = gz >= -76.1 && gz <= 52.1;
+        if (insideX && insideZ) continue;
+        const x = gx + (hash2(gx * 0.7 + 101, gz * 1.3) - 0.5) * 2.2;
+        const z = gz + (hash2(gx * 1.9, gz * 0.5 + 73) - 0.5) * 2.2;
+        p.set(x, 0, z).sub(YARD_VIEW_CENTER);
+        const px = Math.abs(p.dot(right)), py = p.dot(up);
+        if (!coverage.some(c => px <= c.hw && py <= c.hh && py >= -c.hh - 12)) continue;
+        if (!isDryForestBase(x, z, 1.1)) continue;
+        const pineTree = hash2(x * 1.7 + 9.2, z * 2.3 - 4.1) < 0.36;
+        const edgeDist = Math.hypot(Math.max(0, Math.abs(x) - YARD_X), Math.max(0, YARD_Z_MIN - z));
+        const t = {
+          x, y: getTerrainHeight(x, z), z,
+          scale: 0.88 + hash2(x * 5.3, z * 4.1) * 0.68 + Math.min(0.35, edgeDist * 0.010),
+          rot: hash2(x, z) * Math.PI * 2,
+          hue: hash2(x + 11, z - 7)
+        };
+        (pineTree ? lists.pine : lists.oak).push(t);
+      }
+    }
+
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (const kind of ['oak', 'pine']) {
+      const list = lists[kind];
+      if (!list.length) continue;
+      const g = forestShareGeometry(variants[kind].geometries[FOREST_IMPOSTOR]);
+      const fade = new Float32Array(list.length * 2);
+      for (let i = 0; i < list.length; i++) fade[i * 2] = -1000;
+      g.setAttribute('tStart', new THREE.InstancedBufferAttribute(fade, 2));
+      const mesh = new THREE.InstancedMesh(g, variants[kind].materials[FOREST_IMPOSTOR], list.length);
+      list.forEach((t, i) => {
+        dummy.position.set(t.x, t.y, t.z);
+        dummy.rotation.set(0, t.rot, 0);
+        if (kind === 'pine') {
+          dummy.scale.set(t.scale * 0.96, t.scale * (1.06 + t.hue * 0.34), t.scale * 0.96);
+          col.setRGB(0.40 + t.hue * 0.14, 0.54 + t.hue * 0.14, 0.48 + (1.0 - t.hue) * 0.14);
+        } else {
+          const sx = t.scale * (0.96 + (1.0 - t.hue) * 0.22);
+          dummy.scale.set(sx, t.scale * (0.84 + t.hue * 0.34), sx);
+          if (t.hue > 0.86) col.setRGB(0.58, 0.50, 0.34);
+          else col.setRGB(0.46 + t.hue * 0.18, 0.56 + t.hue * 0.18, 0.44 + (1.0 - t.hue) * 0.14);
+        }
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        mesh.setColorAt(i, col);
+      });
+      mesh.name = 'forest-expanded-' + kind;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      mesh.boundingSphere.radius += 12;
+      mesh.matrixAutoUpdate = false;
+      mesh.visible = false;
+      forest.add(mesh);
+      mesh.updateMatrixWorld(true);
+      expandedForest.push(mesh);
+    }
+
+    if (saved.restoredBushes.length) {
+      const source = forest.children.find(o => o.isInstancedMesh && !o.userData.forestKind &&
+        o.instanceColor && (o.name === '' || o.name === 'forest-chunk'));
+      if (source) {
+        const mesh = new THREE.InstancedMesh(buildBushGeo(), source.material, saved.restoredBushes.length);
+        saved.restoredBushes.forEach((b, i) => {
+          const seed = b.originalIndex ?? i;
+          dummy.position.set(b.x, getTerrainHeight(b.x, b.z) - 0.04, b.z);
+          dummy.rotation.set(0, hash2(seed, 5.5) * 6.28, 0);
+          dummy.scale.set(b.s, b.s * (b.verge ? 0.62 : 0.85), b.s);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+          const shade = 0.62 + hash2(seed, 2.2) * 0.26;
+          col.setRGB(shade * 0.84, shade * 0.98, shade * 0.72);
+          mesh.setColorAt(i, col);
+        });
+        mesh.name = 'forest-expanded-bushes';
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        mesh.computeBoundingSphere();
+        mesh.matrixAutoUpdate = false;
+        mesh.visible = false;
+        forest.add(mesh);
+        mesh.updateMatrixWorld(true);
+        expandedForest.push(mesh);
+      }
+    }
+  }
+
   const combinedFrustum = new THREE.Frustum();
   const combinedProjection = new THREE.Matrix4();
   const previousBeforeRender = scene.onBeforeRender;
   scene.onBeforeRender = function (r, sc, cam, target) {
     previousBeforeRender.call(this, r, sc, cam, target);
     if (!forestLodInitialized) return;
+    const showExpanded = camera.zoom < 0.5999;
+    for (let i = 0; i < expandedForest.length; i++) expandedForest[i].visible = showExpanded;
     const lodRenderStart = performance.now();
     let repacked = false;
     combinedProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
@@ -4108,7 +4371,6 @@ loadAllTextures().then(async (tex) => {
 
   const forest = buildForest(tex);
   scene.add(forest);
-
   mistObj = buildAtmosphericMist();
   scene.add(mistObj.group);
 

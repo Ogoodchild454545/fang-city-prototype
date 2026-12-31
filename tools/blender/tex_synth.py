@@ -197,6 +197,18 @@ def _height_to_normal(height_map, strength=2.2):
     return np.clip(nrm, 0.0, 1.0)
 
 
+def _pad_texture(arr, valid, radius=32):
+    """Extend valid atlas pixels into unused space without changing covered pixels."""
+    from scipy.ndimage import distance_transform_edt
+    if not np.any(valid) or np.all(valid):
+        return arr
+    dist, indices = distance_transform_edt(~valid, return_indices=True)
+    fill = (~valid) & (dist <= radius)
+    out = arr.copy()
+    out[fill] = arr[indices[0][fill], indices[1][fill]]
+    return out
+
+
 def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
     """Synthesize Albedo, Normal, and ORM (2048x2048) from Cycles-baked utility maps."""
     os.makedirs(out_dir, exist_ok=True)
@@ -445,7 +457,14 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
         render_edge = _smoothstep(0.53, 0.58, render_field) * (1.0 - render_mask)
         render_rgb = np.array([0.50, 0.48, 0.44], dtype=np.float32) * (0.82 + 0.32 * n_med[m, None])
         # Darken render edge shadow where stucco peeled away
-        wall_rgb = wall_rgb * (1.0 - 0.38 * render_edge[:, None])
+        edge_strength = 0.38
+        if asset_type == 'yard_office':
+            # Keep the bricks visible through the weathered plaster instead of
+            # covering the base with large, pale, blurred-looking patches.
+            edge_strength = 0.12
+            render_mask = render_mask * (0.22 + 0.12 * n_fine[m])
+            render_rgb = render_rgb * 0.65 + b_rgb * 0.35
+        wall_rgb = wall_rgb * (1.0 - edge_strength * render_edge[:, None])
         wall_rgb = wall_rgb * (1.0 - render_mask[:, None]) + render_rgb * render_mask[:, None]
         wall_h = wall_h * (1.0 - render_mask) + (0.76 + 0.06 * (n_fine[m] - 0.5)) * render_mask
 
@@ -844,8 +863,20 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
     albedo *= ao_lift[:, :, None]
     albedo = np.clip(albedo, 0.0, 1.0)
 
+    # Pad before taking height derivatives to avoid false normal-map edges.
+    valid = np.max(matid_rgb, axis=2) > 0.01
+    height = _pad_texture(height, valid, radius=2)
+
     # Generate high-frequency tangent-space normal map from synthesized height field
     normal_rgb = _height_to_normal(height, strength=2.6)
+
+    # 32 pixels at 2048 preserves at least 16 pixels of padding at mobile 1024.
+    pad_radius = max(16, int(math.ceil(32 * W / 2048)))
+    albedo = _pad_texture(albedo, valid, pad_radius)
+    normal_rgb = _pad_texture(normal_rgb, valid, pad_radius)
+    ao = _pad_texture(ao, valid, pad_radius)
+    rough = _pad_texture(rough, valid, pad_radius)
+    metal = _pad_texture(metal, valid, pad_radius)
 
     # Pack ORM: R = Cycles AO, G = Roughness, B = Metalness
     orm_rgb = np.stack([
@@ -867,4 +898,5 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
 
 if __name__ == '__main__':
     import sys
-    synthesize_asset_textures(sys.argv[1], sys.argv[2], sys.argv[3])
+    synthesize_asset_textures(sys.argv[1], sys.argv[2], sys.argv[3],
+                              seed=int(sys.argv[4]) if len(sys.argv) > 4 else 101)

@@ -9,8 +9,8 @@
         5,
         2
       ],
-      "tris": 14250,
-      "sizeBytes": 1687732,
+      "tris": 14020,
+      "sizeBytes": 1648264,
       "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
       "tags": [
         "obstacle",
@@ -29,8 +29,8 @@
         4,
         4
       ],
-      "tris": 10760,
-      "sizeBytes": 1805756,
+      "tris": 10669,
+      "sizeBytes": 1773792,
       "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
       "tags": [
         "obstacle",
@@ -49,8 +49,8 @@
         3,
         3
       ],
-      "tris": 4128,
-      "sizeBytes": 1103028,
+      "tris": 4152,
+      "sizeBytes": 1134892,
       "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
       "tags": [
         "obstacle",
@@ -69,8 +69,8 @@
         3,
         3
       ],
-      "tris": 3413,
-      "sizeBytes": 646760,
+      "tris": 3359,
+      "sizeBytes": 666428,
       "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
       "tags": [
         "obstacle",
@@ -90,7 +90,7 @@
         2
       ],
       "tris": 11562,
-      "sizeBytes": 1699432,
+      "sizeBytes": 1614528,
       "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
       "tags": [
         "obstacle",
@@ -110,7 +110,7 @@
         2
       ],
       "tris": 8672,
-      "sizeBytes": 1360264,
+      "sizeBytes": 1281368,
       "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
       "tags": [
         "obstacle",
@@ -129,8 +129,8 @@
         2,
         2
       ],
-      "tris": 4569,
-      "sizeBytes": 485528,
+      "tris": 4481,
+      "sizeBytes": 476008,
       "textures": "1536x1536 WebP embedded (Albedo, Normal, ORM)",
       "tags": [
         "obstacle",
@@ -149,8 +149,8 @@
         6,
         3
       ],
-      "tris": 4488,
-      "sizeBytes": 763040,
+      "tris": 4405,
+      "sizeBytes": 795524,
       "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
       "tags": [
         "obstacle",
@@ -170,7 +170,7 @@
         3
       ],
       "tris": 2518,
-      "sizeBytes": 470484,
+      "sizeBytes": 439492,
       "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
       "tags": [
         "obstacle",
