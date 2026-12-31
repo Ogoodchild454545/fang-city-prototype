@@ -4,7 +4,7 @@ Camp sound effects
 wood-thunk.m4a
 wood-creak.m4a
 fire-ignite.m4a
-fire-loop.m4a
+fire-select.m4a
 
 Original procedural sound effects generated specifically for this project.
 No external recordings or third-party samples were used.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createTrailUniforms, createTrailStore, bakeTrail } from './building-trails.js?v=trail-20261231';
 
 // Landmark shared with the future arrival sequence: the eastern quay steps.
 export const LANDMARKS = {
@@ -18,11 +19,12 @@ function rectOf(b) {
   return { minX: b.x - w / 2, maxX: b.x + w / 2, minZ: b.z - h / 2, maxZ: b.z + h / 2 };
 }
 
-export function createBuildingNeighbours({ scene, getTerrainHeight, blockers, renderer, onPropImpact }) {
+export function createBuildingNeighbours({ scene, getTerrainHeight, blockers, renderer, onPropImpact, sharedUniforms }) {
   const root = new THREE.Group();
   root.name = 'building_neighbours';
   scene.add(root);
 
+  const trailStore = createTrailStore((sharedUniforms && sharedUniforms.trails) || createTrailUniforms());
   const buildings = new Map();
   const records = new Map();
   const hooks = [];
@@ -30,7 +32,7 @@ export function createBuildingNeighbours({ scene, getTerrainHeight, blockers, re
   const woodTex = new THREE.TextureLoader().load(new URL('./wood_weathered_albedo.webp', import.meta.url).href);
   woodTex.colorSpace = THREE.SRGBColorSpace;
   woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
-  const crateMat = new THREE.MeshStandardMaterial({ map: woodTex, color: '#b9a58b', roughness: 0.87, vertexColors: true });
+  const crateMat = new THREE.MeshStandardMaterial({ map: woodTex, color: '#d8cfc2', emissive: '#211d18', roughness: 0.87, vertexColors: true });
 
   // A small slatted, braced supply crate, merged into one geometry.
   const parts = [];
@@ -241,74 +243,12 @@ export function createBuildingNeighbours({ scene, getTerrainHeight, blockers, re
   }
 
   function makePath(route,width) {
-    const {samples,total}=sampleRoute(route);
-    const positions=[],uvs=[],world=[],indices=[];
-    for(let i=0;i<samples.length;i++) {
-      const p=samples[i];
-      const a=samples[Math.max(0,i-1)],b=samples[Math.min(samples.length-1,i+1)];
-      const dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;
-      for(let side=-1;side<=1;side+=2) {
-        const x=p.x-dz/l*width*0.5*side;
-        const z=Math.min(21.98,p.z+dx/l*width*0.5*side);
-        // The coping stones along the quay edge stand slightly above the ground.
-        const y=z>21.5 ? Math.max(getTerrainHeight(x,z),0.20)+0.025 : getTerrainHeight(x,z)+0.035;
-        positions.push(x,y,z);
-        uvs.push((side+1)*0.5,total>0?p.s/total:0);
-        world.push(x,z,p.s);
-      }
-      if(i<samples.length-1) {
-        const k=i*2;
-        indices.push(k,k+1,k+2,k+1,k+3,k+2);
-      }
-    }
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
-    geo.setAttribute('pathWorld',new THREE.Float32BufferAttribute(world,3));
-    geo.setIndex(indices);
-    const mat=new THREE.ShaderMaterial({
-      transparent:true,depthWrite:false,side:THREE.DoubleSide,
-      polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
-      uniforms:{uProgress:{value:0},uLength:{value:total}},
-      vertexShader:[
-        'attribute vec3 pathWorld;',
-        'varying vec2 vUv; varying vec3 vPath;',
-        'void main(){ vUv=uv; vPath=pathWorld; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }'
-      ].join('\n'),
-      fragmentShader:[
-        'uniform float uProgress; uniform float uLength;',
-        'varying vec2 vUv; varying vec3 vPath;',
-        'float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}',
-        'float noise(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}',
-        'void main(){',
-        ' vec2 p=vPath.xy;',
-        ' float n=noise(p*2.4); float fine=noise(p*13.0); float broad=noise(p*0.85+4.2);',
-        ' float across=abs(vUv.x-0.5)*2.0;',
-        ' float edge=1.0-smoothstep(0.35,0.98,across+(n-0.5)*0.65+(fine-0.5)*0.18);',
-        ' float reveal=1.0-smoothstep(uProgress*1.12-0.12,uProgress*1.12,vUv.y);',
-        ' if(uProgress>=1.0) reveal=1.0;',
-        ' float ends=smoothstep(0.0,0.025,vUv.y);',
-        ' float wear=0.72+0.28*broad;',
-        ' vec3 mud=mix(vec3(0.055,0.039,0.026),vec3(0.145,0.102,0.062),n*0.65+fine*0.35);',
-        ' float foot=0.0;',
-        ' float cell=floor(vPath.z/0.48);',
-        ' float side=mod(cell,2.0)<1.0?-1.0:1.0;',
-        ' vec2 fp=vec2((vUv.x-0.5-side*0.16)*3.4,fract(vPath.z/0.48)-0.5);',
-        ' foot=1.0-smoothstep(0.12,0.30,length(fp*vec2(1.0,0.85)));',
-        ' mud*=1.0-foot*0.22;',
-        ' float alpha=edge*wear*reveal*ends*0.88;',
-        ' if(alpha<0.006||uProgress<=0.0) discard;',
-        ' gl_FragColor=vec4(mud,alpha);',
-        ' #include <tonemapping_fragment>',
-        ' #include <colorspace_fragment>',
-        '}'
-      ].join('\n')
-    });
-    const mesh=new THREE.Mesh(geo,mat);
+    const trail=bakeTrail(route,width,(x,z)=>blocked(blockers,x,z,0.12));
+    trailStore.add(trail);
+    // The ground shader renders this mask, preserving the underlying concrete and lighting.
+    const mesh=new THREE.Group();
     mesh.name='building_mud_path';
-    mesh.renderOrder=1;
-    mesh.raycast=()=>{};
-    return {mesh,type:'path',route};
+    return {mesh,type:'path',route:trail.route,trail};
   }
 
   const tmp=new THREE.Object3D();
@@ -336,7 +276,7 @@ export function createBuildingNeighbours({ scene, getTerrainHeight, blockers, re
     if(!r) return;
     root.remove(r.group);
     for(const c of r.connections) {
-      if(c.type==='path'){c.mesh.geometry.dispose();c.mesh.material.dispose();}
+      if(c.type==='path'){trailStore.remove(c.trail);}
       else c.mesh.dispose();
     }
     records.delete(id);
@@ -439,7 +379,7 @@ export function createBuildingNeighbours({ scene, getTerrainHeight, blockers, re
       const c=r.connections[i];
       const k=Math.max(0,Math.min(1,(t-i*0.12)/1.35));
       const eased=k*k*(3-2*k);
-      if(c.type==='path') c.mesh.material.uniforms.uProgress.value=eased;
+      if(c.type==='path'){c.trail.progress=eased;trailStore.sync();}
       else c.mesh.count=Math.ceil(c.mesh.userData.total*eased);
     }
     for(let i=0;i<r.props.length;i++) {
@@ -473,7 +413,11 @@ export function createBuildingNeighbours({ scene, getTerrainHeight, blockers, re
 
   function hide(id,hidden=true) {
     const r=records.get(id);
-    if(r){r.hidden=hidden;r.group.visible=!hidden;}
+    if(r){
+      r.hidden=hidden;r.group.visible=!hidden;
+      for(const c of r.connections) if(c.trail)c.trail.hidden=hidden;
+      trailStore.sync();
+    }
   }
 
   function update(dt) {

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=camp-fx-20261231';
+import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=trail-20261231';
 import { createImpactFX } from './building-fx.js?v=camp-fx-20261231';
-import { createBuildingAudio } from './building-audio.js?v=camp-fx-20261231';
-import { createBuildingNeighbours } from './building-neighbours.js?v=camp-fx-20261231';
+import { createBuildingAudio } from './building-audio.js?v=trail-20261231';
+import { createBuildingNeighbours } from './building-neighbours.js?v=trail-20261231';
 
 // Data-driven buildings. Later HQ levels and a town centre slot into levels[].
 export const BUILDINGS = {
@@ -393,10 +393,10 @@ export async function createBuildingSystem(opts) {
   }
 
   const neighbours = createBuildingNeighbours({
-    scene, getTerrainHeight, blockers, renderer,
+    scene, sharedUniforms, getTerrainHeight, blockers, renderer,
     onPropImpact(x, y, z) {
       impactFX.burst(x, y, z, 0.38, 0.38, 0.35);
-      audio.play('wood-thunk', 0.38 * (0.35 + 0.65 * soundLevel()), 1.28);
+      audio.play('wood-thunk', 0.28 * (0.35 + 0.65 * soundLevel()), 1.08);
     },
   });
 
@@ -409,6 +409,7 @@ export async function createBuildingSystem(opts) {
   }
 
   function enterPlacement(fromMove) {
+    audio.stopSelectedFire();
     state.moving = !!fromMove;
     state.prevOx = state.ox;
     state.prevOz = state.oz;
@@ -494,10 +495,10 @@ export async function createBuildingSystem(opts) {
     impactFX.burst(baseX, baseY, baseZ, fw * 0.5, fh * 0.5, dropKind === 2 ? 1 : 0.8);
     groundRippleT = 0;
     if (groundImpact) groundImpact.value.set(baseX, baseZ, Math.max(fw, fh) * 0.5, 0);
-    audio.play('wood-thunk', 0.85 * (0.3 + 0.7 * soundLevel()), dropKind === 2 ? 0.92 : 1.06);
+    audio.play('wood-thunk', 0.62 * (0.3 + 0.7 * soundLevel()), 1.0);
     if (dropKind === 2) {
       setFireVisible(true);
-      audio.play('fire-ignite', 0.62 * (0.3 + 0.7 * soundLevel()));
+      audio.play('fire-ignite', 0.36 * (0.3 + 0.7 * soundLevel()));
       growNeighbours(false);
     }
     if (dropKind === 3) growNeighbours(false);
@@ -613,8 +614,10 @@ export async function createBuildingSystem(opts) {
     state.selected = on;
     if (!on || (state.mode !== 'done' && state.mode !== 'building')) {
       cardEl.hidden = true;
+      audio.stopSelectedFire();
       return;
     }
+    if (state.mode === 'done') audio.playSelectedFire();
     const spec = levelDef('camp', state.level);
     cardName.textContent = spec.name;
     cardEl.hidden = false;
@@ -660,7 +663,7 @@ export async function createBuildingSystem(opts) {
     if (t >= DROP_TIME) {
       dropT = -1;
       writeTransform();
-      audio.play('wood-creak', 0.42 * (0.3 + 0.7 * soundLevel()));
+      audio.play('wood-creak', 0.28 * (0.3 + 0.7 * soundLevel()));
       renderer.shadowMap.needsUpdate = true;
       return;
     }
@@ -737,7 +740,6 @@ export async function createBuildingSystem(opts) {
         for (let i = 0; i < smoke.length; i++) smoke[i].material.opacity *= state.fireLit;
       }
     }
-    audio.setFire(fireOn ? 0.30 * state.fireLit * soundLevel() : 0, dt);
   }
 
   // Restore

@@ -1207,6 +1207,42 @@ export async function buildStarterCamp({ sharedUniforms, getTerrainHeight, water
     }
   });
 
+  // Improve readability in the existing material pass without adding lights or shadow maps.
+  const readableMaterials = new Set();
+  group.traverse((o) => {
+    if (!o.isMesh || !o.material || o.name.startsWith('fx_')) return;
+    const mat = o.material;
+    if (Array.isArray(mat) || readableMaterials.has(mat)) return;
+    readableMaterials.add(mat);
+    const previous = mat.onBeforeCompile;
+    mat.aoMapIntensity = 0.55;
+    mat.envMapIntensity = 1.65;
+    if (mat.normalScale) mat.normalScale.multiplyScalar(0.85);
+    mat.onBeforeCompile = (shader, renderer) => {
+      if (previous) previous.call(mat, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <roughnessmap_fragment>', [
+          'vec3 campBase = max(diffuseColor.rgb, vec3(0.0));',
+          'diffuseColor.rgb = pow(campBase, vec3(0.72)) * 1.18 + vec3(0.008, 0.010, 0.012);',
+          '#include <roughnessmap_fragment>'
+        ].join('\n'))
+        .replace('#include <opaque_fragment>', [
+          'vec3 campView = normalize(vViewPosition);',
+          'vec3 campNormal = normalize(normal);',
+          'float campFacing = clamp(abs(dot(campNormal, campView)), 0.0, 1.0);',
+          'float campRim = pow(1.0 - campFacing, 2.6);',
+          'vec3 campWorldN = normalize(vObsWNrm);',
+          'float campSheen = pow(max(dot(campWorldN, normalize(vec3(0.25, 0.85, 0.45))), 0.0), 3.0);',
+          'outgoingLight += diffuseColor.rgb * vec3(0.34, 0.39, 0.43);',
+          'outgoingLight += vec3(0.20, 0.25, 0.28) * campRim * 0.42;',
+          'outgoingLight += vec3(0.12, 0.15, 0.16) * campSheen * (0.10 + 0.55 * campRim);',
+          '#include <opaque_fragment>'
+        ].join('\n'));
+    };
+    mat.customProgramCacheKey = () => 'fc-starter-camp-readable-v1';
+    mat.needsUpdate = true;
+  });
+
   // Barrel centre in Blender is (0.22, -0.62). glTF turns Blender -Y into +Z.
   const fireLocal = new THREE.Vector3(0.275, 0.95, 0.775);
   const fireLight = new THREE.PointLight('#ff9a42', 2.4, 6.5, 2);

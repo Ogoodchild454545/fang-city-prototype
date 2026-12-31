@@ -1,15 +1,14 @@
 // Original synthesized sound effects. Audio starts only after a user gesture.
-const NAMES = ['wood-thunk', 'wood-creak', 'fire-ignite', 'fire-loop'];
+const NAMES = ['wood-thunk', 'wood-creak', 'fire-ignite', 'fire-select'];
 const MUTE_KEY = 'fang-city-starting-map-muted-v1';
 
 export function createBuildingAudio(button) {
   let ctx = null;
   let master = null;
-  let loop = null;
-  let loopGain = null;
+  let selectedSource = null;
+  let selectedGain = null;
+  let selectedUntil = 0;
   let muted = false;
-  let fireTarget = 0;
-  let lastGain = -1;
   try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (_) {}
 
   const buffers = {};
@@ -25,16 +24,50 @@ export function createBuildingAudio(button) {
   }
   label();
 
-  function startLoop() {
-    if (!ctx || loop || !buffers['fire-loop']) return;
-    loop = ctx.createBufferSource();
-    loop.buffer = buffers['fire-loop'];
-    loop.loop = true;
-    loopGain = ctx.createGain();
-    loopGain.gain.value = 0;
-    loop.connect(loopGain);
-    loopGain.connect(master);
-    loop.start();
+  function stopSelectedFire(fade = 0.25) {
+    if (!ctx || !selectedSource) return;
+    const src = selectedSource, gain = selectedGain;
+    selectedSource = null;
+    selectedGain = null;
+    selectedUntil = 0;
+    const now = ctx.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(gain.gain.value, now);
+    gain.gain.linearRampToValueAtTime(0, now + fade);
+    try { src.stop(now + fade + 0.01); } catch (_) {}
+  }
+
+  function playSelectedFire() {
+    if (!ctx || muted || !buffers['fire-select']) return;
+    stopSelectedFire(0.08);
+    const src = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    src.buffer = buffers['fire-select'];
+    src.loop = false;
+    const now = ctx.currentTime;
+    const duration = Math.min(3.0, src.buffer.duration);
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.42, now + 0.12);
+    gain.gain.setValueAtTime(0.42, now + Math.max(0.12, duration - 1.2));
+    gain.gain.linearRampToValueAtTime(0, now + duration);
+    src.connect(gain);
+    gain.connect(master);
+    selectedSource = src;
+    selectedGain = gain;
+    selectedUntil = now + duration;
+    src.onended = () => {
+      src.disconnect();
+      gain.disconnect();
+      if (selectedSource === src) {
+        selectedSource = null;
+        selectedGain = null;
+        selectedUntil = 0;
+      }
+    };
+    src.start(now);
+    src.stop(now + duration + 0.01);
+    played++;
+    lastSound = 'fire-select';
   }
 
   function unlock() {
@@ -47,7 +80,7 @@ export function createBuildingAudio(button) {
         master.gain.value = muted ? 0 : 0.65;
         master.connect(ctx.destination);
         for (const name of NAMES) {
-          fetch(new URL('./sfx/' + name + '.m4a?v=1', import.meta.url))
+          fetch(new URL('./sfx/' + name + '.m4a?v=2', import.meta.url))
             .then((r) => {
               if (!r.ok) throw new Error('Sound unavailable: ' + name);
               return r.arrayBuffer();
@@ -55,7 +88,7 @@ export function createBuildingAudio(button) {
             .then((data) => new Promise((resolve, reject) => ctx.decodeAudioData(data, resolve, reject)))
             .then((buffer) => {
               buffers[name] = buffer;
-              if (name === 'fire-loop') startLoop();
+
             })
             .catch((e) => console.warn(e));
         }
@@ -117,28 +150,15 @@ export function createBuildingAudio(button) {
     lastSound = name;
   }
 
-  let updateClock = 0;
-  function setFire(volume, dt) {
-    fireTarget = volume;
-    if (!loopGain || !ctx) return;
-    updateClock += dt;
-    if (updateClock < 0.1) return;
-    updateClock = 0;
-    if (Math.abs(fireTarget - lastGain) > 0.002) {
-      loopGain.gain.setTargetAtTime(fireTarget, ctx.currentTime, 0.15);
-      lastGain = fireTarget;
-    }
-  }
-
   return {
-    play, setFire, unlock,
+    play, playSelectedFire, stopSelectedFire, unlock,
     info() {
       return {
         state: ctx ? ctx.state : 'locked',
         muted,
         loaded: Object.keys(buffers),
-        loop: !!loop,
-        fireVolume: fireTarget,
+        loop: false,
+        selectedFire: !!(ctx && selectedSource && ctx.currentTime < selectedUntil),
         played, lastSound,
       };
     },
