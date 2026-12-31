@@ -18,7 +18,8 @@
         "dock",
         "container",
         "cover"
-      ]
+      ],
+      "compressedFile": "shipping-container-red/shipping-container-red-ktx2.glb"
     },
     "brick-lockup": {
       "name": "Boarded Brick Lock-Up",
@@ -36,7 +37,8 @@
         "derelict",
         "brick",
         "urban"
-      ]
+      ],
+      "compressedFile": "brick-lockup/brick-lockup-ktx2.glb"
     },
     "collapsed-brick-shed": {
       "name": "Collapsed Brick Shed",
@@ -54,7 +56,8 @@
         "derelict",
         "ruin",
         "brick"
-      ]
+      ],
+      "compressedFile": "collapsed-brick-shed/collapsed-brick-shed-ktx2.glb"
     },
     "yard-office-gatehouse": {
       "name": "Abandoned Yard Office",
@@ -72,7 +75,8 @@
         "derelict",
         "office",
         "urban"
-      ]
+      ],
+      "compressedFile": "yard-office-gatehouse/yard-office-gatehouse-ktx2.glb"
     },
     "shipping-container-stack": {
       "name": "Stacked Cargo Containers",
@@ -90,7 +94,8 @@
         "dock",
         "container",
         "high-cover"
-      ]
+      ],
+      "compressedFile": "shipping-container-stack/shipping-container-stack-ktx2.glb"
     },
     "shipping-container-navy": {
       "name": "Weathered Dock Container",
@@ -108,7 +113,8 @@
         "dock",
         "container",
         "cover"
-      ]
+      ],
+      "compressedFile": "shipping-container-navy/shipping-container-navy-ktx2.glb"
     },
     "dock-drums-pallets": {
       "name": "Oil Drums & Timber Pallets",
@@ -126,7 +132,8 @@
         "dock",
         "props",
         "low-cover"
-      ]
+      ],
+      "compressedFile": "dock-drums-pallets/dock-drums-pallets-ktx2.glb"
     },
     "beached-fishing-boat": {
       "name": "Rotting Fishing Boat",
@@ -144,7 +151,8 @@
         "dock",
         "boat",
         "wreck"
-      ]
+      ],
+      "compressedFile": "beached-fishing-boat/beached-fishing-boat-ktx2.glb"
     },
     "sunk-harbour-tug": {
       "name": "Half-Sunk Harbour Tug",
@@ -162,7 +170,8 @@
         "water",
         "boat",
         "wreck"
-      ]
+      ],
+      "compressedFile": "sunk-harbour-tug/sunk-harbour-tug-ktx2.glb"
     }
   }
 }

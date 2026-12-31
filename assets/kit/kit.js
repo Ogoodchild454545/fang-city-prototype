@@ -3,6 +3,27 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const KIT_BASE_URL = new URL('./', import.meta.url).href;
 const gltfLoader = new GLTFLoader();
+let ktxLoader = null;
+let compressedLoader = null;
+
+// Enabled only by pages that supply their renderer. Other users of the kit
+// continue to load the original WebP assets.
+export function configureKitTextures(renderer) {
+  if (!renderer || compressedLoader) return;
+  const exts = ['WEBGL_compressed_texture_astc', 'WEBGL_compressed_texture_s3tc',
+    'WEBGL_compressed_texture_etc', 'WEBGL_compressed_texture_etc1'];
+  if (!exts.some(ext => renderer.extensions.has(ext))) return;
+  compressedLoader = import('three/addons/loaders/KTX2Loader.js').then(({ KTX2Loader }) => {
+    ktxLoader = new KTX2Loader()
+      .setTranscoderPath(new URL('basis/', KIT_BASE_URL).href)
+      .setWorkerLimit(2)
+      .detectSupport(renderer);
+    const loader = new GLTFLoader();
+    loader.setKTX2Loader(ktxLoader);
+    return loader;
+  });
+}
+
 let manifestPromise = null;
 const gltfCache = new Map();
 
@@ -95,7 +116,15 @@ export async function loadKitAsset(assetId, opts = {}) {
 
   if (!gltfCache.has(assetId)) {
     const url = new URL(meta.file, KIT_BASE_URL).href;
-    gltfCache.set(assetId, gltfLoader.loadAsync(url));
+    if (compressedLoader && meta.compressedFile) {
+      const compressedUrl = new URL(meta.compressedFile, KIT_BASE_URL).href;
+      gltfCache.set(assetId, compressedLoader.then(loader => loader.loadAsync(compressedUrl)).catch(err => {
+        console.warn('Compressed kit asset unavailable; loading original:', assetId, err);
+        return gltfLoader.loadAsync(url);
+      }));
+    } else {
+      gltfCache.set(assetId, gltfLoader.loadAsync(url));
+    }
   }
   const gltf = await gltfCache.get(assetId);
   const group = gltf.scene.clone(true);

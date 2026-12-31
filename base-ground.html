@@ -271,6 +271,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OBSTACLES, obstacleWorldCenter, buildObstaclesSystem } from './assets/base3d/obstacles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { configureKitTextures } from './assets/kit/kit.js';
 
 // ============================================================================
 // 1. RENDERER & SCENE SETUP
@@ -1915,6 +1916,18 @@ function buildForest(tex) {
     group.add(rockInst);
   }
 
+  const variation = new Float32Array(allTrees.length);
+  const pineFlags = new Uint8Array(allTrees.length);
+  allTrees.forEach((t, i) => {
+    // Smaller trees and trees farther from the isometric camera switch a
+    // little earlier. The same value is stored for each crown and its trunk.
+    const farSide = -(t.x + t.z) / 152.0;
+    variation[i] = THREE.MathUtils.clamp((t.scale - 1.22) * 0.025 + farSide * 0.012, -0.025, 0.025);
+    pineFlags[i] = t.isPine ? 1 : 0;
+  });
+  trunkInst.userData = { forestKind: 'trunk', forestVariation: variation, forestPine: pineFlags };
+  oakInst.userData = { forestKind: 'oak', forestVariation: variation.slice(0, oaks.length) };
+  pineInst.userData = { forestKind: 'pine', forestVariation: variation.slice(oaks.length) };
   return group;
 }
 
@@ -2247,7 +2260,7 @@ function mergeStaticGroup(root) {
   return root;
 }
 
-function setupForestCulling(forest) {
+function buildForestChunks(forest) {
   // Spatial chunks use Three.js frustum culling in every camera and shadow pass.
   // Instance buffers remain unchanged after initialisation.
   const originals = [];
@@ -2284,6 +2297,13 @@ function setupForestCulling(forest) {
           chunk.setColorAt(dest, color);
         }
       });
+      if (o.userData.forestKind) {
+        chunk.userData.forestKind = o.userData.forestKind;
+        chunk.userData.forestVariation = Float32Array.from(indices, i => o.userData.forestVariation[i]);
+        if (o.userData.forestPine) {
+          chunk.userData.forestPine = Uint8Array.from(indices, i => o.userData.forestPine[i]);
+        }
+      }
       chunk.instanceMatrix.needsUpdate = true;
       if (chunk.instanceColor) chunk.instanceColor.needsUpdate = true;
       chunk.computeBoundingSphere();
@@ -2296,6 +2316,699 @@ function setupForestCulling(forest) {
   }
   forest.updateMatrixWorld(true);
 }
+
+// ============================================================================
+// FOREST LEVELS OF DETAIL
+// LOD 0-3 are instanced meshes; LOD 4 is a two-triangle baked impostor.
+// ============================================================================
+const forestLodSections = [];
+const forestShadowMeshes = [];
+const forestLodMeshes = [];
+const forestLodTime = { value: 0 };
+const forestLodEpoch = performance.now();
+const forestLastCamera = new Float64Array(4).fill(NaN);
+let forestLodInitialized = false;
+let forestTransitionEnd = 0;
+let forestHasTransitions = false;
+let forestRebucketCount = 0;
+const FOREST_IMPOSTOR = 4;
+const IMPOSTOR_ANGLES = 8;
+
+function forestNow() {
+  return (performance.now() - forestLodEpoch) * 0.001;
+}
+
+function addForestFade(mat, key) {
+  const previous = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, rendererRef) => {
+    previous.call(mat, shader, rendererRef);
+    shader.uniforms.uForestLodTime = forestLodTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 tStart;\nvarying vec2 vTreeLod;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTreeLod = tStart;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', [
+        '#include <common>',
+        'uniform float uForestLodTime;',
+        'varying vec2 vTreeLod;',
+'float forestBayer(vec2 p) {',
+        '  vec2 q = mod(floor(p), 4.0);',
+        '  vec2 lo = mod(q, 2.0);',
+        '  vec2 hi = floor(q * 0.5);',
+        '  float b0 = mod(lo.x + lo.y, 2.0) * 2.0 + lo.y;',
+        '  float b1 = mod(hi.x + hi.y, 2.0) * 2.0 + hi.y;',
+        '  return (b0 * 4.0 + b1 + 0.5) / 16.0;',
+        '}'
+      ].join('\n'))
+      .replace('#include <clipping_planes_fragment>', [
+        '#include <clipping_planes_fragment>',
+        'if (vTreeLod.y != 0.0) {',
+        '  float a = 1.0 - clamp((uForestLodTime - vTreeLod.x) / 0.25, 0.0, 1.0);',
+        '  float d = forestBayer(gl_FragCoord.xy);',
+        '  if (vTreeLod.y < 0.0) { if (d >= a) discard; }',
+        '  else { if (d < a) discard; }',
+        '}'
+      ].join('\n'));
+  };
+  mat.customProgramCacheKey = () => 'forest-lod-' + key;
+  return mat;
+}
+
+function cloneForestMaterial(src, key) {
+  const m = src.clone();
+  m.onBeforeCompile = src.onBeforeCompile;
+  return addForestFade(m, key);
+}
+
+function forestShareGeometry(src) {
+  const g = new THREE.BufferGeometry();
+  for (const name in src.attributes) g.setAttribute(name, src.attributes[name]);
+  if (src.index) g.setIndex(src.index);
+  g.boundingBox = src.boundingBox;
+  g.boundingSphere = src.boundingSphere;
+  return g;
+}
+
+function makeCrownLod(src, level) {
+  if (level === 0) return src;
+  const cards = src.attributes.position.count / 9;
+  const keep = level === 1 ? cards : level === 2 ? Math.ceil(cards * 0.72) : Math.ceil(cards * 0.46);
+  const selected = [];
+  for (let i = 0; i < keep; i++) selected.push(Math.min(cards - 1, Math.floor((i + 0.5) * cards / keep)));
+
+  // Flatten curved foliage cards to two triangles. At lower levels, retain an
+  // evenly distributed subset and enlarge those cards to preserve coverage.
+  const corners = [0, 2, 6, 8];
+  const g = new THREE.BufferGeometry();
+  const enlarge = level === 1 ? 1.0 : Math.pow(cards / keep, level === 2 ? 0.22 : 0.28);
+  for (const name of ['position', 'normal', 'uv', 'color']) {
+    const attr = src.attributes[name];
+    const out = new Float32Array(keep * 4 * attr.itemSize);
+    selected.forEach((card, c) => {
+      for (let k = 0; k < attr.itemSize; k++) {
+        let center = 0;
+        for (const corner of corners) center += attr.array[(card * 9 + corner) * attr.itemSize + k] * 0.25;
+        corners.forEach((corner, j) => {
+          let value = attr.array[(card * 9 + corner) * attr.itemSize + k];
+          if (name === 'position') value = center + (value - center) * enlarge;
+          out[(c * 4 + j) * attr.itemSize + k] = value;
+        });
+      }
+    });
+    g.setAttribute(name, new THREE.BufferAttribute(out, attr.itemSize));
+  }
+  const indices = [];
+  for (let c = 0; c < keep; c++) {
+    const b = c * 4;
+    indices.push(b, b + 2, b + 1, b + 2, b + 3, b + 1);
+  }
+  g.setIndex(indices);
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
+function makeTrunkLod(src, level) {
+  if (level === 0) return src;
+  const radial = level === 1 ? 6 : level === 2 ? 5 : 3;
+  const g = new THREE.CylinderGeometry(0.16, 0.58, 3.3, radial, 1, level >= 2);
+  g.translate(0, 1.48, 0);
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
+const impostorRight = new THREE.Vector3();
+const impostorUp = new THREE.Vector3();
+
+function bakeForestImpostor(crown, trunk, isPine) {
+  impostorRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+  impostorUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+
+  const bakeScene = new THREE.Scene();
+  bakeScene.environment = scene.environment;
+  bakeScene.environmentIntensity = scene.environmentIntensity;
+  for (const light of [hemiLight, sunLight, fillLight]) {
+    const copy = light.clone(false);
+    if (copy.isDirectionalLight) {
+      copy.castShadow = false;
+      copy.target = new THREE.Object3D();
+      bakeScene.add(copy.target);
+    }
+    bakeScene.add(copy);
+  }
+
+  // Reference shape used for every baked rotation. Runtime instances scale it.
+  const crownScale = isPine ? new THREE.Vector3(0.96, 1.23, 0.96) : new THREE.Vector3(1.07, 1.01, 1.07);
+  const trunkScale = isPine ? new THREE.Vector3(0.82, 1.2, 0.82) : new THREE.Vector3(1.05, 0.92, 1.05);
+  const referenceColor = isPine ? new THREE.Color(0.47, 0.61, 0.55) : new THREE.Color(0.55, 0.65, 0.51);
+
+  const crownMesh = new THREE.InstancedMesh(crown.geometry, crown.material, 1);
+  const trunkMesh = new THREE.InstancedMesh(trunk.geometry, trunk.material, 1);
+  crownMesh.frustumCulled = false;
+  trunkMesh.frustumCulled = false;
+  crownMesh.setColorAt(0, referenceColor);
+  bakeScene.add(crownMesh, trunkMesh);
+
+  const obj = new THREE.Object3D();
+  const v = new THREE.Vector3();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  const matrices = [];
+  for (let a = 0; a < IMPOSTOR_ANGLES; a++) {
+    const rot = a / IMPOSTOR_ANGLES * Math.PI * 2;
+    obj.rotation.set(0, rot, 0);
+    obj.position.set(0, 0, 0);
+    obj.scale.copy(crownScale);
+    obj.updateMatrix();
+    const cm = obj.matrix.clone();
+    obj.position.set(0, -0.15, 0);
+    obj.scale.copy(trunkScale);
+    obj.updateMatrix();
+    const tm = obj.matrix.clone();
+    matrices.push([cm, tm]);
+    for (const [mesh, mat] of [[crownMesh, cm], [trunkMesh, tm]]) {
+      const p = mesh.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(mat);
+        const x = v.dot(impostorRight), y = v.dot(impostorUp);
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      }
+    }
+  }
+  minX -= 0.12; maxX += 0.12; minY -= 0.12; maxY += 0.12;
+
+  const cols = 4, rows = 2;
+  const tileW = IS_TOUCH ? 128 : 192;
+  const tileH = IS_TOUCH ? 160 : 224;
+  const width = cols * tileW, height = rows * tileH;
+  const rt = new THREE.WebGLRenderTarget(width, height, {
+    type: THREE.UnsignedByteType,
+    format: THREE.RGBAFormat,
+    colorSpace: THREE.SRGBColorSpace,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    magFilter: THREE.LinearFilter,
+    generateMipmaps: true,
+    depthBuffer: true,
+    samples: 0
+  });
+  rt.texture.name = isPine ? 'pine-impostors' : 'oak-impostors';
+
+  // A compact mask separates crown pixels from trunk pixels so each impostor
+  // retains the individual foliage colour of its tree.
+  const mask = new THREE.WebGLRenderTarget(width, height, {
+    type: THREE.UnsignedByteType,
+    format: THREE.RGBAFormat,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    generateMipmaps: false,
+    depthBuffer: true
+  });
+  mask.texture.name = rt.texture.name + '-mask';
+
+  const cam = new THREE.OrthographicCamera(minX, maxX, maxY, minY, 0.1, 200);
+  cam.position.copy(CAM_DIR).multiplyScalar(60);
+  cam.up.copy(impostorUp);
+  cam.lookAt(0, 0, 0);
+  cam.updateProjectionMatrix();
+  cam.updateMatrixWorld(true);
+
+  // Camera center is the world origin projected to the screen; the asymmetric
+  // orthographic bounds above are expressed around that origin.
+  const prevTarget = renderer.getRenderTarget();
+  const prevClear = renderer.getClearColor(new THREE.Color());
+  const prevAlpha = renderer.getClearAlpha();
+  const prevShadowAuto = renderer.shadowMap.autoUpdate;
+  const prevPlanes = renderer.clippingPlanes;
+  const savedTime = sharedUniforms.uTime.value;
+
+  function bakeMaterial(source, isCrown, normalPass) {
+    return new THREE.ShaderMaterial({
+      side: source.side,
+      vertexColors: isCrown,
+      uniforms: {
+        uMap: { value: source.map },
+        uTint: { value: source.color },
+        uCrown: { value: isCrown ? 1 : 0 },
+        uNormalPass: { value: normalPass ? 1 : 0 }
+      },
+      vertexShader: [
+        'varying vec2 vBakeUv;',
+        'varying vec3 vBakeColor;',
+        'varying vec3 vBakeNormal;',
+        'uniform float uCrown;',
+        'void main() {',
+        '  vBakeUv = uv;',
+        '  vBakeColor = vec3(1.0);',
+        '#ifdef BAKE_CROWN',
+        '  vBakeColor = color;',
+        '#endif',
+        '  vBakeNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);',
+        '  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'uniform sampler2D uMap;',
+        'uniform vec3 uTint;',
+        'uniform float uCrown;',
+        'uniform float uNormalPass;',
+        'varying vec2 vBakeUv;',
+        'varying vec3 vBakeColor;',
+        'varying vec3 vBakeNormal;',
+        'void main() {',
+        '  vec4 c = texture2D(uMap, vBakeUv);',
+        '  if (uCrown > 0.5 && c.a < 0.45) discard;',
+        '  if (uNormalPass > 0.5) {',
+        '    vec3 n = normalize(vBakeNormal);',
+        '    if (uCrown > 0.5 && !gl_FrontFacing) n = -n;',
+        '    n /= abs(n.x) + abs(n.y) + abs(n.z);',
+        '    vec2 e = n.xy;',
+        '    if (n.z < 0.0) e = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);',
+        '    gl_FragColor = vec4(e * 0.5 + 0.5, uCrown, 1.0);',
+        '  } else {',
+        '    gl_FragColor = vec4(c.rgb * uTint * vBakeColor, 1.0);',
+        '    #include <colorspace_fragment>',
+        '  }',
+        '}'
+      ].join('\n'),
+      defines: isCrown ? { BAKE_CROWN: 1 } : {}
+    });
+  }
+  const crownAlbedo = bakeMaterial(crown.material, true, false);
+  const trunkAlbedo = bakeMaterial(trunk.material, false, false);
+  const crownMask = bakeMaterial(crown.material, true, true);
+  const trunkMask = bakeMaterial(trunk.material, false, true);
+
+  try {
+    renderer.shadowMap.autoUpdate = false;
+    renderer.clippingPlanes = emptyPlanes;
+    sharedUniforms.uTime.value = 0;
+    renderer.setClearColor(0x000000, 0);
+
+    for (let pass = 0; pass < 2; pass++) {
+      const target = pass === 0 ? rt : mask;
+      crownMesh.material = pass === 0 ? crownAlbedo : crownMask;
+      trunkMesh.material = pass === 0 ? trunkAlbedo : trunkMask;
+      target.scissorTest = false;
+      renderer.setRenderTarget(target);
+      renderer.clear(true, true, false);
+      for (let a = 0; a < IMPOSTOR_ANGLES; a++) {
+        const x = (a % cols) * tileW;
+        const y = Math.floor(a / cols) * tileH;
+        target.viewport.set(x, y, tileW, tileH);
+        target.scissor.set(x, y, tileW, tileH);
+        target.scissorTest = true;
+        renderer.setRenderTarget(target);
+        crownMesh.setMatrixAt(0, matrices[a][0]);
+        trunkMesh.setMatrixAt(0, matrices[a][1]);
+        crownMesh.instanceMatrix.needsUpdate = true;
+        trunkMesh.instanceMatrix.needsUpdate = true;
+        renderer.render(bakeScene, cam);
+      }
+      target.scissorTest = false;
+      target.viewport.set(0, 0, width, height);
+      target.scissor.set(0, 0, width, height);
+    }
+  } finally {
+    sharedUniforms.uTime.value = savedTime;
+    renderer.setRenderTarget(prevTarget);
+    renderer.setClearColor(prevClear, prevAlpha);
+    renderer.shadowMap.autoUpdate = prevShadowAuto;
+    renderer.clippingPlanes = prevPlanes;
+    crownMask.dispose();
+    trunkMask.dispose();
+    crownAlbedo.dispose();
+    trunkAlbedo.dispose();
+    crownMesh.dispose();
+    trunkMesh.dispose();
+  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([
+    minX, minY, 0,
+    maxX, minY, 0,
+    maxX, maxY, 0,
+    minX, maxY, 0
+  ], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([
+    CAM_DIR.x, CAM_DIR.y, CAM_DIR.z,
+    CAM_DIR.x, CAM_DIR.y, CAM_DIR.z,
+    CAM_DIR.x, CAM_DIR.y, CAM_DIR.z,
+    CAM_DIR.x, CAM_DIR.y, CAM_DIR.z
+  ], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: rt.texture,
+    transparent: false,
+    alphaTest: 0.38,
+    side: THREE.DoubleSide,
+    roughness: 0.68,
+    metalness: 0.0,
+    envMapIntensity: 0.45
+  });
+  const f = n => Number(n).toFixed(6);
+  const vec = a => 'vec3(' + f(a.x) + ', ' + f(a.y) + ', ' + f(a.z) + ')';
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uTime = sharedUniforms.uTime;
+    shader.uniforms.uImpostorMask = { value: mask.texture };
+    shader.uniforms.uImpostorRef = { value: referenceColor };
+    shader.uniforms.uMistColor = { value: MIST_COLOR };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', [
+        '#include <common>',
+        'uniform float uTime;',
+        'varying vec2 vImpUv;',
+        'varying vec3 vImpColor;',
+        'varying vec3 vImpWorld;'
+      ].join('\n'))
+      .replace('#include <project_vertex>', [
+        'vec3 impOrigin = instanceMatrix[3].xyz;',
+        'float impSX = length(instanceMatrix[0].xyz) / ' + f(crownScale.x) + ';',
+        'float impSY = length(instanceMatrix[1].xyz) / ' + f(crownScale.y) + ';',
+        'float impAngle = atan(-instanceMatrix[0].z, instanceMatrix[0].x);',
+        'float impTile = mod(floor(impAngle / 6.28318530718 * 8.0 + 0.5), 8.0);',
+        'vec3 impLocal = ' + vec(impostorRight) + ' * position.x + ' + vec(impostorUp) + ' * position.y;',
+        'impLocal.x *= impSX; impLocal.z *= impSX; impLocal.y *= impSY;',
+        'float impSway = sin(uTime * 1.4 + impOrigin.x * 0.42 + impOrigin.z * 0.34) * 0.06 * uv.y;',
+        'impLocal.x += impSway; impLocal.z += impSway * 0.55;',
+        'impLocal += ' + vec(CAM_DIR) + ' * ' + f(new THREE.Vector3(0, 3, 0).dot(CAM_DIR)) + ' * impSY;',
+        'vImpWorld = (modelMatrix * vec4(impOrigin + impLocal, 1.0)).xyz;',
+        'vec4 mvPosition = viewMatrix * vec4(vImpWorld, 1.0);',
+        'gl_Position = projectionMatrix * mvPosition;',
+        'vImpUv = (uv + vec2(mod(impTile, 4.0), floor(impTile / 4.0))) / vec2(4.0, 2.0);',
+        'vImpColor = vec3(1.0);',
+        '#ifdef USE_INSTANCING_COLOR',
+        'vImpColor = instanceColor;',
+        '#endif'
+      ].join('\n'));
+    shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\n#if ( defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 || NUM_POINT_LIGHT_SHADOWS > 0 ) ) || ( NUM_SPOT_LIGHT_COORDS > 0 ) || defined( USE_ENVMAP ) || defined( DISTANCE )\nworldPosition = vec4(vImpWorld, 1.0);\n#endif');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', [
+        '#include <common>',
+        'uniform sampler2D uImpostorMask;',
+        'uniform vec3 uImpostorRef;',
+        'uniform vec3 uMistColor;',
+        'varying vec2 vImpUv;',
+        'varying vec3 vImpColor;',
+        'varying vec3 vImpWorld;'
+      ].join('\n'))
+      .replace('#include <color_fragment>', '')
+      .replace('#include <normal_fragment_begin>', [
+        '#include <normal_fragment_begin>',
+        'vec4 impN = texture2D(uImpostorMask, vImpUv);',
+        'vec2 impE = (impN.rg / max(impN.a, 0.0001)) * 2.0 - 1.0;',
+        'vec3 impNormal = vec3(impE, 1.0 - abs(impE.x) - abs(impE.y));',
+        'float impT = max(-impNormal.z, 0.0);',
+        'impNormal.x += impNormal.x >= 0.0 ? -impT : impT;',
+        'impNormal.y += impNormal.y >= 0.0 ? -impT : impT;',
+        'impNormal = normalize(impNormal);',
+        'normal = normalize(mat3(viewMatrix) * impNormal);',
+        'nonPerturbedNormal = normal;'
+      ].join('\n'))
+      .replace('#include <dithering_fragment>', [
+        'float impBack = pow(clamp(dot(normalize(cameraPosition - vImpWorld), -normalize(vec3(28.0, 38.0, -26.0)) + impNormal * 0.45), 0.0, 1.0), 2.8);',
+        'float impLeaf = clamp(impN.b / max(impN.a, 0.0001), 0.0, 1.0);',
+        'gl_FragColor.rgb += vec3(0.08, 0.13, 0.04) * (impBack * 0.22) * impLeaf;',
+        'gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistColor * 0.55, smoothstep(38.0, 78.0, length(vImpWorld.xz * 0.85)) * 0.40 * impLeaf);',
+        '#include <dithering_fragment>'
+      ].join('\n'))
+      .replace('#include <map_fragment>', [
+        'vec4 impTexel = texture2D(map, vImpUv);',
+        'vec3 impColor = impTexel.rgb / max(impTexel.a, 0.0001);',
+        'vec4 impMask = texture2D(uImpostorMask, vImpUv);',
+        'float impCrown = clamp(impMask.b / max(impMask.a, 0.0001), 0.0, 1.0);',
+        'impColor *= mix(vec3(1.0), vImpColor, impCrown);',
+        'diffuseColor = vec4(impColor, impTexel.a);',
+      ].join('\n'));
+  };
+  addForestFade(mat, 'impostor-' + (isPine ? 'pine' : 'oak'));
+
+  return { g, mat, crownScale };
+}
+
+
+function setupForestCulling(forest) {
+  buildForestChunks(forest);
+
+  const chunks = [];
+  forest.traverse(o => {
+    if (o.isInstancedMesh && o.userData.forestKind) chunks.push(o);
+  });
+  const trunk = chunks.find(o => o.userData.forestKind === 'trunk');
+  const oak = chunks.find(o => o.userData.forestKind === 'oak');
+  const pine = chunks.find(o => o.userData.forestKind === 'pine');
+  if (!trunk || !oak || !pine) return;
+
+  const variants = {};
+  for (const [kind, crown] of [['oak', oak], ['pine', pine]]) {
+    const mat = cloneForestMaterial(crown.material, kind);
+    const imp = bakeForestImpostor(crown, trunk, kind === 'pine');
+    variants[kind] = {
+      geometries: [
+        makeCrownLod(crown.geometry, 0),
+        makeCrownLod(crown.geometry, 1),
+        makeCrownLod(crown.geometry, 2),
+        makeCrownLod(crown.geometry, 3),
+        imp.g
+      ],
+      materials: [mat, mat, mat, mat, imp.mat]
+    };
+  }
+
+  // Trunks share their geometry and material across both tree variants.
+  // Original chunks remain available for the cached, full-detail shadows.
+  const trunkMat = cloneForestMaterial(trunk.material, 'trunk');
+  const trunkGeometries = [0, 1, 2, 3].map(l => makeTrunkLod(trunk.geometry, l));
+
+  function createSection(source, indices, kind, geometries, materials) {
+    const n = indices.length;
+    if (!n) return;
+    const section = {
+      kind, n,
+      matrices: new Float32Array(n * 16),
+      colors: source.instanceColor ? new Float32Array(n * 3) : null,
+      variation: new Float32Array(n),
+      levels: new Uint8Array(n),
+      previous: new Uint8Array(n).fill(255),
+      starts: new Float32Array(n).fill(-1000),
+      meshes: []
+    };
+    indices.forEach((src, i) => {
+      section.matrices.set(source.instanceMatrix.array.subarray(src * 16, src * 16 + 16), i * 16);
+      if (section.colors) section.colors.set(source.instanceColor.array.subarray(src * 3, src * 3 + 3), i * 3);
+      section.variation[i] = source.userData.forestVariation[src];
+    });
+
+    for (let l = 0; l < geometries.length; l++) {
+      const g = forestShareGeometry(geometries[l]);
+      const fade = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
+      fade.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('tStart', fade);
+      const mesh = new THREE.InstancedMesh(g, materials[l], n);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (section.colors) {
+        mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+        mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      }
+      mesh.castShadow = false;
+      mesh.receiveShadow = source.receiveShadow;
+      mesh.renderOrder = source.renderOrder;
+      mesh.name = 'forest-' + kind + '-lod-' + l;
+      mesh.boundingSphere = source.boundingSphere.clone();
+      mesh.frustumCulled = true;
+      mesh.count = 0;
+      mesh.visible = false;
+      mesh.matrixAutoUpdate = false;
+      source.parent.add(mesh);
+      mesh.updateMatrixWorld(true);
+      section.meshes.push(mesh);
+      forestLodMeshes.push(mesh);
+    }
+    forestLodSections.push(section);
+  }
+
+  for (const chunk of chunks) {
+    const kind = chunk.userData.forestKind;
+    if (kind === 'trunk') {
+      // Both variants use the same trunk geometry and material. Preserve the
+      // original shared batch to avoid adding draw calls in the default view.
+      const indices = Array.from({ length: chunk.count }, (_, i) => i);
+      createSection(chunk, indices, 'trunk', trunkGeometries,
+        [trunkMat, trunkMat, trunkMat, trunkMat]);
+    } else {
+      const indices = Array.from({ length: chunk.count }, (_, i) => i);
+      createSection(chunk, indices, kind, variants[kind].geometries, variants[kind].materials);
+    }
+    chunk.visible = false;
+    forestShadowMeshes.push(chunk);
+  }
+
+  const shadowVisibility = new Uint8Array(forestLodMeshes.length);
+  const originalShadowRender = renderer.shadowMap.render;
+  renderer.shadowMap.render = function (lights, renderScene, renderCamera) {
+    if ((!this.autoUpdate && !this.needsUpdate) || renderScene !== scene) {
+      return originalShadowRender.call(this, lights, renderScene, renderCamera);
+    }
+    for (let i = 0; i < forestLodMeshes.length; i++) {
+      shadowVisibility[i] = forestLodMeshes[i].visible ? 1 : 0;
+      forestLodMeshes[i].visible = false;
+    }
+    for (let i = 0; i < forestShadowMeshes.length; i++) forestShadowMeshes[i].visible = true;
+    try {
+      return originalShadowRender.call(this, lights, renderScene, renderCamera);
+    } finally {
+      for (let i = 0; i < forestShadowMeshes.length; i++) forestShadowMeshes[i].visible = false;
+      for (let i = 0; i < forestLodMeshes.length; i++) forestLodMeshes[i].visible = shadowVisibility[i] === 1;
+    }
+  };
+
+  forestLodInitialized = true;
+  updateForestLod(true);
+}
+
+function desiredForestLod(variation, current = -1) {
+  const zoom = camera.zoom;
+  // Default, Close and all closer views retain the original tree geometry.
+  if (zoom >= 0.90) return 0;
+
+  // Screen-size trigger. Normalisation by viewport height keeps the same
+  // appearance across portrait and landscape layouts.
+  const pixelsPerUnit = Math.max(1, window.innerHeight) / BASE_FRUSTUM;
+  const projectedSize = zoom * pixelsPerUnit;
+  const size = projectedSize / pixelsPerUnit + variation;
+
+  let level = 4;
+  for (let l = 0; l < 4; l++) {
+    if (size >= FOREST_LOD_THRESHOLDS[l]) { level = l; break; }
+  }
+  if (current >= 0 && level !== current) {
+    // Small hysteresis prevents repeated swaps around a boundary.
+    const h = 0.006;
+    let sticky = 4;
+    if (level > current) {
+      for (let l = 0; l < 4; l++) {
+        if (size + h >= FOREST_LOD_THRESHOLDS[l]) { sticky = l; break; }
+      }
+    } else {
+      for (let l = 0; l < 4; l++) {
+        if (size - h >= FOREST_LOD_THRESHOLDS[l]) { sticky = l; break; }
+      }
+    }
+    if ((level > current && sticky <= current) || (level < current && sticky >= current)) return current;
+    level = sticky;
+  }
+  return level;
+}
+
+// First threshold is effectively unused below the full-detail zoom cutoff.
+const FOREST_LOD_THRESHOLDS = [0.90, 0.835, 0.775, 0.710];
+
+function uploadForestAttribute(attr, count) {
+  if (!attr || count === 0) return;
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(0, count * attr.itemSize);
+  attr.needsUpdate = true;
+}
+
+function writeForestInstance(section, level, i, direction) {
+  const mesh = section.meshes[level];
+  if (!mesh) return;
+  const d = mesh.count++;
+  const src = section.matrices, dst = mesh.instanceMatrix.array;
+  for (let k = 0; k < 16; k++) dst[d * 16 + k] = src[i * 16 + k];
+  if (section.colors) {
+    mesh.instanceColor.array[d * 3] = section.colors[i * 3];
+    mesh.instanceColor.array[d * 3 + 1] = section.colors[i * 3 + 1];
+    mesh.instanceColor.array[d * 3 + 2] = section.colors[i * 3 + 2];
+  }
+  const fade = mesh.geometry.attributes.tStart.array;
+  fade[d * 2] = section.starts[i];
+  fade[d * 2 + 1] = direction;
+}
+
+function updateForestLod(force = false) {
+  if (!forestLodInitialized) return;
+  const now = forestNow();
+  forestLodTime.value = now;
+
+  const x = camState.target.x, y = camState.target.y, z = camState.target.z;
+  const zoom = camera.zoom;
+  const moved = force ||
+    Math.abs(x - forestLastCamera[0]) > 0.0001 ||
+    Math.abs(y - forestLastCamera[1]) > 0.0001 ||
+    Math.abs(z - forestLastCamera[2]) > 0.0001 ||
+    Math.abs(zoom - forestLastCamera[3]) > 0.00001 ||
+    !Number.isFinite(forestLastCamera[3]);
+
+  const cleanup = forestHasTransitions && now >= forestTransitionEnd;
+  if (!moved && !cleanup) return;
+
+  if (moved) {
+    forestLastCamera[0] = x;
+    forestLastCamera[1] = y;
+    forestLastCamera[2] = z;
+    forestLastCamera[3] = zoom;
+  }
+  forestRebucketCount++;
+
+  let active = false;
+  let nextEnd = Infinity;
+  for (let s = 0; s < forestLodSections.length; s++) {
+    const section = forestLodSections[s];
+    let changed = force;
+    for (let i = 0; i < section.n; i++) {
+      if (section.previous[i] !== 255 && now - section.starts[i] >= 0.25) {
+        section.previous[i] = 255;
+        changed = true;
+      }
+      if (moved) {
+        const current = section.levels[i];
+        const target = desiredForestLod(section.variation[i], forestInitialisedFade ? current : -1);
+        if (target !== current) {
+          if (forestInitialisedFade) {
+            section.previous[i] = current;
+            section.starts[i] = now;
+          } else {
+            section.previous[i] = 255;
+            section.starts[i] = -1000;
+          }
+          section.levels[i] = target;
+          changed = true;
+        }
+      }
+      if (section.previous[i] !== 255) {
+        active = true;
+        nextEnd = Math.min(nextEnd, section.starts[i] + 0.25);
+      }
+    }
+    if (!changed) continue;
+
+    for (let l = 0; l < section.meshes.length; l++) section.meshes[l].count = 0;
+    for (let i = 0; i < section.n; i++) {
+      const transitioning = section.previous[i] !== 255;
+      writeForestInstance(section, section.levels[i], i, transitioning ? 1 : 0);
+      if (transitioning) writeForestInstance(section, section.previous[i], i, -1);
+    }
+    for (let l = 0; l < section.meshes.length; l++) {
+      const mesh = section.meshes[l];
+      mesh.visible = mesh.count > 0;
+      uploadForestAttribute(mesh.instanceMatrix, mesh.count);
+      uploadForestAttribute(mesh.instanceColor, mesh.count);
+      uploadForestAttribute(mesh.geometry.attributes.tStart, mesh.count);
+    }
+  }
+  forestInitialisedFade = true;
+  if (forestHasTransitions && !active) forceReflUpdate = true;
+  forestHasTransitions = active;
+  // Batch removals slightly so continuous zooms do not repack every frame.
+  forestTransitionEnd = active ? Math.max(nextEnd, now + 0.05) : 0;
+}
+let forestInitialisedFade = false;
 
 function refreshTransform(o) {
   o.updateMatrix();
@@ -2385,6 +3098,7 @@ loadAllTextures().then(async (tex) => {
   scene.add(mergeStaticGroup(buildQuayStructure(tex)));
   scene.add(mergeStaticGroup(buildYardDetails(tex)));
 
+  configureKitTextures(renderer);
   obsSys = await buildObstaclesSystem({
     tex,
     sharedUniforms,
@@ -2851,6 +3565,7 @@ let lastReflectionAspect = -1;
 let lastReflectionTime = -Infinity;
 
 function renderReflections() {
+  updateForestLod();
   if (!planarReflections) return;
   const prevRainVis = rainObj.lines.visible;
   waterMesh.visible = false;
@@ -2920,6 +3635,7 @@ function animate(timestamp) {
       updateDynamicMatrices();
     }
 
+    updateForestLod();
     rainObj.mat.uniforms.uCenter.value.copy(camState.target);
     rainObj.lines.visible = sharedUniforms.uRain.value > 0.05;
 
