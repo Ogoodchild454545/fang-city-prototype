@@ -994,6 +994,29 @@ function buildGroundMesh(tex) {
         vec3 baseOrm = mix(concOrm, ormQuay, inQuayZone);
         baseAlb = mix(baseAlb, albFor, forestMask);
         baseOrm = mix(baseOrm, ormFor, forestMask);
+        // Natural, uneven verge along the landward edges of the yard.
+        float vergeDist = forestDist;
+        float vergeWidth = 1.55 + gNoise(wp * 0.12 + vec2(7.1, 2.8)) * 1.35
+                            + gNoise(wp * 0.34 + vec2(-4.3, 6.2)) * 0.65;
+        vergeWidth = clamp(vergeWidth, 1.6, 3.5);
+        float vergePatch = gFbm(wp * 0.30 + vec2(-3.7, 8.4));
+        float vergeDetail = gNoise(wp * 2.8 + vec2(4.1, 1.3));
+        float vergeFine = gNoise(wp * 9.0 - vec2(2.6, 5.2));
+        float vergeMask = smoothstep(0.05, 0.65, vergeDist + (vergeDetail - 0.5) * 0.35)
+          * (1.0 - smoothstep(vergeWidth + 0.4, vergeWidth + 3.2,
+                              vergeDist + (vergePatch - 0.5) * 2.2))
+          * (1.0 - smoothstep(13.4, 15.5, wp.y + (vergePatch - 0.5) * 1.6));
+        float vergeLum = dot(albFor, vec3(0.299, 0.587, 0.114));
+        vec3 vergeSoil = albFor * vec3(0.94, 0.83, 0.69) + vec3(0.012, 0.008, 0.003);
+        vec3 vergeGrass = vec3(0.043, 0.070, 0.025) * (0.65 + vergeLum * 12.0)
+                          * (0.72 + 0.55 * vergeFine);
+        vergeGrass = mix(vergeGrass, vergeGrass * vec3(1.45, 1.25, 0.85), vergeDetail * 0.55);
+        float vergeGrowth = smoothstep(0.30, 0.62, vergePatch + (vergeDetail - 0.5) * 0.25
+                                      + 0.08 * smoothstep(0.4, 3.0, vergeDist));
+        vec3 vergeAlb = mix(vergeSoil, mix(albFor, vergeGrass, 0.76), vergeGrowth);
+        baseAlb = mix(baseAlb, vergeAlb, vergeMask * 0.90);
+        baseOrm = mix(baseOrm, vec3(ormFor.r, 0.94, ormFor.b), vergeMask);
+
         float shoreWet = smoothstep(20.5, 25.5, wp.y) * smoothstep(21.5, 25.0, abs(wp.x));
         baseAlb *= mix(1.0, 0.46, shoreWet);
         baseAlb = mix(baseAlb, vec3(0.03, 0.05, 0.05), underwater);
@@ -1734,6 +1757,23 @@ function makeFoliageMaterial(rgbaTex, nrmTex, tintHex = '#a6b0a2') {
   return mat;
 }
 
+// One gameplay tile is one world unit. The dock side (z >= 15.5) is unchanged.
+function forestYardDistance(x, z) {
+  return Math.hypot(Math.max(0, Math.abs(x) - YARD_X), Math.max(0, YARD_Z_MIN - z));
+}
+function forestVergeWidth(x, z) {
+  const broad = vnoise(x * 0.12 + 7.1, z * 0.12 + 2.8);
+  const small = vnoise(x * 0.34 - 4.3, z * 0.34 + 6.2);
+  return THREE.MathUtils.clamp(1.55 + broad * 1.35 + small * 0.65, 1.6, 3.5);
+}
+function forestOutward(x, z) {
+  const dx = Math.sign(x) * Math.max(0, Math.abs(x) - YARD_X);
+  const dz = -Math.max(0, YARD_Z_MIN - z);
+  const l = Math.hypot(dx, dz);
+  if (l > 0.0001) return [dx / l, dz / l];
+  return Math.abs(x) - YARD_X > YARD_Z_MIN - z ? [Math.sign(x) || 1, 0] : [0, -1];
+}
+
 function buildForest(tex) {
   const group = new THREE.Group();
   const oaks = [], pines = [], bushes = [], rocks = [];
@@ -1789,6 +1829,152 @@ function buildForest(tex) {
     }
   }
 
+  // Open an irregular verge around the three landward sides of the yard.
+  // Measure from the actual canopy, so foliage as well as trunks clears the kerb.
+  const vergeOakGeo = buildOakCrownGeo();
+  const vergePineGeo = buildPineCrownGeo();
+  {
+    const checks = {};
+    for (const [kind, geo] of [['oak', vergeOakGeo], ['pine', vergePineGeo]]) {
+      const points = [];
+      for (let l = 0; l < 4; l++) {
+        const g = makeCrownLod(geo, l);
+        const attr = g.attributes.position;
+        for (let i = 0; i < attr.count; i++) points.push([attr.getX(i), attr.getZ(i)]);
+      }
+      checks[kind] = Array.from(new Map(points.map(p => [p[0].toFixed(5) + ',' + p[1].toFixed(5), p])).values());
+    }
+    const bushGeo = buildBushGeo();
+    let bushRadius = 0;
+    for (let i = 0; i < bushGeo.attributes.position.count; i++) {
+      bushRadius = Math.max(bushRadius, Math.hypot(bushGeo.attributes.position.getX(i), bushGeo.attributes.position.getZ(i)));
+    }
+
+    function crownClearance(t, isPine) {
+      const points = checks[isPine ? 'pine' : 'oak'];
+      const sc = t.scale * (isPine ? 0.96 : 0.96 + (1.0 - t.hue) * 0.22);
+      const c = Math.cos(t.rot), sn = Math.sin(t.rot);
+      let d = forestYardDistance(t.x, t.z) - 0.65;
+      for (let i = 0; i < points.length; i++) {
+        const lx = points[i][0] * sc, lz = points[i][1] * sc;
+        const x = t.x + c * lx + sn * lz;
+        const z = t.z - sn * lx + c * lz;
+        if (z < YARD_Z_MAX) d = Math.min(d, forestYardDistance(x, z));
+      }
+      return d - 0.16;
+    }
+
+    for (const [list, isPine] of [[oaks, false], [pines, true]]) {
+      const kept = [];
+      for (const t of list) {
+        const d = forestYardDistance(t.x, t.z);
+        if (t.z >= YARD_Z_MAX || d > 10.5) { kept.push(t); continue; }
+        const required = forestVergeWidth(t.x, t.z);
+        const clear = crownClearance(t, isPine);
+        if (clear >= required) { kept.push(t); continue; }
+
+        // Move some of the nearer trees back into the new edge; remove the rest
+        // to keep the verge and the forest edge from becoming crowded.
+        const rnd = hash2(t.x * 0.71 + 31.7, t.z * 1.13 - 12.4);
+        if (d > 3.2 && rnd < 0.62) {
+          const dir = forestOutward(t.x, t.z);
+          const ox = t.x, oz = t.z;
+          let shift = 0;
+          while (shift < 4.5 && crownClearance(t, isPine) < forestVergeWidth(t.x, t.z)) {
+            shift += 0.2;
+            t.x = ox + dir[0] * shift;
+            t.z = oz + dir[1] * shift;
+          }
+          shift += 0.15 + hash2(ox + 4.2, oz - 1.8) * 1.1;
+          t.x = ox + dir[0] * shift;
+          t.z = oz + dir[1] * shift;
+          if (shift < 5.5 && t.z < YARD_Z_MAX && getTerrainHeight(t.x, t.z) >= -0.5 &&
+              crownClearance(t, isPine) >= forestVergeWidth(t.x, t.z)) {
+            t.y = getTerrainHeight(t.x, t.z);
+            t.movedToVerge = true;
+            kept.push(t);
+            continue;
+          }
+          t.x = ox; t.z = oz;
+        }
+      }
+      // Avoid stacking relocated trees on top of existing trees.
+      const filtered = kept.filter((t, i) => {
+        if (!t.movedToVerge) return true;
+        const others = [...kept, ...(isPine ? oaks : pines)];
+        return !others.some((o, j) => o !== t && (!o.movedToVerge || j < i) &&
+          Math.hypot(o.x - t.x, o.z - t.z) < 1.65);
+      });
+      list.splice(0, list.length, ...filtered);
+    }
+
+    const oldBushes = bushes.splice(0, bushes.length);
+    oldBushes.forEach((b, i) => {
+      b.originalIndex = i;
+      if (b.z >= YARD_Z_MAX) { bushes.push(b); return; }
+      const d = forestYardDistance(b.x, b.z);
+      if (d >= Math.max(5.4, forestVergeWidth(b.x, b.z) + 3.0) &&
+          d - bushRadius * b.s * 0.8 > 0.55) bushes.push(b);
+    });
+    const oldRocks = rocks.splice(0, rocks.length);
+    oldRocks.forEach((r, i) => {
+      r.originalIndex = i;
+      if (r.z >= YARD_Z_MAX || forestYardDistance(r.x, r.z) >= 5.4) rocks.push(r);
+    });
+
+    // Sparse, irregular clusters: low shrubs nearer the trees, small rocks and
+    // flat fallen leaves between them and the kerb.
+    var vergeLeaves = [];
+    let seed = 17;
+    const random = () => {
+      seed++;
+      return hash2(seed * 1.618 + 8.3, seed * 0.731 - 3.7);
+    };
+    const candidates = [];
+    for (let x = -19; x <= 19; x += 2.6) candidates.push({ side: 0, along: x });
+    for (let side = 1; side <= 2; side++) {
+      for (let z = -19; z <= 13.5; z += 2.6) candidates.push({ side, along: z });
+    }
+    candidates.push({ side: 3 }, { side: 4 });
+
+    function vergePoint(c, alongJitter, distance) {
+      const a = (c.along || 0) + alongJitter;
+      if (c.side === 0) return [a, YARD_Z_MIN - distance];
+      if (c.side === 1) return [YARD_X + distance, Math.min(14.7, a)];
+      if (c.side === 2) return [-YARD_X - distance, Math.min(14.7, a)];
+      const sign = c.side === 3 ? 1 : -1;
+      return [sign * (YARD_X + distance * 0.7071), YARD_Z_MIN - distance * 0.7071];
+    }
+
+    for (const c of candidates) {
+      const jitter = (random() - 0.5) * 2.0;
+      const choice = random();
+      const [cx, cz] = vergePoint(c, jitter, 1.8);
+      const cluster = vnoise(cx * 0.16 + 19.2, cz * 0.16 - 8.1);
+      if (choice < 0.10 + cluster * 0.48) {
+        const size = 0.43 + random() * 0.30;
+        const distance = 1.55 + random() * Math.max(0.8, forestVergeWidth(cx, cz) - 0.45);
+        const [x, z] = vergePoint(c, jitter, Math.max(distance, 0.65 + bushRadius * size));
+        bushes.push({ x, z, s: size, verge: true, originalIndex: 10000 + seed });
+      } else if (choice < 0.78) {
+        const size = 0.25 + random() * 0.27;
+        const [x, z] = vergePoint(c, jitter, 1.0 + random() * 2.2);
+        rocks.push({ x, z, s: size, verge: true, originalIndex: 10000 + seed });
+      }
+      if (random() < 0.64) {
+        const count = 3 + Math.floor(random() * 6);
+        const [lx, lz] = vergePoint(c, (random() - 0.5) * 1.8, 1.1 + random() * 2.5);
+        for (let k = 0; k < count; k++) {
+          const x = lx + (random() - 0.5) * 1.5;
+          const z = lz + (random() - 0.5) * 1.5;
+          if (z >= YARD_Z_MAX || forestYardDistance(x, z) < 0.60) continue;
+          vergeLeaves.push({ x, z, s: 0.10 + random() * 0.12, rot: random() * Math.PI * 2, tone: random() });
+        }
+      }
+    }
+    bushGeo.dispose();
+  }
+
   const barkMat = new THREE.MeshStandardMaterial({
     map: tex.barkAlb,
     normalMap: tex.barkNrm,
@@ -1830,7 +2016,7 @@ function buildForest(tex) {
   trunkInst.instanceMatrix.needsUpdate = true;
   group.add(trunkInst);
 
-  const oakGeo = buildOakCrownGeo();
+  const oakGeo = vergeOakGeo;
   const oakInst = new THREE.InstancedMesh(oakGeo, oakMat, oaks.length);
   oakInst.castShadow = true;
   oakInst.receiveShadow = true;
@@ -1852,7 +2038,7 @@ function buildForest(tex) {
   oakInst.instanceColor.needsUpdate = true;
   group.add(oakInst);
 
-  const pineGeo = buildPineCrownGeo();
+  const pineGeo = vergePineGeo;
   const pineInst = new THREE.InstancedMesh(pineGeo, pineMat, pines.length);
   pineInst.castShadow = true;
   pineInst.receiveShadow = true;
@@ -1874,13 +2060,14 @@ function buildForest(tex) {
   bushInst.castShadow = true;
   bushInst.receiveShadow = true;
   bushes.forEach((b, i) => {
+    const seed = b.originalIndex ?? i;
     const y = getTerrainHeight(b.x, b.z);
     dummy.position.set(b.x, y - 0.04, b.z);
-    dummy.rotation.set(0, hash2(i, 5.5) * 6.28, 0);
-    dummy.scale.set(b.s, b.s * 0.85, b.s);
+    dummy.rotation.set(0, hash2(seed, 5.5) * 6.28, 0);
+    dummy.scale.set(b.s, b.s * (b.verge ? 0.62 : 0.85), b.s);
     dummy.updateMatrix();
     bushInst.setMatrixAt(i, dummy.matrix);
-    const s = 0.62 + hash2(i, 2.2) * 0.26;
+    const s = 0.62 + hash2(seed, 2.2) * 0.26;
     col.setRGB(s * 0.84, s * 0.98, s * 0.72);
     bushInst.setColorAt(i, col);
   });
@@ -1905,15 +2092,49 @@ function buildForest(tex) {
     rockInst.castShadow = true;
     rockInst.receiveShadow = true;
     rocks.forEach((r, i) => {
+      const seed = r.originalIndex ?? i;
       const y = getTerrainHeight(r.x, r.z);
       dummy.position.set(r.x, y + 0.12 * r.s, r.z);
-      dummy.rotation.set(hash2(i, 1.1), hash2(i, 2.2) * 6.28, hash2(i, 3.3));
+      dummy.rotation.set(hash2(seed, 1.1), hash2(seed, 2.2) * 6.28, hash2(seed, 3.3));
       dummy.scale.set(r.s * 1.25, r.s * 0.65, r.s * 0.95);
       dummy.updateMatrix();
       rockInst.setMatrixAt(i, dummy.matrix);
     });
     rockInst.instanceMatrix.needsUpdate = true;
     group.add(rockInst);
+  }
+
+  if (vergeLeaves.length) {
+    const positions = [], colors = [];
+    const outline = [[0, -1], [-0.48, -0.15], [0, 1], [0.48, -0.15]];
+    const palette = ['#6d5635', '#7b6240', '#514a30', '#685039'];
+    for (const leaf of vergeLeaves) {
+      const c = Math.cos(leaf.rot), sn = Math.sin(leaf.rot);
+      col.set(palette[Math.min(palette.length - 1, Math.floor(leaf.tone * palette.length))]);
+      const pts = [[0, 0], ...outline].map(([u, v], k) => {
+        const lx = (u * c - v * sn) * leaf.s;
+        const lz = (u * sn + v * c) * leaf.s;
+        const x = leaf.x + lx, z = leaf.z + lz;
+        return [x, getTerrainHeight(x, z) + (k === 0 ? 0.045 : 0.025), z];
+      });
+      for (let k = 1; k <= 4; k++) {
+        for (const idx of [0, k, k === 4 ? 1 : k + 1]) {
+          positions.push(...pts[idx]);
+          colors.push(col.r, col.g, col.b);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    const leaves = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.94, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+    }));
+    leaves.name = 'yard-verge-leaves';
+    leaves.receiveShadow = true;
+    group.add(leaves);
   }
 
   const variation = new Float32Array(allTrees.length);
@@ -2322,6 +2543,7 @@ function buildForestChunks(forest) {
 // LOD 0-3 are instanced meshes; LOD 4 is a two-triangle baked impostor.
 // ============================================================================
 const forestLodSections = [];
+const forestCombinedBatches = [];
 const forestShadowMeshes = [];
 const forestLodMeshes = [];
 const forestLodTime = { value: 0 };
@@ -2790,6 +3012,8 @@ function setupForestCulling(forest) {
     if (!n) return;
     const section = {
       kind, n,
+      distances: new Float32Array(n),
+      cameraLevels: new Uint8Array(n),
       matrices: new Float32Array(n * 16),
       colors: source.instanceColor ? new Float32Array(n * 3) : null,
       variation: new Float32Array(n),
@@ -2802,6 +3026,10 @@ function setupForestCulling(forest) {
       section.matrices.set(source.instanceMatrix.array.subarray(src * 16, src * 16 + 16), i * 16);
       if (section.colors) section.colors.set(source.instanceColor.array.subarray(src * 3, src * 3 + 3), i * 3);
       section.variation[i] = source.userData.forestVariation[src];
+      const mx = section.matrices[i * 16 + 12], mz = section.matrices[i * 16 + 14];
+      // Store distance into the woodland, starting at its irregular inner edge.
+      const edge = mz < YARD_Z_MAX ? forestVergeWidth(mx, mz) + 2.1 : 2.0;
+      section.distances[i] = forestYardDistance(mx, mz) - edge;
     });
 
     for (let l = 0; l < geometries.length; l++) {
@@ -2824,10 +3052,10 @@ function setupForestCulling(forest) {
       mesh.count = 0;
       mesh.visible = false;
       mesh.matrixAutoUpdate = false;
-      source.parent.add(mesh);
-      mesh.updateMatrixWorld(true);
+      // Section buffers remain the logical culling units. Rendered instances
+      // are combined below into one draw per tree type and detail level.
+      section.source = source;
       section.meshes.push(mesh);
-      forestLodMeshes.push(mesh);
     }
     forestLodSections.push(section);
   }
@@ -2847,6 +3075,84 @@ function setupForestCulling(forest) {
     chunk.visible = false;
     forestShadowMeshes.push(chunk);
   }
+
+  // Combining sections avoids multiplying draw calls when several detail
+  // levels are visible at once. Culling is still evaluated per camera.
+  forestCombinedBatches.length = 0;
+  for (const kind of ['trunk', 'oak', 'pine']) {
+    const sections = forestLodSections.filter(s => s.kind === kind);
+    if (!sections.length) continue;
+    const first = sections[0];
+    const capacity = sections.reduce((n, s) => n + s.n, 0);
+    for (let l = 0; l < first.meshes.length; l++) {
+      const src = first.meshes[l];
+      const g = forestShareGeometry(src.geometry);
+      const fade = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
+      fade.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('tStart', fade);
+      const mesh = new THREE.InstancedMesh(g, src.material, capacity);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (first.colors) {
+        mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+        mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      }
+      mesh.castShadow = false;
+      mesh.receiveShadow = src.receiveShadow;
+      mesh.renderOrder = src.renderOrder;
+      mesh.name = src.name;
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      mesh.visible = false;
+      mesh.matrixAutoUpdate = false;
+      forest.add(mesh);
+      mesh.updateMatrixWorld(true);
+      forestLodMeshes.push(mesh);
+      forestCombinedBatches.push({ mesh, sections, level: l, mask: -1, dirty: true });
+    }
+  }
+
+  const combinedFrustum = new THREE.Frustum();
+  const combinedProjection = new THREE.Matrix4();
+  const previousBeforeRender = scene.onBeforeRender;
+  scene.onBeforeRender = function (r, sc, cam, target) {
+    previousBeforeRender.call(this, r, sc, cam, target);
+    if (!forestLodInitialized) return;
+    combinedProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    combinedFrustum.setFromProjectionMatrix(combinedProjection);
+    for (const section of forestLodSections) {
+      const sphere = section.source.boundingSphere;
+      // Forest group and its chunks have identity transforms.
+      section.inView = combinedFrustum.intersectsSphere(sphere);
+    }
+    for (const batch of forestCombinedBatches) {
+      let mask = 0;
+      for (let i = 0; i < batch.sections.length; i++) {
+        const section = batch.sections[i];
+        if (section.inView && section.meshes[batch.level].count > 0) mask |= 1 << i;
+      }
+      if (!batch.dirty && mask === batch.mask) continue;
+      const dst = batch.mesh;
+      let count = 0;
+      for (let i = 0; i < batch.sections.length; i++) {
+        if (!(mask & (1 << i))) continue;
+        const src = batch.sections[i].meshes[batch.level];
+        const n = src.count;
+        dst.instanceMatrix.array.set(src.instanceMatrix.array.subarray(0, n * 16), count * 16);
+        if (dst.instanceColor) dst.instanceColor.array.set(src.instanceColor.array.subarray(0, n * 3), count * 3);
+        dst.geometry.attributes.tStart.array.set(src.geometry.attributes.tStart.array.subarray(0, n * 2), count * 2);
+        count += n;
+      }
+      dst.count = count;
+      dst.visible = count > 0;
+      if (count > 0) {
+        uploadForestAttribute(dst.instanceMatrix, count);
+        uploadForestAttribute(dst.instanceColor, count);
+        uploadForestAttribute(dst.geometry.attributes.tStart, count);
+      }
+      batch.mask = mask;
+      batch.dirty = false;
+    }
+  };
 
   const shadowVisibility = new Uint8Array(forestLodMeshes.length);
   const originalShadowRender = renderer.shadowMap.render;
@@ -2871,9 +3177,26 @@ function setupForestCulling(forest) {
   updateForestLod(true);
 }
 
+// Rings limit detail away from the yard. Trees are planted on a jittered
+// 2.7-tile grid; the first 2-3 rows retain full geometry.
+function desiredForestRingLod(d0) {
+  const zoom = camera.zoom;
+  let expansion = 1.0;
+  if (zoom >= 2.6) expansion = 1.30;
+  else if (zoom >= 1.6) expansion = 1.15;
+  else if (zoom < 0.775) expansion = 0.80;
+  const d = d0 / expansion;
+  if (d < 7.6) return 0;
+  if (d < 18.0) return 1;
+  if (d < 30.0) return 2;
+  if (d < 44.0) return 3;
+  return FOREST_IMPOSTOR;
+}
+
 function desiredForestLod(variation, current = -1) {
   const zoom = camera.zoom;
-  // Default, Close and all closer views retain the original tree geometry.
+  // The camera itself requests full detail in Default and Close views;
+  // the distance-from-yard rings still limit trees farther from the base.
   if (zoom >= 0.90) return 0;
 
   // Screen-size trigger. Normalisation by viewport height keeps the same
@@ -2931,6 +3254,7 @@ function writeForestInstance(section, level, i, direction) {
   fade[d * 2 + 1] = direction;
 }
 
+
 function updateForestLod(force = false) {
   if (!forestLodInitialized) return;
   const now = forestNow();
@@ -2968,7 +3292,11 @@ function updateForestLod(force = false) {
       }
       if (moved) {
         const current = section.levels[i];
-        const target = desiredForestLod(section.variation[i], forestInitialisedFade ? current : -1);
+        const cameraLevel = desiredForestLod(section.variation[i], forestInitialisedFade ? section.cameraLevels[i] : -1);
+        section.cameraLevels[i] = cameraLevel;
+        // Higher levels are coarser: rings cap the detail allowed by the camera.
+        const ringLevel = desiredForestRingLod(section.distances[i]);
+        const target = Math.max(cameraLevel, ringLevel);
         if (target !== current) {
           if (forestInitialisedFade) {
             section.previous[i] = current;
@@ -2994,12 +3322,8 @@ function updateForestLod(force = false) {
       writeForestInstance(section, section.levels[i], i, transitioning ? 1 : 0);
       if (transitioning) writeForestInstance(section, section.previous[i], i, -1);
     }
-    for (let l = 0; l < section.meshes.length; l++) {
-      const mesh = section.meshes[l];
-      mesh.visible = mesh.count > 0;
-      uploadForestAttribute(mesh.instanceMatrix, mesh.count);
-      uploadForestAttribute(mesh.instanceColor, mesh.count);
-      uploadForestAttribute(mesh.geometry.attributes.tStart, mesh.count);
+    for (const batch of forestCombinedBatches) {
+      if (batch.sections[0].kind === section.kind) batch.dirty = true;
     }
   }
   forestInitialisedFade = true;
