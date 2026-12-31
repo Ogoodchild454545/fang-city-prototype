@@ -1,7 +1,6 @@
 {
   "name": "Fang City · Base Map",
   "short_name": "Fang City",
-  "id": "../../base-ground.html",
   "start_url": "../../base-ground.html",
   "scope": "../../",
   "display": "standalone",
