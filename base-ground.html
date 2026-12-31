@@ -3098,7 +3098,7 @@ loadAllTextures().then(async (tex) => {
   scene.add(mergeStaticGroup(buildQuayStructure(tex)));
   scene.add(mergeStaticGroup(buildYardDetails(tex)));
 
-  configureKitTextures(renderer);
+  configureKitTextures(renderer, { mobile: IS_TOUCH });
   obsSys = await buildObstaclesSystem({
     tex,
     sharedUniforms,

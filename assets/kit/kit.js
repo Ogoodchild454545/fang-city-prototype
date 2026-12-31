@@ -5,21 +5,28 @@ const KIT_BASE_URL = new URL('./', import.meta.url).href;
 const gltfLoader = new GLTFLoader();
 let ktxLoader = null;
 let compressedLoader = null;
+let useMobileTextures = false;
 
 // Enabled only by pages that supply their renderer. Other users of the kit
 // continue to load the original WebP assets.
-export function configureKitTextures(renderer) {
+export function configureKitTextures(renderer, { mobile = false } = {}) {
   if (!renderer || compressedLoader) return;
+  useMobileTextures = mobile;
   const exts = ['WEBGL_compressed_texture_astc', 'WEBGL_compressed_texture_s3tc',
     'WEBGL_compressed_texture_etc', 'WEBGL_compressed_texture_etc1'];
   if (!exts.some(ext => renderer.extensions.has(ext))) return;
-  compressedLoader = import('three/addons/loaders/KTX2Loader.js').then(({ KTX2Loader }) => {
+  compressedLoader = Promise.all([
+    import('three/addons/loaders/KTX2Loader.js'),
+    import('three/addons/libs/meshopt_decoder.module.js')
+  ]).then(async ([{ KTX2Loader }, { MeshoptDecoder }]) => {
     ktxLoader = new KTX2Loader()
       .setTranscoderPath(new URL('basis/', KIT_BASE_URL).href)
       .setWorkerLimit(2)
       .detectSupport(renderer);
+    await MeshoptDecoder.ready;
     const loader = new GLTFLoader();
     loader.setKTX2Loader(ktxLoader);
+    loader.setMeshoptDecoder(MeshoptDecoder);
     return loader;
   });
 }
@@ -117,7 +124,8 @@ export async function loadKitAsset(assetId, opts = {}) {
   if (!gltfCache.has(assetId)) {
     const url = new URL(meta.file, KIT_BASE_URL).href;
     if (compressedLoader && meta.compressedFile) {
-      const compressedUrl = new URL(meta.compressedFile, KIT_BASE_URL).href;
+      const compressedFile = useMobileTextures && meta.mobileCompressedFile ? meta.mobileCompressedFile : meta.compressedFile;
+      const compressedUrl = new URL(compressedFile, KIT_BASE_URL).href;
       gltfCache.set(assetId, compressedLoader.then(loader => loader.loadAsync(compressedUrl)).catch(err => {
         console.warn('Compressed kit asset unavailable; loading original:', assetId, err);
         return gltfLoader.loadAsync(url);

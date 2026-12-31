@@ -19,7 +19,8 @@
         "container",
         "cover"
       ],
-      "compressedFile": "shipping-container-red/shipping-container-red-ktx2.glb"
+      "compressedFile": "shipping-container-red/shipping-container-red-ktx2-v2.glb",
+      "mobileCompressedFile": "shipping-container-red/shipping-container-red-ktx2-v2-mobile.glb"
     },
     "brick-lockup": {
       "name": "Boarded Brick Lock-Up",
@@ -38,7 +39,8 @@
         "brick",
         "urban"
       ],
-      "compressedFile": "brick-lockup/brick-lockup-ktx2.glb"
+      "compressedFile": "brick-lockup/brick-lockup-ktx2-v2.glb",
+      "mobileCompressedFile": "brick-lockup/brick-lockup-ktx2-v2-mobile.glb"
     },
     "collapsed-brick-shed": {
       "name": "Collapsed Brick Shed",
@@ -57,7 +59,8 @@
         "ruin",
         "brick"
       ],
-      "compressedFile": "collapsed-brick-shed/collapsed-brick-shed-ktx2.glb"
+      "compressedFile": "collapsed-brick-shed/collapsed-brick-shed-ktx2-v2.glb",
+      "mobileCompressedFile": "collapsed-brick-shed/collapsed-brick-shed-ktx2-v2-mobile.glb"
     },
     "yard-office-gatehouse": {
       "name": "Abandoned Yard Office",
@@ -76,7 +79,8 @@
         "office",
         "urban"
       ],
-      "compressedFile": "yard-office-gatehouse/yard-office-gatehouse-ktx2.glb"
+      "compressedFile": "yard-office-gatehouse/yard-office-gatehouse-ktx2-v2.glb",
+      "mobileCompressedFile": "yard-office-gatehouse/yard-office-gatehouse-ktx2-v2-mobile.glb"
     },
     "shipping-container-stack": {
       "name": "Stacked Cargo Containers",
@@ -95,7 +99,8 @@
         "container",
         "high-cover"
       ],
-      "compressedFile": "shipping-container-stack/shipping-container-stack-ktx2.glb"
+      "compressedFile": "shipping-container-stack/shipping-container-stack-ktx2-v2.glb",
+      "mobileCompressedFile": "shipping-container-stack/shipping-container-stack-ktx2-v2-mobile.glb"
     },
     "shipping-container-navy": {
       "name": "Weathered Dock Container",
@@ -114,7 +119,8 @@
         "container",
         "cover"
       ],
-      "compressedFile": "shipping-container-navy/shipping-container-navy-ktx2.glb"
+      "compressedFile": "shipping-container-navy/shipping-container-navy-ktx2-v2.glb",
+      "mobileCompressedFile": "shipping-container-navy/shipping-container-navy-ktx2-v2-mobile.glb"
     },
     "dock-drums-pallets": {
       "name": "Oil Drums & Timber Pallets",
@@ -133,7 +139,8 @@
         "props",
         "low-cover"
       ],
-      "compressedFile": "dock-drums-pallets/dock-drums-pallets-ktx2.glb"
+      "compressedFile": "dock-drums-pallets/dock-drums-pallets-ktx2-v2.glb",
+      "mobileCompressedFile": "dock-drums-pallets/dock-drums-pallets-ktx2-v2-mobile.glb"
     },
     "beached-fishing-boat": {
       "name": "Rotting Fishing Boat",
@@ -152,7 +159,8 @@
         "boat",
         "wreck"
       ],
-      "compressedFile": "beached-fishing-boat/beached-fishing-boat-ktx2.glb"
+      "compressedFile": "beached-fishing-boat/beached-fishing-boat-ktx2-v2.glb",
+      "mobileCompressedFile": "beached-fishing-boat/beached-fishing-boat-ktx2-v2-mobile.glb"
     },
     "sunk-harbour-tug": {
       "name": "Half-Sunk Harbour Tug",
@@ -171,7 +179,8 @@
         "boat",
         "wreck"
       ],
-      "compressedFile": "sunk-harbour-tug/sunk-harbour-tug-ktx2.glb"
+      "compressedFile": "sunk-harbour-tug/sunk-harbour-tug-ktx2-v2.glb",
+      "mobileCompressedFile": "sunk-harbour-tug/sunk-harbour-tug-ktx2-v2-mobile.glb"
     }
   }
 }
