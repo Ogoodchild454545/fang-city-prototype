@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=stash-20270101';
-import { loadKitAsset } from '../kit/kit.js?v=stash-20270101';
+import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=supply-20270101';
+import { loadKitAsset } from '../kit/kit.js?v=supply-20270101';
 import { createImpactFX } from './building-fx.js?v=camp-fx-20261231';
 import { createBuildingAudio } from './building-audio.js?v=trail-20261231';
 import { createBuildingNeighbours } from './building-neighbours.js?v=trail-20261231';
@@ -24,16 +24,68 @@ export const BUILDINGS = {
   },
   stash: {
     id: 'stash',
-    name: 'Stash Crate',
+    name: 'Supply Stack',
     role: 'storage',
-    footprint: [2, 2],
+    footprint: [5, 2],
     levels: [
-      { level: 1, name: 'Stash Crate (Level 1)', model: 'stash-crate', buildTime: 6 },
+      { level: 1, name: 'Supply Stack (Level 1)', model: 'supply-stack', buildTime: 6 },
       { level: 2, name: 'Shipping Container', model: null, buildTime: 20, comingSoon: true },
       { level: 3, name: 'Storage Building', model: null, buildTime: 40, comingSoon: true },
     ],
   },
+  // Reserved future building lines (not in the build menu yet).
+  salvageBench: {
+    id: 'salvageBench',
+    name: 'Salvage Bench',
+    role: 'crafting',
+    reserved: true,
+    footprint: [3, 3],
+    levels: [
+      { level: 1, name: 'Salvage Bench (Level 1)', model: null, buildTime: 8, comingSoon: true },
+      { level: 2, name: 'Workshop', model: null, buildTime: 30, comingSoon: true },
+    ],
+  },
+  washingLine: {
+    id: 'washingLine',
+    name: 'Washing Line',
+    role: 'clothing',
+    reserved: true,
+    footprint: [3, 3],
+    levels: [
+      { level: 1, name: 'Washing Line (Level 1)', model: null, buildTime: 8, comingSoon: true },
+      { level: 2, name: 'Tailor', model: null, buildTime: 30, comingSoon: true },
+    ],
+  },
+  trainingDummy: {
+    id: 'trainingDummy',
+    name: 'Training Dummy',
+    role: 'training',
+    reserved: true,
+    footprint: [3, 3],
+    levels: [
+      { level: 1, name: 'Training Dummy (Level 1)', model: null, buildTime: 8, comingSoon: true },
+      { level: 2, name: 'Sparring Ring', model: null, buildTime: 30, comingSoon: true },
+      { level: 3, name: 'Boxing Gym', model: null, buildTime: 60, comingSoon: true },
+    ],
+  },
 };
+
+// Footprint rule: every upgradeable building reserves its FINAL upgrade footprint
+// from level 1 (camp/HQ 4x4 -> town centre, supply stack 5x2 -> shipping container
+// -> storage building, salvage bench 3x3 -> workshop, washing line 3x3 -> tailor,
+// training dummy 3x3 -> sparring ring -> boxing gym). The footprint belongs to the
+// building line, never to a level, so it cannot change between levels. Level 1 art
+// must fill and dress its whole reserved footprint (ground pallets, mud, markings).
+for (const line of Object.values(BUILDINGS)) {
+  if (!Array.isArray(line.footprint) || line.footprint.length !== 2) {
+    throw new Error('Building line ' + line.id + ' must define a footprint');
+  }
+  for (const lv of line.levels) {
+    if (Object.prototype.hasOwnProperty.call(lv, 'footprint')) {
+      throw new Error('Building line ' + line.id + ' level ' + lv.level + ' must not override the line footprint');
+    }
+  }
+}
 
 const SAVE_KEY = 'fang-city-starting-map-buildings-v1';
 const YARD = { minX: -19, maxX: 19, minZ: -19, maxZ: 15.5 };
@@ -82,6 +134,9 @@ export async function createBuildingSystem(opts) {
   const def = BUILDINGS.camp;
   const fw = def.footprint[0];
   const fh = def.footprint[1];
+  // Stash line footprint comes from the building line (5x2, same as a shipping container).
+  const sw = BUILDINGS.stash.footprint[0];
+  const sh = BUILDINGS.stash.footprint[1];
 
   // Footprint overlay: one instanced mesh, 16 tiles.
   const tileGeo = new THREE.PlaneGeometry(0.98, 0.98);
@@ -254,7 +309,7 @@ export async function createBuildingSystem(opts) {
     '<div id="buildMenu" class="build-cream" hidden>',
     '<div class="build-menu-title">Build</div>',
     '<button type="button" id="menuCamp" disabled>Camp · Built</button>',
-    '<button type="button" id="menuStash">Stash crate</button>',
+    '<button type="button" id="menuStash">Supply stack</button>',
     '</div>',
   ].join('');
   document.body.appendChild(ui);
@@ -333,7 +388,7 @@ export async function createBuildingSystem(opts) {
       if (overlaps(rect, campRect)) return true;
     }
     if (placingType !== 'stash' && stashOccupies()) {
-      const stashRect = { minX: stash.ox, maxX: stash.ox + 2, minZ: stash.oz, maxZ: stash.oz + 2 };
+      const stashRect = { minX: stash.ox, maxX: stash.ox + sw, minZ: stash.oz, maxZ: stash.oz + sh };
       if (overlaps(rect, stashRect)) return true;
     }
     return false;
@@ -341,8 +396,8 @@ export async function createBuildingSystem(opts) {
 
   function refreshOverlay() {
     const place = placingType === 'stash' ? stash : state;
-    const pw = placingType === 'stash' ? 2 : fw;
-    const ph = placingType === 'stash' ? 2 : fh;
+    const pw = placingType === 'stash' ? sw : fw;
+    const ph = placingType === 'stash' ? sh : fh;
     overlay.count = pw * ph;
     let all = true;
     let i = 0;
@@ -479,7 +534,7 @@ export async function createBuildingSystem(opts) {
     const spec = levelDef('camp', state.level);
     neighbours.complete({
       id: 'camp', type: 'camp', x: state.ox + fw * 0.5, z: state.oz + fh * 0.5,
-      footprint: spec.footprint || def.footprint,
+      footprint: def.footprint,
     }, spec.onComplete || def.onComplete, instant);
   }
 
@@ -672,8 +727,8 @@ export async function createBuildingSystem(opts) {
       if (!screenToGround(e.clientX, e.clientY)) return false;
       stash.dragging = true;
       stash.dragId = e.pointerId;
-      stash.grabDX = (stash.ox + 1) - hit.x;
-      stash.grabDZ = (stash.oz + 1) - hit.z;
+      stash.grabDX = (stash.ox + sw * 0.5) - hit.x;
+      stash.grabDZ = (stash.oz + sh * 0.5) - hit.z;
       return true;
     }
     if (pointerCount !== 1 || state.mode !== 'placing') return false;
@@ -902,12 +957,12 @@ export async function createBuildingSystem(opts) {
   }
 
 
-  const stashKit = await loadKitAsset('stash-crate', { sharedUniforms, waterY, wetStrength: 1.0 });
+  const stashKit = await loadKitAsset(levelDef('stash', 1).model, { sharedUniforms, waterY, wetStrength: 1.0 });
   const stashRoot = new THREE.Group();
   stashRoot.name = 'stash_crate';
   stashRoot.visible = false;
-  // Keep every corner inside the 2x2 footprint after the 0.15 rad placement rotation.
-  stashKit.group.scale.set(0.985, 1, 0.985);
+  // Supply stack fills the 5x2 container footprint; it stays axis-aligned (rotation 0)
+  // like the shipping containers so every corner stays inside the reserved plot.
   stashRoot.add(stashKit.group);
   const stashReadable = new Set();
   stashKit.group.traverse((o) => {
@@ -952,7 +1007,7 @@ export async function createBuildingSystem(opts) {
   const stashScaffold = scaffold.clone(true);
   stashScaffold.name = 'stash_scaffold';
   stashScaffold.visible = false;
-  stashScaffold.scale.set(0.50, 0.64, 0.50);
+  stashScaffold.scale.set(sw / fw, 0.64, sh / fh);
   scene.add(stashScaffold);
 
   const stashMeshes = [];
@@ -998,16 +1053,16 @@ export async function createBuildingSystem(opts) {
     const sxz = 1 + (1 - sy) * 0.55;
     stashBaseY = getTerrainHeight(stashBaseX, stashBaseZ);
     stashRoot.position.set(stashBaseX, stashBaseY + height, stashBaseZ);
-    stashRoot.rotation.y = 0.15;
+    stashRoot.rotation.y = 0;
     stashRoot.scale.set(sxz, sy, sxz);
     stashScaffold.position.set(stashBaseX, stashBaseY + height, stashBaseZ);
-    stashScaffold.scale.set(0.50 * sxz, 0.62 * sy, 0.50 * sxz);
+    stashScaffold.scale.set((sw / fw) * sxz, 0.62 * sy, (sh / fh) * sxz);
     if (placingType === 'stash') overlay.position.set(stashBaseX, 0, stashBaseZ);
   }
 
   function placeStashModel(ox, oz) {
-    stashBaseX = stashTargetX = ox + 1;
-    stashBaseZ = stashTargetZ = oz + 1;
+    stashBaseX = stashTargetX = ox + sw * 0.5;
+    stashBaseZ = stashTargetZ = oz + sh * 0.5;
     stashDropT = -1;
     writeStashTransform();
   }
@@ -1031,7 +1086,7 @@ export async function createBuildingSystem(opts) {
   }
 
   function landStash() {
-    impactFX.burst(stashBaseX, stashBaseY, stashBaseZ, 1, 1, stashDropKind === 2 ? 1 : 0.8);
+    impactFX.burst(stashBaseX, stashBaseY, stashBaseZ, sw * 0.5, sh * 0.5, stashDropKind === 2 ? 1 : 0.8);
     groundRippleT = 0;
     if (groundImpact) groundImpact.value.set(stashBaseX, stashBaseZ, 1, 0);
     if (stashDropKind === 2) audio.play('camp-settle', 1.0 * (0.3 + 0.7 * stashSoundLevel()), 1.0);
@@ -1050,17 +1105,17 @@ export async function createBuildingSystem(opts) {
   function chooseStashSpot() {
     const candidates = [
       [state.ox + fw, state.oz + 1],
-      [state.ox - 2, state.oz + 1],
+      [state.ox - sw, state.oz + 1],
       [state.ox + 1, state.oz + fh],
-      [state.ox + 1, state.oz - 2],
-      [state.ox + fw, state.oz + fh - 2],
+      [state.ox + 1, state.oz - sh],
+      [state.ox, state.oz + fh],
     ];
     placingType = 'stash';
     for (let i = 0; i < candidates.length; i++) {
       stash.ox = candidates[i][0];
       stash.oz = candidates[i][1];
       let ok = true;
-      for (let z = 0; z < 2 && ok; z++) for (let x = 0; x < 2; x++) if (tileBlocked(stash.ox + x, stash.oz + z)) ok = false;
+      for (let z = 0; z < sh && ok; z++) for (let x = 0; x < sw; x++) if (tileBlocked(stash.ox + x, stash.oz + z)) ok = false;
       if (ok) return;
     }
     stash.ox = state.ox + fw;
@@ -1169,17 +1224,17 @@ export async function createBuildingSystem(opts) {
     const hits = raycaster.intersectObject(stashRoot, true);
     if (hits.length) return true;
     if (!screenToGround(clientX, clientY)) return false;
-    return Math.abs(hit.x - (stash.ox + 1)) <= 1.15 && Math.abs(hit.z - (stash.oz + 1)) <= 1.15;
+    return Math.abs(hit.x - (stash.ox + sw * 0.5)) <= sw * 0.5 + 0.15 && Math.abs(hit.z - (stash.oz + sh * 0.5)) <= sh * 0.5 + 0.15;
   }
 
   function snapStash(gx, gz) {
-    const ox = Math.round(gx - 1);
-    const oz = Math.round(gz - 1);
+    const ox = Math.round(gx - sw * 0.5);
+    const oz = Math.round(gz - sh * 0.5);
     if (ox === stash.ox && oz === stash.oz) return;
     stash.ox = ox;
     stash.oz = oz;
-    stashTargetX = ox + 1;
-    stashTargetZ = oz + 1;
+    stashTargetX = ox + sw * 0.5;
+    stashTargetZ = oz + sh * 0.5;
     refreshOverlay();
   }
 
@@ -1194,7 +1249,7 @@ export async function createBuildingSystem(opts) {
       if (hits.length) return true;
     }
     if (!screenToGround(clientX, clientY)) return false;
-    return Math.abs(hit.x - (stash.ox + 1)) <= 1 && Math.abs(hit.z - (stash.oz + 1)) <= 1;
+    return Math.abs(hit.x - (stash.ox + sw * 0.5)) <= sw * 0.5 && Math.abs(hit.z - (stash.oz + sh * 0.5)) <= sh * 0.5;
   }
 
   function selectStash(on) {
@@ -1258,13 +1313,13 @@ export async function createBuildingSystem(opts) {
     menuCamp.textContent = state.mode === 'done' ? 'Camp · Built' : 'Camp';
     if (stash.mode === 'done') {
       menuStash.disabled = true;
-      menuStash.textContent = 'Stash crate · Built';
+      menuStash.textContent = 'Supply stack · Built';
     } else if (stash.mode === 'building') {
       menuStash.disabled = true;
-      menuStash.textContent = 'Stash crate · Building';
+      menuStash.textContent = 'Supply stack · Building';
     } else {
       menuStash.disabled = false;
-      menuStash.textContent = 'Stash crate';
+      menuStash.textContent = 'Supply stack';
     }
   }
 
@@ -1291,9 +1346,9 @@ export async function createBuildingSystem(opts) {
       writeStashTransform();
     }
     updateStashDrop(dt);
-    if (stash.mode === 'placing') positionUI(0, stashBaseX, 0.2, stashBaseZ + 1.15);
-    if (stash.mode === 'building') positionUI(1, stashBaseX, 1.7, stashBaseZ);
-    if (stash.selected && !cardEl.hidden) positionUI(2, stashBaseX, 0.1, stashBaseZ + 1.2);
+    if (stash.mode === 'placing') positionUI(0, stashBaseX, 0.2, stashBaseZ + sh * 0.5 + 0.15);
+    if (stash.mode === 'building') positionUI(1, stashBaseX, 2.6, stashBaseZ);
+    if (stash.selected && !cardEl.hidden) positionUI(2, stashBaseX, 0.1, stashBaseZ + sh * 0.5 + 0.2);
   }
 
 

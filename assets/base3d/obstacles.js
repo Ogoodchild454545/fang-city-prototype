@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadKitAsset } from '../kit/kit.js?v=stash-20270101';
+import { loadKitAsset } from '../kit/kit.js?v=supply-20270101';
 
 // ============================================================================
 // STAGE 2 OBSTACLE DATA (44x44 GRID ALIGNED, 1 TILE = 1.0 WORLD UNIT)

@@ -215,7 +215,9 @@ def _pad_texture(arr, valid, radius=32):
 
 def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
     """Synthesize Albedo, Normal, and ORM (2048x2048) from Cycles-baked utility maps."""
-    is_stash = asset_type == 'stash_crate'
+    # supply_stack shares the stash crate's dark weathered palette, but never its LOOT decals.
+    is_supply = asset_type == 'supply_stack'
+    is_stash = asset_type == 'stash_crate' or is_supply
     if is_stash:
         asset_type = 'starter_camp'
     os.makedirs(out_dir, exist_ok=True)
@@ -1080,6 +1082,31 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
         put('ROPE_HEMP', hemp, 0.88, 0.0, 0.5 + 0.16 * (n_fine - 0.5))
         put('SIGN_CREAM', [0.86, 0.80, 0.61], 0.76, 0.0, 0.5)
 
+        if is_supply:
+            # Soggy cardboard: faded grey-brown, darker damp patches, soft corrugation.
+            damp = _smoothstep(0.45, 0.80, n_med * 0.6 + base_grime * 0.4)
+            card = mix([0.36, 0.31, 0.23], [0.50, 0.44, 0.33], np.clip(n_fine * 0.7 + n_med * 0.3, 0, 1))
+            card = mix(card, [0.22, 0.19, 0.14], damp * 0.7)
+            put('POSTER', card, 0.92, 0.0, 0.5 + 0.05 * (n_fine - 0.5))
+            # Burlap sacks: faded olive / khaki, dull.
+            weave2 = 0.5 + 0.5 * np.sin(wx * 95.0) * np.sin((wy + wz) * 95.0)
+            sack2 = mix([0.30, 0.29, 0.17], [0.46, 0.43, 0.26], np.clip(n_med * 0.7 + weave2 * 0.3, 0, 1))
+            sack2 = mix(sack2, [0.20, 0.19, 0.12], _smoothstep(0.55, 0.85, base_grime) * 0.5)
+            put('SLEEP_BAG', sack2, 0.93, 0.0, 0.5 + 0.14 * (weave2 - 0.5))
+            # Packing tape on cardboard: dull grey-brown, not bright.
+            put('CONCRETE', mix([0.34, 0.31, 0.25], [0.44, 0.40, 0.32], n_fine), 0.80, 0.0, 0.5)
+            # Tyre rubber, dusty.
+            put('RUBBER', mix([0.045, 0.045, 0.048], [0.10, 0.10, 0.10], n_fine), 0.86, 0.0, 0.5 + 0.06 * (n_fine - 0.5))
+            # Rusty drums and iron: mostly rust, little bare metal, so they don't read as silver.
+            drum_rust = mix([0.24, 0.10, 0.045], [0.42, 0.20, 0.08], np.clip((n_fine - .25) * 2, 0, 1))
+            drum_rust = mix(drum_rust, [0.16, 0.15, 0.14], _smoothstep(0.62, 0.85, n_med) * 0.35)
+            put('RUST_STEEL', drum_rust, 0.78, 0.18, 0.5 + 0.10 * (n_fine - 0.5))
+            put('GALV_STEEL', mix([0.26, 0.17, 0.10], [0.38, 0.27, 0.17], n_fine), 0.62, 0.45, 0.5)
+            # Straps and rope: dull weathered hemp, not bright tan.
+            put('ROPE_HEMP', mix([0.27, 0.21, 0.12], [0.40, 0.32, 0.19], np.clip(n_fine * 0.65 + n_med * 0.35, 0, 1)), 0.90, 0.0, 0.5 + 0.16 * (n_fine - 0.5))
+            # Weighting brick: dull dark red-brown.
+            put('BRICK', mix([0.26, 0.13, 0.09], [0.38, 0.20, 0.13], n_med), 0.90, 0.0, 0.5 + 0.08 * (n_fine - 0.5))
+
     # ---- Global grounding: subtle base dampness + gentle AO crevice darkening ----
     damp_factor = 1.0 - 0.24 * base_grime
     albedo *= damp_factor[:, :, None]
@@ -1088,8 +1115,11 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
     ao_lift = 0.70 + 0.30 * ao
     albedo *= ao_lift[:, :, None]
     albedo = np.clip(albedo, 0.0, 1.0)
+    if is_supply:
+        # Lift midtones so the stack reads at the default game camera without turning pale.
+        albedo = np.clip(albedo ** 0.80 * 1.12, 0.0, 1.0)
 
-    if is_stash:
+    if is_stash and not is_supply:
         def draw_stash(draw, w, h):
             ink = (239, 222, 174, 255)
             size = 190

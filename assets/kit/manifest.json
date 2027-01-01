@@ -205,9 +205,9 @@
       "compressedFile": "starter-camp/starter-camp-ktx2-v2.glb",
       "mobileCompressedFile": "starter-camp/starter-camp-ktx2-v2-mobile.glb"
     },
-    "stash-crate": {
-      "name": "Stash Crate",
-      "file": "stash-crate/stash-crate.glb",
+    "loot-crate": {
+      "name": "Loot Crate",
+      "file": "loot-crate/loot-crate.glb",
       "footprint": [
         2,
         2
@@ -215,18 +215,40 @@
       "tris": 7306,
       "sizeBytes": 1100948,
       "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
+      "role": "prop / level reward",
+      "placeable": false,
+      "notes": "Prop / level reward. Formerly the stash crate; kept in the kit for use in levels, not placeable as the stash.",
+      "tags": [
+        "prop",
+        "level-reward",
+        "loot",
+        "crate"
+      ],
+      "compressedFile": "loot-crate/loot-crate-ktx2-v2.glb",
+      "mobileCompressedFile": "loot-crate/loot-crate-ktx2-v2-mobile.glb"
+    },
+    "supply-stack": {
+      "name": "Supply Stack",
+      "file": "supply-stack/supply-stack.glb",
+      "footprint": [
+        5,
+        2
+      ],
+      "tris": 15659,
+      "sizeBytes": 1889892,
+      "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
       "role": "storage level 1",
       "upgradeStage": 1,
-      "notes": "Storage level 1. Upgrade line: stash crate, then shipping container, then storage building.",
+      "notes": "Storage level 1. Upgrade line: supply stack, then shipping container, then storage building. Reserves the 5x2 shipping container footprint from level 1.",
       "tags": [
         "storage",
         "level-1",
         "stash",
-        "crate",
+        "supplies",
         "starting-map"
       ],
-      "compressedFile": "stash-crate/stash-crate-ktx2-v2.glb",
-      "mobileCompressedFile": "stash-crate/stash-crate-ktx2-v2-mobile.glb"
+      "compressedFile": "supply-stack/supply-stack-ktx2-v2.glb",
+      "mobileCompressedFile": "supply-stack/supply-stack-ktx2-v2-mobile.glb"
     }
   }
 }
