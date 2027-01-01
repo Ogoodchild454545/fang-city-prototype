@@ -215,6 +215,9 @@ def _pad_texture(arr, valid, radius=32):
 
 def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
     """Synthesize Albedo, Normal, and ORM (2048x2048) from Cycles-baked utility maps."""
+    is_stash = asset_type == 'stash_crate'
+    if is_stash:
+        asset_type = 'starter_camp'
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(bake_dir, 'bake_meta.json')) as f:
         meta = json.load(f)
@@ -968,6 +971,115 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
             mat_mask=(mat_idx == key_to_i['POSTER'])
         )
 
+    if is_stash:
+        def paint(key):
+            return mat_idx == key_to_i[key]
+
+        def put(key, col, ro, me=0.0, ht=None):
+            mask = paint(key)
+            if not np.any(mask):
+                return mask
+            albedo[mask] = col[mask] if isinstance(col, np.ndarray) and col.ndim == 3 else col
+            for target, value in ((rough, ro), (metal, me), (height, ht)):
+                if value is None:
+                    continue
+                target[mask] = value[mask] if isinstance(value, np.ndarray) else value
+            return mask
+
+        def mix(a, b, f):
+            a = np.asarray(a, dtype=np.float32)
+            b = np.asarray(b, dtype=np.float32)
+            return a * (1.0 - f[:, :, None]) + b * f[:, :, None]
+
+        # Dark wet brown wood, matching the camp's base palette.
+        # Use the actual plank boundaries for grey weathering so whole faces
+        # do not inherit the broad baked curvature mask.
+        top_f = nz > 0.65
+        end_f = np.abs(nx) > 0.65
+        course_h = (0.88 - 0.10 - 0.016 * 4) / 5
+        lid_h = (1.04 + 0.06 - 0.016 * 4) / 5
+        lid = (wz > 0.91) & top_f
+        across = np.where(lid, wy - (0.25 - 0.55), wz - 0.06)
+        pitch = np.where(lid, lid_h + 0.016, course_h + 0.016)
+        width = np.where(lid, lid_h, course_h)
+        local = np.mod(across, pitch)
+        edge_dist = np.minimum(np.abs(local), np.abs(local - width))
+        rim = 1.0 - _smoothstep(0.010, 0.030, edge_dist)
+        end_rim = np.where(top_f, 1.0 - _smoothstep(0.010, 0.035, 0.85 - np.abs(wx)), 0.0)
+        rim = np.clip(np.maximum(rim, end_rim), 0, 1)
+
+        along = np.where(end_f, wy, wx)
+        grain = n3.fbm(along * 2.6 + 3.1, across * 24.0, np.where(top_f, 1.7, 4.3), octaves=3)
+        broad = n3.fbm(along * 1.8 + 8.0, across * 8.0, 2.2, octaves=2)
+        g = np.clip((grain - 0.30) / 0.40, 0, 1)
+        lines = 0.5 + 0.5 * np.sin(across * 105.0 + grain * 12.0 + broad * 5.0)
+        plank = np.floor(across / pitch)
+        variation = 0.90 + 0.20 * np.mod(plank * 0.618 + np.where(top_f, 0.2, 0.0), 1.0)
+        wc = mix([0.135, 0.064, 0.027], [0.355, 0.185, 0.078], g * 0.65 + np.clip((broad - 0.3) / .4, 0, 1) * 0.35)
+        wc *= 0.82 + 0.26 * lines[:, :, None]
+        wc *= variation[:, :, None]
+        wc *= (0.93 + 0.14 * n_fine)[:, :, None]
+        wear = rim * (0.48 + 0.25 * n_med)
+        wc = mix(wc, [0.34, 0.325, 0.30], wear)
+        wc *= (0.82 + 0.18 * ao)[:, :, None]
+        put('WOOD_PLANK', wc, 0.66 + 0.10 * g, 0.0,
+            0.50 + 0.20 * (g - 0.5) + 0.10 * (lines - 0.5))
+
+        # Dark forged iron, rust, and narrow worn-metal highlights at band edges.
+        rust_patch = _smoothstep(0.35, 0.66, n_med * 0.70 + n_streak * 0.30)
+        rust = mix([0.22, 0.085, 0.035], [0.46, 0.21, 0.075], np.clip((n_fine - .25) * 2, 0, 1))
+        iron_col = mix([0.20, 0.21, 0.22], rust, rust_patch * 0.82)
+
+        # Distance to the outer edges of the two main wrapping straps.
+        strap_dx = np.minimum(np.abs(wx - 0.57), np.abs(wx + 0.57))
+        strap_edge = _smoothstep(0.044, 0.063, strap_dx) * (strap_dx < 0.078)
+        horiz_edge = np.maximum(
+            _smoothstep(0.032, 0.049, np.abs(wz - 0.13)) * (np.abs(wz - 0.13) < 0.065),
+            _smoothstep(0.032, 0.049, np.abs(wz - 0.74)) * (np.abs(wz - 0.74) < 0.065))
+        bevel_normal = ((np.abs(nx) > 0.20).astype(np.int32) +
+                        (np.abs(ny) > 0.20).astype(np.int32) +
+                        (np.abs(nz) > 0.20).astype(np.int32)) >= 2
+        worn = np.maximum(np.where(strap_dx < .078, strap_edge, 0), horiz_edge * (~top_f))
+        worn = np.maximum(worn, bevel_normal.astype(np.float32) * .95)
+        # Corner brackets: highlight along the inner boundary of each bracket.
+        corner_x = np.abs(wx) - 0.83
+        bracket_front = (ny < -0.65) & (np.abs(corner_x + 0.19) < 0.022)
+        worn = np.maximum(worn, bracket_front.astype(np.float32) * .8)
+        chips = _smoothstep(0.72, 0.80, n_fine) * .35
+        shine = np.clip(np.maximum(worn, chips), 0, 1)
+        iron_col = mix(iron_col, [0.64, 0.65, 0.62], shine * .90)
+        put('RUST_STEEL', iron_col,
+            0.53 + 0.24 * rust_patch * (1.0 - shine) - 0.27 * shine,
+            np.clip(0.38 + 0.48 * shine - 0.20 * rust_patch * (1.0 - shine), .12, .90),
+            0.5 + 0.08 * n_fine + 0.06 * shine)
+        steel = mix([0.38, 0.39, 0.39], [0.55, 0.56, 0.54], np.clip((n_fine - .25) * 1.5, 0, 1))
+        put('GALV_STEEL', steel, 0.29 + 0.10 * n_fine, 0.82, 0.5 + 0.04 * n_fine)
+
+        brass = mix([0.48, 0.29, 0.075], [0.78, 0.57, 0.22],
+                    np.clip(0.30 + 0.30 * n_med + 0.55 * curv, 0, 1))
+        put('BRASS_GOLD', brass, 0.32 + 0.12 * n_fine, 0.72, 0.5 + 0.05 * n_fine)
+
+        weave = 0.5 + 0.5 * np.sin(wx * 120.0) * np.sin(wy * 120.0)
+        sack = mix([0.39, 0.36, 0.15], [0.62, 0.55, 0.27], np.clip(n_med * 0.75 + weave * 0.25, 0, 1))
+        put('SLEEP_BAG', sack, 0.90, 0.0, 0.5 + 0.16 * (weave - 0.5) + 0.08 * (n_fine - 0.5))
+
+        tarp = mix([0.055, 0.15, 0.16], [0.105, 0.25, 0.25], n_med)
+        put('CAMP_TARP', tarp, 0.68 + 0.12 * n_fine, 0.0, 0.5 + 0.08 * (weave - 0.5))
+
+        def painted(key, base, light):
+            col = mix(base, light, np.clip(0.30 + 0.45 * n_med + 0.45 * curv, 0, 1))
+            chips = _smoothstep(0.68, 0.85, n_fine * 0.55 + curv * 0.50)
+            col = mix(col, rust_mid, chips * 0.65)
+            put(key, col, 0.43 + 0.25 * chips, 0.25, 0.5 + 0.06 * n_fine)
+
+        painted('DRUM_OCHRE', [0.52, 0.20, 0.055], [0.78, 0.38, 0.10])
+        painted('DRUM_TEAL', [0.08, 0.34, 0.37], [0.16, 0.51, 0.51])
+        painted('CONT_RED', [0.48, 0.10, 0.065], [0.70, 0.20, 0.11])
+        put('ENAMEL', mix([0.22, 0.34, 0.20], [0.40, 0.52, 0.30], n_fine), 0.85, 0.0, 0.5 + 0.1 * n_fine)
+        hemp = mix([0.40, 0.29, 0.15], [0.65, 0.51, 0.30], np.clip(n_fine * 0.65 + n_med * 0.35, 0, 1))
+        put('ROPE_HEMP', hemp, 0.88, 0.0, 0.5 + 0.16 * (n_fine - 0.5))
+        put('SIGN_CREAM', [0.86, 0.80, 0.61], 0.76, 0.0, 0.5)
+
     # ---- Global grounding: subtle base dampness + gentle AO crevice darkening ----
     damp_factor = 1.0 - 0.24 * base_grime
     albedo *= damp_factor[:, :, None]
@@ -976,6 +1088,48 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
     ao_lift = 0.70 + 0.30 * ao
     albedo *= ao_lift[:, :, None]
     albedo = np.clip(albedo, 0.0, 1.0)
+
+    if is_stash:
+        def draw_stash(draw, w, h):
+            ink = (239, 222, 174, 255)
+            size = 190
+            font = _find_font(size, bold=True)
+            label = 'LOOT'
+            box = draw.textbbox((0, 0), label, font=font, stroke_width=3)
+            tw, th = box[2] - box[0], box[3] - box[1]
+            if tw > w - 40:
+                size = int(size * (w - 40) / tw)
+                font = _find_font(size, bold=True)
+                box = draw.textbbox((0, 0), label, font=font, stroke_width=3)
+                tw, th = box[2] - box[0], box[3] - box[1]
+            draw.text(((w - tw) / 2 - box[0], (h - th) / 2 - box[1]), label,
+                      font=font, fill=ink, stroke_width=3, stroke_fill=ink)
+        def draw_arrows(draw, w, h):
+            ink = (239, 222, 174, 255)
+            for cx in (w * 0.28, w * 0.72):
+                draw.polygon([(cx, 18), (cx - 95, 135), (cx - 38, 135), (cx - 38, 245),
+                              (cx + 38, 245), (cx + 38, 135), (cx + 95, 135)], fill=ink)
+            draw.rectangle([35, h - 55, w - 35, h - 20], fill=ink)
+
+        decal = _render_decal_canvas(760, 240, draw_stash)
+        # Fill the projected area with the letters themselves.
+        decal_image = Image.fromarray((decal * 255).astype(np.uint8), 'RGBA')
+        decal_image = decal_image.crop(decal_image.getbbox())
+        decal = np.asarray(decal_image, dtype=np.float32) / 255.0
+        wear = _smoothstep(0.70, 0.92, n_fine) * 0.35
+        _project_planar_decal(
+            albedo, rough, metal, wx, wy, wz, nx, ny, nz, decal,
+            axis='Y', sign=-1, u_range=(-0.485, 0.005), v_range=(0.285, 0.475),
+            wear_mask=wear, opacity=0.97, mat_mask=(mat_idx == key_to_i['WOOD_PLANK']))
+        arrows = _render_decal_canvas(560, 330, draw_arrows)
+        _project_planar_decal(
+            albedo, rough, metal, wx, wy, wz, nx, ny, nz, arrows,
+            axis='Y', sign=1, u_range=(-0.32, 0.32), v_range=(0.24, 0.62),
+            wear_mask=wear, opacity=0.95, mat_mask=(mat_idx == key_to_i['WOOD_PLANK']))
+        _project_planar_decal(
+            albedo, rough, metal, wx, wy, wz, nx, ny, nz, decal,
+            axis='Z', sign=1, u_range=(-0.480, 0.185), v_range=(-0.215, 0.045),
+            wear_mask=wear, opacity=0.95, mat_mask=(mat_idx == key_to_i['WOOD_PLANK']))
 
     # Pad before taking height derivatives to avoid false normal-map edges.
     valid = np.max(matid_rgb, axis=2) > 0.01

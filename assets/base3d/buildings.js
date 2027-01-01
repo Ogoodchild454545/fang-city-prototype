@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=trail-20261231';
-import { loadKitAsset } from '../kit/kit.js?v=stash-20261231';
+import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=stash-20270101';
+import { loadKitAsset } from '../kit/kit.js?v=stash-20270101';
 import { createImpactFX } from './building-fx.js?v=camp-fx-20261231';
 import { createBuildingAudio } from './building-audio.js?v=trail-20261231';
 import { createBuildingNeighbours } from './building-neighbours.js?v=trail-20261231';
@@ -906,6 +906,8 @@ export async function createBuildingSystem(opts) {
   const stashRoot = new THREE.Group();
   stashRoot.name = 'stash_crate';
   stashRoot.visible = false;
+  // Keep every corner inside the 2x2 footprint after the 0.15 rad placement rotation.
+  stashKit.group.scale.set(0.985, 1, 0.985);
   stashRoot.add(stashKit.group);
   const stashReadable = new Set();
   stashKit.group.traverse((o) => {
@@ -915,19 +917,33 @@ export async function createBuildingSystem(opts) {
     const previous = mat.onBeforeCompile;
     mat.aoMapIntensity = 0.84;
     mat.envMapIntensity = 1.15;
+    if (mat.normalScale) mat.normalScale.multiplyScalar(1.05);
     mat.onBeforeCompile = (shader, renderer) => {
       if (previous) previous.call(mat, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', [
+        '#include <lights_fragment_end>',
+        'float stashNonMetal = 1.0 - clamp(metalnessFactor * 3.0, 0.0, 1.0);',
+        'reflectedLight.indirectSpecular *= mix(1.0, 0.32, stashNonMetal);',
+        'reflectedLight.directSpecular *= mix(1.0, 0.40, stashNonMetal);'
+      ].join('\n'));
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', [
         'vec3 stashView = normalize(vViewPosition);',
         'vec3 stashNormal = normalize(normal);',
         'float stashFacing = clamp(abs(dot(stashNormal, stashView)), 0.0, 1.0);',
         'float stashRim = pow(1.0 - stashFacing, 2.6);',
-        'outgoingLight += diffuseColor.rgb * vec3(0.42, 0.32, 0.22) + vec3(0.04, 0.03, 0.02);',
-        'outgoingLight += vec3(0.16, 0.20, 0.22) * stashRim * 0.22;',
+        'vec3 stashWorldN = normalize(vObsWNrm);',
+        'float stashSheen = pow(max(dot(stashWorldN, normalize(vec3(0.25, 0.85, 0.45))), 0.0), 3.0);',
+        'outgoingLight += diffuseColor.rgb * vec3(0.015, 0.016, 0.018);',
+        'outgoingLight += vec3(0.16, 0.20, 0.22) * stashRim * 0.20;',
+        'outgoingLight += vec3(0.12, 0.15, 0.16) * stashSheen * (0.015 + 0.25 * stashRim);',
+        'float stashMetal = clamp(metalnessFactor, 0.0, 1.0);',
+        'float stashGlint = pow(max(dot(stashWorldN, normalize(vec3(0.35, 0.90, 0.55))), 0.0), 4.0);',
+        'outgoingLight += diffuseColor.rgb * stashMetal * (0.16 + 0.30 * stashGlint + 0.35 * stashRim);',
+        'outgoingLight += diffuseColor.rgb * smoothstep(0.32, 0.60, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.12;',
         '#include <opaque_fragment>'
       ].join('\n'));
     };
-    mat.customProgramCacheKey = () => 'fc-stash-crate-readable-v2';
+    mat.customProgramCacheKey = () => 'fc-stash-crate-readable-v3';
     mat.needsUpdate = true;
   });
   stashRoot.traverse((o) => { o.matrixAutoUpdate = true; });
@@ -936,7 +952,7 @@ export async function createBuildingSystem(opts) {
   const stashScaffold = scaffold.clone(true);
   stashScaffold.name = 'stash_scaffold';
   stashScaffold.visible = false;
-  stashScaffold.scale.set(0.52, 0.62, 0.52);
+  stashScaffold.scale.set(0.50, 0.64, 0.50);
   scene.add(stashScaffold);
 
   const stashMeshes = [];
@@ -985,7 +1001,7 @@ export async function createBuildingSystem(opts) {
     stashRoot.rotation.y = 0.15;
     stashRoot.scale.set(sxz, sy, sxz);
     stashScaffold.position.set(stashBaseX, stashBaseY + height, stashBaseZ);
-    stashScaffold.scale.set(0.52 * sxz, 0.62 * sy, 0.52 * sxz);
+    stashScaffold.scale.set(0.50 * sxz, 0.62 * sy, 0.50 * sxz);
     if (placingType === 'stash') overlay.position.set(stashBaseX, 0, stashBaseZ);
   }
 

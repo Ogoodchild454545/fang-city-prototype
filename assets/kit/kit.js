@@ -6,12 +6,14 @@ const gltfLoader = new GLTFLoader();
 let ktxLoader = null;
 let compressedLoader = null;
 let useMobileTextures = false;
+let kitAnisotropy = 4;
 
 // Enabled only by pages that supply their renderer. Other users of the kit
 // continue to load the original WebP assets.
 export function configureKitTextures(renderer, { mobile = false } = {}) {
   if (!renderer || compressedLoader) return;
   useMobileTextures = mobile;
+  kitAnisotropy = Math.max(1, Math.min(mobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy()));
   const exts = ['WEBGL_compressed_texture_astc', 'WEBGL_compressed_texture_s3tc',
     'WEBGL_compressed_texture_etc', 'WEBGL_compressed_texture_etc1'];
   if (!exts.some(ext => renderer.extensions.has(ext))) return;
@@ -36,7 +38,7 @@ const gltfCache = new Map();
 
 export async function loadManifest() {
   if (!manifestPromise) {
-    manifestPromise = fetch(new URL('manifest.json?v=stash-20261231', KIT_BASE_URL).href).then((r) => {
+    manifestPromise = fetch(new URL('manifest.json?v=stash-20270101', KIT_BASE_URL).href).then((r) => {
       if (!r.ok) throw new Error('Failed to load kit manifest: ' + r.status);
       return r.json();
     });
@@ -122,10 +124,10 @@ export async function loadKitAsset(assetId, opts = {}) {
   if (!meta) throw new Error(`Unknown kit asset: ${assetId}`);
 
   if (!gltfCache.has(assetId)) {
-    const url = new URL(meta.file + '?v=stash-20261231', KIT_BASE_URL).href;
+    const url = new URL(meta.file + '?v=stash-20270101', KIT_BASE_URL).href;
     if (compressedLoader && meta.compressedFile) {
       const compressedFile = useMobileTextures && meta.mobileCompressedFile ? meta.mobileCompressedFile : meta.compressedFile;
-      const compressedUrl = new URL(compressedFile + '?v=stash-20261231', KIT_BASE_URL).href;
+      const compressedUrl = new URL(compressedFile + '?v=stash-20270101', KIT_BASE_URL).href;
       gltfCache.set(assetId, compressedLoader.then(loader => loader.loadAsync(compressedUrl)).catch(err => {
         console.warn('Compressed kit asset unavailable; loading original:', assetId, err);
         return gltfLoader.loadAsync(url);
@@ -136,6 +138,23 @@ export async function loadKitAsset(assetId, opts = {}) {
   }
   const gltf = await gltfCache.get(assetId);
   const group = gltf.scene.clone(true);
+  // Use the same trilinear mipmapping and anisotropic filtering for every kit PBR asset.
+  group.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (!mat.name.endsWith('_PBR')) continue;
+      for (const t of [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap, mat.aoMap]) {
+        if (!t || t.userData.kitFiltered) continue;
+        t.userData.kitFiltered = true;
+        t.magFilter = THREE.LinearFilter;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.generateMipmaps = !t.isCompressedTexture;
+        t.anisotropy = kitAnisotropy;
+        t.userData.baseAnisotropy = kitAnisotropy;
+      }
+    }
+  });
   group.name = `kit_${assetId}`;
 
   const aoIntensity = opts.aoMapIntensity ?? 0.92;
