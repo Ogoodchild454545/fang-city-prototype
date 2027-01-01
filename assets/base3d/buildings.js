@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=supply-20270101';
-import { loadKitAsset } from '../kit/kit.js?v=supply-20270101';
+import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=supply-20270101-c';
+import { loadKitAsset } from '../kit/kit.js?v=supply-20270101-c';
 import { createImpactFX } from './building-fx.js?v=camp-fx-20261231';
 import { createBuildingAudio } from './building-audio.js?v=trail-20261231';
+import { createInventoryPanel, ensureInventoryStyles, sanitizeInventory, formatCapacity } from './inventory.js?v=supply-20270101-c';
 import { createBuildingNeighbours } from './building-neighbours.js?v=trail-20261231';
 
 // Data-driven buildings. Later HQ levels and a town centre slot into levels[].
@@ -17,7 +18,7 @@ export const BUILDINGS = {
       props: 2,
     },
     levels: [
-      { level: 1, name: 'Camp (Level 1)', model: 'starter-camp', buildTime: 10 },
+      { level: 1, name: 'Camp (Level 1)', model: 'starter-camp', buildTime: 10, capacity: { cash: 1000, items: 20 } },
       { level: 2, name: 'Camp (Level 2)', model: null, buildTime: 30, comingSoon: true },
       { level: 3, name: 'Town Centre', model: null, buildTime: 60, comingSoon: true },
     ],
@@ -26,11 +27,13 @@ export const BUILDINGS = {
     id: 'stash',
     name: 'Supply Stack',
     role: 'storage',
+    // Cash and item slots only. Rep and Ice are not stored in the stash.
+    stores: ['cash', 'raw', 'crafted'],
     footprint: [5, 2],
     levels: [
-      { level: 1, name: 'Supply Stack (Level 1)', model: 'supply-stack', buildTime: 6 },
-      { level: 2, name: 'Shipping Container', model: null, buildTime: 20, comingSoon: true },
-      { level: 3, name: 'Storage Building', model: null, buildTime: 40, comingSoon: true },
+      { level: 1, name: 'Supply Stack (Level 1)', model: 'supply-stack', buildTime: 6, capacity: { cash: 5000, items: 100 } },
+      { level: 2, name: 'Shipping Container', model: null, buildTime: 20, comingSoon: true, capacity: { cash: 25000, items: 300 } },
+      { level: 3, name: 'Storage Building', model: null, buildTime: 40, comingSoon: true, capacity: { cash: 100000, items: 800 } },
     ],
   },
   // Reserved future building lines (not in the build menu yet).
@@ -69,6 +72,12 @@ export const BUILDINGS = {
     ],
   },
 };
+
+// The camp provides basic storage until a stash has been completed.
+export function activeStorageCapacity(campLevel, stashLevel) {
+  if (stashLevel) return levelDef('stash', stashLevel).capacity;
+  return levelDef('camp', campLevel).capacity || BUILDINGS.camp.levels[0].capacity;
+}
 
 // Footprint rule: every upgradeable building reserves its FINAL upgrade footprint
 // from level 1 (camp/HQ 4x4 -> town centre, supply stack 5x2 -> shipping container
@@ -301,6 +310,7 @@ export async function createBuildingSystem(opts) {
     '<div id="buildTimer" class="build-cream build-timer" hidden><div id="buildTimerText">10s</div><div class="build-bar"><div id="buildBarFill"></div></div></div>',
     '<div id="campCard" class="build-cream camp-card" hidden>',
     '<div id="campCardName">Camp (Level 1)</div>',
+    '<div id="campCapacity" class="camp-capacity" hidden></div>',
     '<button type="button" id="campUpgrade" disabled>Upgrade · Coming soon</button>',
     '<button type="button" id="campMove">Move</button>',
     '</div>',
@@ -461,6 +471,7 @@ export async function createBuildingSystem(opts) {
     writeTransform(1.15, 1.04);
   }
 
+  let inventory = null;
   function save() {
     const buildings = [];
     if (state.mode === 'building' || state.mode === 'done') {
@@ -484,10 +495,15 @@ export async function createBuildingSystem(opts) {
       });
     }
     if (!buildings.length) {
-      try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+      try {
+        if (inventory) localStorage.setItem(SAVE_KEY, JSON.stringify({ buildings, inventory }));
+        else localStorage.removeItem(SAVE_KEY);
+      } catch (_) {}
       return;
     }
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ buildings })); } catch (_) {}
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(inventory ? { buildings, inventory } : { buildings }));
+    } catch (_) {}
   }
 
   function load() {
@@ -790,6 +806,32 @@ export async function createBuildingSystem(opts) {
     return Math.abs(hit.x - c.x) <= fw * 0.5 && Math.abs(hit.z - c.z) <= fh * 0.5;
   }
 
+  const cardCapacity = document.getElementById('campCapacity');
+  const cardUpgrade = document.getElementById('campUpgrade');
+  function showCardCapacity(type, level) {
+    const spec = levelDef(type, level);
+    const next = BUILDINGS[type].levels.find((l) => l.level === level + 1);
+    cardCapacity.hidden = !spec.capacity;
+    cardEl.classList.toggle('storage-card', type === 'stash' && !!spec.capacity);
+    if (spec.capacity) {
+      ensureInventoryStyles();
+      cardCapacity.textContent = 'Holds ' + formatCapacity(spec.capacity);
+    }
+    cardUpgrade.textContent = type === 'stash' && next && next.capacity
+      ? 'Upgrade · Coming soon — ' + next.name + ': ' + formatCapacity(next.capacity)
+      : 'Upgrade · Coming soon';
+  }
+
+  const inventoryPanel = createInventoryPanel({
+    onMove() {
+      if (stash.mode === 'done') enterStashPlacement(true);
+    },
+    onClose() {
+      stash.selected = false;
+      if (selectedType === 'stash') cardEl.hidden = true;
+    },
+  });
+
   function selectCamp(on) {
     if (on && hitsStashPending) {
       selectStash(true);
@@ -798,6 +840,7 @@ export async function createBuildingSystem(opts) {
     if (!on) selectStash(false);
     selectedType = 'camp';
     state.selected = on;
+    inventoryPanel.close(false);
     if (!on || (state.mode !== 'done' && state.mode !== 'building')) {
       cardEl.hidden = true;
       audio.stopSelectedFire();
@@ -806,6 +849,9 @@ export async function createBuildingSystem(opts) {
     if (state.mode === 'done') audio.playSelectedFire();
     const spec = levelDef('camp', state.level);
     cardName.textContent = spec.name;
+    cardCapacity.hidden = true;
+    cardEl.classList.remove('storage-card');
+    cardUpgrade.textContent = 'Upgrade · Coming soon';
     cardEl.hidden = false;
     document.getElementById('campMove').hidden = state.mode !== 'done';
   }
@@ -931,6 +977,12 @@ export async function createBuildingSystem(opts) {
 
   // Restore
   const saved = load();
+  try {
+    const stored = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    inventory = sanitizeInventory(stored && stored.inventory);
+  } catch (_) {
+    inventory = sanitizeInventory(null);
+  }
   if (saved && saved.type === 'camp') {
     state.ox = saved.ox | 0;
     state.oz = saved.oz | 0;
@@ -988,7 +1040,7 @@ export async function createBuildingSystem(opts) {
         'float stashRim = pow(1.0 - stashFacing, 2.6);',
         'vec3 stashWorldN = normalize(vObsWNrm);',
         'float stashSheen = pow(max(dot(stashWorldN, normalize(vec3(0.25, 0.85, 0.45))), 0.0), 3.0);',
-        'outgoingLight += diffuseColor.rgb * vec3(0.015, 0.016, 0.018);',
+        'outgoingLight += diffuseColor.rgb * vec3(0.38, 0.37, 0.35);',
         'outgoingLight += vec3(0.16, 0.20, 0.22) * stashRim * 0.20;',
         'outgoingLight += vec3(0.12, 0.15, 0.16) * stashSheen * (0.015 + 0.25 * stashRim);',
         'float stashMetal = clamp(metalnessFactor, 0.0, 1.0);',
@@ -998,7 +1050,7 @@ export async function createBuildingSystem(opts) {
         '#include <opaque_fragment>'
       ].join('\n'));
     };
-    mat.customProgramCacheKey = () => 'fc-stash-crate-readable-v3';
+    mat.customProgramCacheKey = () => 'fc-supply-stack-readable-v4';
     mat.needsUpdate = true;
   });
   stashRoot.traverse((o) => { o.matrixAutoUpdate = true; });
@@ -1256,6 +1308,7 @@ export async function createBuildingSystem(opts) {
     stash.selected = on;
     if (!on || (stash.mode !== 'done' && stash.mode !== 'building')) {
       if (selectedType === 'stash') cardEl.hidden = true;
+      inventoryPanel.close(false);
       return;
     }
     selectedType = 'stash';
@@ -1263,8 +1316,23 @@ export async function createBuildingSystem(opts) {
     audio.stopSelectedFire();
     const spec = levelDef('stash', stash.level);
     cardName.textContent = spec.name;
-    cardEl.hidden = false;
+    showCardCapacity('stash', stash.level);
     document.getElementById('campMove').hidden = stash.mode !== 'done';
+    if (stash.mode === 'done') {
+      cardEl.hidden = true;
+      buildMenu.hidden = true;
+      const next = BUILDINGS.stash.levels.find((l) => l.level === stash.level + 1);
+      save();
+      inventoryPanel.open({
+        title: 'Stash · ' + spec.name,
+        capacity: spec.capacity,
+        nextCapacity: next ? next.capacity : null,
+        nextName: next ? next.name : '',
+        inventory,
+      });
+      return;
+    }
+    cardEl.hidden = false;
   }
 
   function updateStashDrop(dt) {
@@ -1399,6 +1467,7 @@ export async function createBuildingSystem(opts) {
     audio,
     debug: state,
     stash,
+    inventoryPanel,
     effects: {
       impact: impactFX.mesh,
       camp: camp.root,

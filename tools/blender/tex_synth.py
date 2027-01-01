@@ -1083,29 +1083,68 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
         put('SIGN_CREAM', [0.86, 0.80, 0.61], 0.76, 0.0, 0.5)
 
         if is_supply:
-            # Soggy cardboard: faded grey-brown, darker damp patches, soft corrugation.
-            damp = _smoothstep(0.45, 0.80, n_med * 0.6 + base_grime * 0.4)
-            card = mix([0.36, 0.31, 0.23], [0.50, 0.44, 0.33], np.clip(n_fine * 0.7 + n_med * 0.3, 0, 1))
-            card = mix(card, [0.22, 0.19, 0.14], damp * 0.7)
-            put('POSTER', card, 0.92, 0.0, 0.5 + 0.05 * (n_fine - 0.5))
-            # Burlap sacks: faded olive / khaki, dull.
-            weave2 = 0.5 + 0.5 * np.sin(wx * 95.0) * np.sin((wy + wz) * 95.0)
-            sack2 = mix([0.30, 0.29, 0.17], [0.46, 0.43, 0.26], np.clip(n_med * 0.7 + weave2 * 0.3, 0, 1))
-            sack2 = mix(sack2, [0.20, 0.19, 0.12], _smoothstep(0.55, 0.85, base_grime) * 0.5)
-            put('SLEEP_BAG', sack2, 0.93, 0.0, 0.5 + 0.14 * (weave2 - 0.5))
-            # Packing tape on cardboard: dull grey-brown, not bright.
-            put('CONCRETE', mix([0.34, 0.31, 0.25], [0.44, 0.40, 0.32], n_fine), 0.80, 0.0, 0.5)
-            # Tyre rubber, dusty.
-            put('RUBBER', mix([0.045, 0.045, 0.048], [0.10, 0.10, 0.10], n_fine), 0.86, 0.0, 0.5 + 0.06 * (n_fine - 0.5))
-            # Rusty drums and iron: mostly rust, little bare metal, so they don't read as silver.
-            drum_rust = mix([0.24, 0.10, 0.045], [0.42, 0.20, 0.08], np.clip((n_fine - .25) * 2, 0, 1))
-            drum_rust = mix(drum_rust, [0.16, 0.15, 0.14], _smoothstep(0.62, 0.85, n_med) * 0.35)
-            put('RUST_STEEL', drum_rust, 0.78, 0.18, 0.5 + 0.10 * (n_fine - 0.5))
-            put('GALV_STEEL', mix([0.26, 0.17, 0.10], [0.38, 0.27, 0.17], n_fine), 0.62, 0.45, 0.5)
-            # Straps and rope: dull weathered hemp, not bright tan.
-            put('ROPE_HEMP', mix([0.27, 0.21, 0.12], [0.40, 0.32, 0.19], np.clip(n_fine * 0.65 + n_med * 0.35, 0, 1)), 0.90, 0.0, 0.5 + 0.16 * (n_fine - 0.5))
-            # Weighting brick: dull dark red-brown.
-            put('BRICK', mix([0.26, 0.13, 0.09], [0.38, 0.20, 0.13], n_med), 0.90, 0.0, 0.5 + 0.08 * (n_fine - 0.5))
+            # Dedicated muted, weathered palette for the full-size supply stack.
+            sw_along = np.where(np.abs(nx) > np.abs(ny), wy, wx)
+            sw_across = np.where(nz > 0.65, wy, wz)
+            sw_grain = n3.fbm(sw_along * 2.4 + 4.0, sw_across * 30.0, 3.3, octaves=3)
+            sw_g = np.clip((sw_grain - 0.28) / 0.44, 0, 1)
+            sw_pitch = np.where(nz > 0.65, 0.30, 0.16)
+            sw_local = np.mod(sw_across + 0.013, sw_pitch)
+            sw_seam = 1.0 - _smoothstep(0.006, 0.018, np.minimum(sw_local, sw_pitch - sw_local))
+            sw_var = n3.fbm(wx * 1.4 + 2.0, wy * 1.4, wz * 1.7 + 7.0, octaves=2)
+            sw_col = mix([0.19, 0.125, 0.080], [0.40, 0.275, 0.165], sw_g * 0.65 + sw_var * 0.35)
+            sw_grey = np.clip(0.12 + 0.65 * curv + 0.25 * _smoothstep(0.52, 0.78, n_coarse), 0, 0.72)
+            sw_col = mix(sw_col, [0.36, 0.345, 0.31], sw_grey * 0.65)
+            sw_col *= (1.0 - 0.38 * sw_seam)[:, :, None]
+            sw_wood_h = 0.5 + 0.18 * (sw_g - 0.5) - 0.18 * sw_seam
+            put('WOOD_PLANK', sw_col, 0.72 + 0.12 * sw_g, 0.0, sw_wood_h)
+
+            grey_wood = mix([0.20, 0.165, 0.125], [0.37, 0.325, 0.265], sw_g * 0.70 + sw_var * 0.30)
+            grey_wood = mix(grey_wood, [0.43, 0.41, 0.36], np.clip(curv, 0, 1) * 0.40)
+            grey_wood *= (1.0 - 0.38 * sw_seam)[:, :, None]
+            put('BOAT_BOTTOM', grey_wood, 0.82, 0.0, sw_wood_h)
+
+            # Soggy cardboard: faded grey-brown with darker damp patches.
+            damp = _smoothstep(0.43, 0.76, n_med * 0.55 + n_streak * 0.45)
+            card = mix([0.34, 0.285, 0.215], [0.45, 0.385, 0.295], np.clip(n_fine * 0.6 + n_med * 0.4, 0, 1))
+            card = mix(card, [0.22, 0.185, 0.14], damp * 0.65)
+            put('POSTER', card, 0.93, 0.0, 0.5 + 0.05 * (n_fine - 0.5))
+            put('CONCRETE', mix([0.27, 0.235, 0.18], [0.34, 0.295, 0.225], n_fine), 0.84, 0.0, 0.5)
+
+            weave2 = 0.5 + 0.5 * np.sin(wx * 95.0 + wy * 20.0) * np.sin((wy + wz) * 95.0)
+            sack2 = mix([0.31, 0.285, 0.205], [0.46, 0.415, 0.305], np.clip(n_med * 0.65 + weave2 * 0.35, 0, 1))
+            sack2 = mix(sack2, [0.23, 0.21, 0.16], _smoothstep(0.55, 0.85, n_coarse) * 0.45)
+            put('SLEEP_BAG', sack2, 0.94, 0.0, 0.5 + 0.14 * (weave2 - 0.5))
+            olive = mix([0.22, 0.235, 0.165], [0.35, 0.355, 0.245], np.clip(n_med * 0.65 + weave2 * 0.35, 0, 1))
+            put('ENAMEL', olive, 0.94, 0.0, 0.5 + 0.14 * (weave2 - 0.5))
+
+            put('CAMP_TARP', mix([0.105, 0.155, 0.155], [0.19, 0.25, 0.235],
+                                 np.clip(n_med * 0.75 + n_fine * 0.25, 0, 1)),
+                0.76 + 0.10 * n_fine, 0.0, 0.5 + 0.08 * (weave2 - 0.5))
+            put('RUBBER', mix([0.075, 0.073, 0.070], [0.14, 0.135, 0.125], n_fine), 0.88, 0.0, 0.5 + 0.06 * (n_fine - 0.5))
+
+            # Dark, heavily corroded steel. No saturated orange.
+            dark_rust = mix([0.12, 0.095, 0.078], [0.29, 0.185, 0.125],
+                            np.clip((n_med - 0.25) * 1.25 + (n_fine - 0.5) * 0.6, 0, 1))
+            corrosion = _smoothstep(0.40, 0.66, n_med * 0.45 + n_streak * 0.35 + n_fine * 0.20)
+            brown_drum = mix([0.17, 0.145, 0.12], dark_rust, 0.45 + 0.55 * corrosion)
+            brown_drum = mix(brown_drum, [0.25, 0.235, 0.21], (1.0 - corrosion) * 0.35)
+            put('DRUM_OCHRE', brown_drum, 0.84, 0.12, 0.5 + 0.14 * (n_fine - 0.5) + 0.06 * corrosion)
+
+            blue_base = mix([0.15, 0.19, 0.21], [0.25, 0.29, 0.30], np.clip(n_coarse * 0.6 + n_fine * 0.4, 0, 1))
+            blue_drum = mix(blue_base, dark_rust, np.clip(corrosion * 0.90 + 0.08, 0, 1))
+            put('DRUM_TEAL', blue_drum, 0.84, 0.12, 0.5 + 0.14 * (n_fine - 0.5) + 0.06 * corrosion)
+
+            bracket = mix([0.13, 0.12, 0.11], [0.27, 0.19, 0.135], corrosion)
+            bracket = mix(bracket, [0.40, 0.385, 0.35], np.clip(curv, 0, 1) * 0.65)
+            put('RUST_STEEL', bracket, 0.72, 0.25, 0.5 + 0.08 * (n_fine - 0.5))
+            put('GALV_STEEL', mix([0.24, 0.22, 0.19], [0.34, 0.31, 0.27], n_fine), 0.70, 0.35, 0.5)
+
+            put('ROPE_HEMP', mix([0.30, 0.26, 0.19], [0.44, 0.385, 0.28],
+                                 np.clip(n_fine * 0.65 + n_med * 0.35, 0, 1)),
+                0.90, 0.0, 0.5 + 0.16 * (n_fine - 0.5))
+            put('CONT_NAVY', mix([0.16, 0.175, 0.13], [0.27, 0.275, 0.20], n_med), 0.90, 0.0, 0.5)
+            put('BRICK', mix([0.24, 0.15, 0.12], [0.34, 0.225, 0.175], n_med), 0.90, 0.0, 0.5 + 0.08 * (n_fine - 0.5))
 
     # ---- Global grounding: subtle base dampness + gentle AO crevice darkening ----
     damp_factor = 1.0 - 0.24 * base_grime
@@ -1116,8 +1155,10 @@ def synthesize_asset_textures(bake_dir, out_dir, asset_type, seed=101):
     albedo *= ao_lift[:, :, None]
     albedo = np.clip(albedo, 0.0, 1.0)
     if is_supply:
-        # Lift midtones so the stack reads at the default game camera without turning pale.
-        albedo = np.clip(albedo ** 0.80 * 1.12, 0.0, 1.0)
+        # Keep the baked crevices readable in game without bleaching the muted colours.
+        lum = albedo @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+        albedo = lum[:, :, None] + (albedo - lum[:, :, None]) * 0.88
+        albedo = np.clip(albedo * 1.06, 0.0, 1.0)
 
     if is_stash and not is_supply:
         def draw_stash(draw, w, h):

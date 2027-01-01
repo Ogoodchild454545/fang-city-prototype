@@ -234,8 +234,8 @@
         5,
         2
       ],
-      "tris": 15659,
-      "sizeBytes": 1889892,
+      "tris": 13248,
+      "sizeBytes": 1771708,
       "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
       "role": "storage level 1",
       "upgradeStage": 1,
