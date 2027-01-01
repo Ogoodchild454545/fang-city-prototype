@@ -922,12 +922,12 @@ export async function createBuildingSystem(opts) {
         'vec3 stashNormal = normalize(normal);',
         'float stashFacing = clamp(abs(dot(stashNormal, stashView)), 0.0, 1.0);',
         'float stashRim = pow(1.0 - stashFacing, 2.6);',
-        'outgoingLight += diffuseColor.rgb * vec3(0.055, 0.048, 0.040);',
+        'outgoingLight += diffuseColor.rgb * vec3(0.42, 0.32, 0.22) + vec3(0.04, 0.03, 0.02);',
         'outgoingLight += vec3(0.16, 0.20, 0.22) * stashRim * 0.22;',
         '#include <opaque_fragment>'
       ].join('\n'));
     };
-    mat.customProgramCacheKey = () => 'fc-stash-crate-readable-v1';
+    mat.customProgramCacheKey = () => 'fc-stash-crate-readable-v2';
     mat.needsUpdate = true;
   });
   stashRoot.traverse((o) => { o.matrixAutoUpdate = true; });
