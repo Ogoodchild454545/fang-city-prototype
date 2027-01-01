@@ -241,3 +241,114 @@ export function ensureInventoryStyles() {
   style.textContent = CSS;
   document.head.appendChild(style);
 }
+
+// Salvage Bench panel: cream, dark text, large labels. Reuses the inventory
+// overlay styles. Sample breakdowns only; breaking items down is coming soon.
+const SALVAGE_SAMPLES = [
+  { name: 'Broken Radio', gives: '2 Scrap + 1 Wire' },
+  { name: 'First Aid Kit', gives: '2 Cloth + 1 Scrap' },
+];
+
+const SALVAGE_CSS = [
+  '#salvageOverlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;',
+  'padding:max(8px,var(--sat,0px)) max(10px,env(safe-area-inset-right)) max(8px,var(--sab,0px)) max(10px,env(safe-area-inset-left));',
+  'box-sizing:border-box;background:rgba(245,236,214,.78);touch-action:manipulation;color:#30291f;',
+  'font-family:Verdana,Tahoma,Arial,sans-serif;user-select:none;-webkit-user-select:none;}',
+  '#salvageOverlay[hidden]{display:none!important;}',
+  '#salvagePanel{box-sizing:border-box;width:min(100%,640px);max-height:100%;display:flex;flex-direction:column;',
+  'background:#f5ecd6;color:#30291f;border:2px solid #8c7958;border-radius:16px;box-shadow:0 8px 28px rgba(60,45,25,.25);',
+  'padding:14px 16px;gap:12px;overflow-y:auto;}',
+  '#salvagePanel *{box-sizing:border-box;}',
+  '#salvagePanel .sv-head{display:flex;align-items:center;justify-content:space-between;gap:10px;}',
+  '#salvagePanel h2{margin:0;font-size:25px;line-height:1.2;font-weight:700;text-align:left;}',
+  '#salvagePanel h3{margin:0 0 8px;font-size:20px;line-height:1.25;font-weight:700;}',
+  '#salvagePanel button{appearance:none;-webkit-appearance:none;font-family:inherit;color:#30291f;background:#fff8e9;',
+  'border:1.5px solid #8c7958;border-radius:11px;min-height:48px;min-width:48px;padding:6px 18px;font-size:18px;font-weight:700;',
+  'cursor:pointer;touch-action:manipulation;}',
+  '#salvagePanel button:focus-visible{outline:3px solid #315e70;outline-offset:2px;}',
+  '#salvagePanel button:disabled{opacity:1;cursor:default;background:#e9dbbc;border-color:#b6a380;}',
+  '#salvagePanel .sv-list{display:flex;flex-direction:column;gap:8px;}',
+  '#salvagePanel .sv-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;',
+  'background:#fff8e9;border:1.5px solid #9f8b68;border-radius:10px;padding:10px 12px;font-size:19px;line-height:1.3;font-weight:700;}',
+  '#salvagePanel .sv-gives{font-weight:400;}',
+  '#salvagePanel .sv-soon{font-size:15px;font-weight:700;background:#e5d5b3;border-radius:7px;padding:3px 8px;}',
+  '#salvagePanel .sv-foot{display:flex;align-items:stretch;gap:10px;border-top:1px solid #cbb995;padding-top:10px;}',
+  '#salvagePanel .sv-upgrade{flex:1;text-align:left;font-size:18px;line-height:1.25;}',
+  '#salvagePanel .sv-move{min-width:120px;}',
+  '@media (max-height:500px){',
+  '#salvagePanel{padding:8px 12px;gap:7px;border-radius:12px;}',
+  '#salvagePanel h2{font-size:22px;}',
+  '#salvagePanel h3{font-size:18px;margin-bottom:5px;}',
+  '#salvagePanel .sv-row{padding:6px 10px;font-size:17px;}',
+  '#salvagePanel button{min-height:44px;font-size:17px;}',
+  '}',
+].join('');
+
+export function createSalvagePanel({ onMove, onClose } = {}) {
+  let overlay = null;
+  let isOpen = false;
+  let previousFocus = null;
+
+  function keydown(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close(true);
+    }
+  }
+
+  function build() {
+    if (!document.getElementById('salvage-style')) {
+      const style = document.createElement('style');
+      style.id = 'salvage-style';
+      style.textContent = SALVAGE_CSS;
+      document.head.appendChild(style);
+    }
+    overlay = document.createElement('div');
+    overlay.id = 'salvageOverlay';
+    overlay.hidden = true;
+    const rows = SALVAGE_SAMPLES.map((s) =>
+      '<div class="sv-row"><span>' + s.name + ' <span class="sv-gives">&rarr; ' + s.gives + '</span></span>' +
+      '<span class="sv-soon">Coming soon</span></div>').join('');
+    overlay.innerHTML =
+      '<section id="salvagePanel" role="dialog" aria-modal="true" aria-labelledby="salvageTitle">' +
+      '<div class="sv-head"><h2 id="salvageTitle">Salvage Bench (Level 1)</h2>' +
+      '<button type="button" class="sv-close">Close</button></div>' +
+      '<div><h3>Break down items</h3><div class="sv-list">' + rows + '</div></div>' +
+      '<div class="sv-foot"><button type="button" class="sv-upgrade" disabled>Upgrade &middot; Coming soon &mdash; Workshop</button>' +
+      '<button type="button" class="sv-move">Move</button></div>' +
+      '</section>';
+    document.body.appendChild(overlay);
+    for (const type of ['pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove', 'touchend', 'click', 'wheel', 'dblclick']) {
+      overlay.addEventListener(type, (e) => e.stopPropagation(), { passive: type.startsWith('touch') || type === 'wheel' });
+    }
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(true); });
+    overlay.querySelector('.sv-close').addEventListener('click', () => close(true));
+    overlay.querySelector('.sv-move').addEventListener('click', () => {
+      close(false);
+      if (onMove) onMove();
+    });
+  }
+
+  function open() {
+    if (!overlay) build();
+    previousFocus = document.activeElement;
+    overlay.hidden = false;
+    isOpen = true;
+    document.addEventListener('keydown', keydown);
+    overlay.querySelector('.sv-close').focus({ preventScroll: true });
+  }
+
+  function close(notify = true) {
+    if (!isOpen) return;
+    isOpen = false;
+    overlay.hidden = true;
+    document.removeEventListener('keydown', keydown);
+    if (previousFocus && previousFocus.isConnected && previousFocus.focus) {
+      previousFocus.focus({ preventScroll: true });
+    }
+    previousFocus = null;
+    if (notify && onClose) onClose();
+  }
+
+  return { open, close, isOpen: () => isOpen };
+}

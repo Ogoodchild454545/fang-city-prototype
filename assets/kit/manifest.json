@@ -249,6 +249,28 @@
       ],
       "compressedFile": "supply-stack/supply-stack-ktx2-v2.glb",
       "mobileCompressedFile": "supply-stack/supply-stack-ktx2-v2-mobile.glb"
+    },
+    "salvage-bench": {
+      "name": "Salvage Bench",
+      "file": "salvage-bench/salvage-bench.glb",
+      "footprint": [
+        3,
+        3
+      ],
+      "tris": 12873,
+      "sizeBytes": 1421088,
+      "textures": "2048x2048 WebP embedded (Albedo, Normal, ORM)",
+      "role": "crafting level 1",
+      "upgradeStage": 1,
+      "notes": "Crafting level 1. Upgrade line: Salvage Bench, then Workshop, then Factory. Reserves the 3x3 final footprint from level 1.",
+      "tags": [
+        "crafting",
+        "level-1",
+        "salvage",
+        "starting-map"
+      ],
+      "compressedFile": "salvage-bench/salvage-bench-ktx2-v2.glb",
+      "mobileCompressedFile": "salvage-bench/salvage-bench-ktx2-v2-mobile.glb"
     }
   }
 }

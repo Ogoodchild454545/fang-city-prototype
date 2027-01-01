@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=supply-20270101-c';
-import { loadKitAsset } from '../kit/kit.js?v=supply-20270101-c';
+import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=salvage-20270101';
+import { loadKitAsset } from '../kit/kit.js?v=salvage-20270101';
 import { createImpactFX } from './building-fx.js?v=camp-fx-20261231';
 import { createBuildingAudio } from './building-audio.js?v=trail-20261231';
-import { createInventoryPanel, ensureInventoryStyles, sanitizeInventory, formatCapacity } from './inventory.js?v=supply-20270101-c';
+import { createInventoryPanel, createSalvagePanel, ensureInventoryStyles, sanitizeInventory, formatCapacity } from './inventory.js?v=salvage-20270101';
 import { createBuildingNeighbours } from './building-neighbours.js?v=trail-20261231';
 
 // Data-driven buildings. Later HQ levels and a town centre slot into levels[].
@@ -36,16 +36,16 @@ export const BUILDINGS = {
       { level: 3, name: 'Storage Building', model: null, buildTime: 40, comingSoon: true, capacity: { cash: 100000, items: 800 } },
     ],
   },
-  // Reserved future building lines (not in the build menu yet).
+  // Salvage Bench line: level 1 is placeable from the Build menu.
   salvageBench: {
     id: 'salvageBench',
     name: 'Salvage Bench',
     role: 'crafting',
-    reserved: true,
     footprint: [3, 3],
     levels: [
-      { level: 1, name: 'Salvage Bench (Level 1)', model: null, buildTime: 8, comingSoon: true },
+      { level: 1, name: 'Salvage Bench (Level 1)', model: 'salvage-bench', buildTime: 8 },
       { level: 2, name: 'Workshop', model: null, buildTime: 30, comingSoon: true },
+      { level: 3, name: 'Factory', model: null, buildTime: 60, comingSoon: true },
     ],
   },
   washingLine: {
@@ -146,6 +146,9 @@ export async function createBuildingSystem(opts) {
   // Stash line footprint comes from the building line (5x2, same as a shipping container).
   const sw = BUILDINGS.stash.footprint[0];
   const sh = BUILDINGS.stash.footprint[1];
+  // Salvage bench line footprint (3x3, reserved for the Workshop and Factory).
+  const bw = BUILDINGS.salvageBench.footprint[0];
+  const bh = BUILDINGS.salvageBench.footprint[1];
 
   // Footprint overlay: one instanced mesh, 16 tiles.
   const tileGeo = new THREE.PlaneGeometry(0.98, 0.98);
@@ -320,6 +323,7 @@ export async function createBuildingSystem(opts) {
     '<div class="build-menu-title">Build</div>',
     '<button type="button" id="menuCamp" disabled>Camp · Built</button>',
     '<button type="button" id="menuStash">Supply stack</button>',
+    '<button type="button" id="menuBench">Salvage Bench</button>',
     '</div>',
   ].join('');
   document.body.appendChild(ui);
@@ -338,8 +342,10 @@ export async function createBuildingSystem(opts) {
   const buildMenu = document.getElementById('buildMenu');
   const menuCamp = document.getElementById('menuCamp');
   const menuStash = document.getElementById('menuStash');
+  const menuBench = document.getElementById('menuBench');
   let selectedType = 'camp';
   let hitsStashPending = false;
+  let hitsBenchPending = false;
 
   let placingType = 'camp';
   const stash = {
@@ -358,6 +364,25 @@ export async function createBuildingSystem(opts) {
     grabDX: 0,
     grabDZ: 0,
   };
+  const bench = {
+    mode: 'none',
+    ox: 6,
+    oz: 6,
+    valid: false,
+    level: 1,
+    finishAt: 0,
+    moving: false,
+    prevOx: 6,
+    prevOz: 6,
+    selected: false,
+    dragging: false,
+    dragId: -1,
+    grabDX: 0,
+    grabDZ: 0,
+  };
+  function benchOccupies() {
+    return bench.mode === 'building' || bench.mode === 'done' || (bench.mode === 'placing' && bench.moving);
+  }
   function campOccupies() {
     return state.mode === 'building' || state.mode === 'done' || (state.mode === 'placing' && state.moving);
   }
@@ -401,13 +426,17 @@ export async function createBuildingSystem(opts) {
       const stashRect = { minX: stash.ox, maxX: stash.ox + sw, minZ: stash.oz, maxZ: stash.oz + sh };
       if (overlaps(rect, stashRect)) return true;
     }
+    if (placingType !== 'salvageBench' && benchOccupies()) {
+      const benchRect = { minX: bench.ox, maxX: bench.ox + bw, minZ: bench.oz, maxZ: bench.oz + bh };
+      if (overlaps(rect, benchRect)) return true;
+    }
     return false;
   }
 
   function refreshOverlay() {
-    const place = placingType === 'stash' ? stash : state;
-    const pw = placingType === 'stash' ? sw : fw;
-    const ph = placingType === 'stash' ? sh : fh;
+    const place = placingType === 'stash' ? stash : placingType === 'salvageBench' ? bench : state;
+    const pw = placingType === 'stash' ? sw : placingType === 'salvageBench' ? bw : fw;
+    const ph = placingType === 'stash' ? sh : placingType === 'salvageBench' ? bh : fh;
     overlay.count = pw * ph;
     let all = true;
     let i = 0;
@@ -494,6 +523,16 @@ export async function createBuildingSystem(opts) {
         finishAt: stash.finishAt,
       });
     }
+    if (bench.mode === 'building' || bench.mode === 'done') {
+      buildings.push({
+        type: 'salvageBench',
+        level: bench.level,
+        ox: bench.ox,
+        oz: bench.oz,
+        state: bench.mode === 'building' ? 'building' : 'done',
+        finishAt: bench.finishAt,
+      });
+    }
     if (!buildings.length) {
       try {
         if (inventory) localStorage.setItem(SAVE_KEY, JSON.stringify({ buildings, inventory }));
@@ -515,8 +554,10 @@ export async function createBuildingSystem(opts) {
       if (!Array.isArray(list)) return null;
       const campSave = list.find((b) => b && b.type === 'camp') || null;
       const stashSave = list.find((b) => b && b.type === 'stash') || null;
-      if (!campSave) return stashSave ? { stash: stashSave } : null;
+      const benchSave = list.find((b) => b && b.type === 'salvageBench') || null;
+      if (!campSave) return (stashSave || benchSave) ? { stash: stashSave, bench: benchSave } : null;
       campSave.stash = stashSave;
+      campSave.bench = benchSave;
       return campSave;
     } catch (_) {
       return null;
@@ -555,6 +596,7 @@ export async function createBuildingSystem(opts) {
   }
 
   function enterPlacement(fromMove) {
+    if (bench.mode === 'placing' || stash.mode === 'placing') return;
     placingType = 'camp';
     audio.stopSelectedFire();
     state.moving = !!fromMove;
@@ -583,6 +625,10 @@ export async function createBuildingSystem(opts) {
   function cancelPlacement() {
     if (placingType === 'stash') {
       cancelStashPlacement();
+      return;
+    }
+    if (placingType === 'salvageBench') {
+      cancelBenchPlacement();
       return;
     }
     state.dragging = false;
@@ -666,6 +712,10 @@ export async function createBuildingSystem(opts) {
       confirmStashPlacement();
       return;
     }
+    if (placingType === 'salvageBench') {
+      confirmBenchPlacement();
+      return;
+    }
     if (!state.valid) return;
     if (state.moving) {
       state.moving = false;
@@ -693,6 +743,11 @@ export async function createBuildingSystem(opts) {
       enterStashPlacement(true);
       return;
     }
+    if (selectedType === 'salvageBench') {
+      if (bench.mode !== 'done') return;
+      enterBenchPlacement(true);
+      return;
+    }
     if (state.mode !== 'done') return;
     enterPlacement(true);
   });
@@ -703,6 +758,11 @@ export async function createBuildingSystem(opts) {
     if (stash.mode !== 'none' || state.mode !== 'done') return;
     buildMenu.hidden = true;
     enterStashPlacement(false);
+  });
+  menuBench.addEventListener('click', () => {
+    if (bench.mode !== 'none' || state.mode !== 'done') return;
+    buildMenu.hidden = true;
+    enterBenchPlacement(false);
   });
 
   function screenToGround(clientX, clientY) {
@@ -738,6 +798,15 @@ export async function createBuildingSystem(opts) {
   }
 
   function pointerDown(e, pointerCount) {
+    if (pointerCount === 1 && bench.mode === 'placing') {
+      if (!hitsBenchGhost(e.clientX, e.clientY)) return false;
+      if (!screenToGround(e.clientX, e.clientY)) return false;
+      bench.dragging = true;
+      bench.dragId = e.pointerId;
+      bench.grabDX = (bench.ox + bw * 0.5) - hit.x;
+      bench.grabDZ = (bench.oz + bh * 0.5) - hit.z;
+      return true;
+    }
     if (pointerCount === 1 && stash.mode === 'placing') {
       if (!hitsStashGhost(e.clientX, e.clientY)) return false;
       if (!screenToGround(e.clientX, e.clientY)) return false;
@@ -759,6 +828,11 @@ export async function createBuildingSystem(opts) {
   }
 
   function pointerMove(e) {
+    if (bench.dragging && e.pointerId === bench.dragId) {
+      if (!screenToGround(e.clientX, e.clientY)) return true;
+      snapBench(hit.x + bench.grabDX, hit.z + bench.grabDZ);
+      return true;
+    }
     if (stash.dragging && e.pointerId === stash.dragId) {
       if (!screenToGround(e.clientX, e.clientY)) return true;
       snapStash(hit.x + stash.grabDX, hit.z + stash.grabDZ);
@@ -771,6 +845,11 @@ export async function createBuildingSystem(opts) {
   }
 
   function pointerUp(e) {
+    if (bench.dragging && (!e || e.pointerId === bench.dragId)) {
+      bench.dragging = false;
+      bench.dragId = -1;
+      return true;
+    }
     if (stash.dragging && (!e || e.pointerId === stash.dragId)) {
       stash.dragging = false;
       stash.dragId = -1;
@@ -787,10 +866,14 @@ export async function createBuildingSystem(opts) {
     state.dragId = -1;
     stash.dragging = false;
     stash.dragId = -1;
+    bench.dragging = false;
+    bench.dragId = -1;
   }
 
   function hitsCamp(clientX, clientY) {
-    hitsStashPending = hitsStash(clientX, clientY);
+    hitsBenchPending = hitsBench(clientX, clientY);
+    hitsStashPending = !hitsBenchPending && hitsStash(clientX, clientY);
+    if (hitsBenchPending) return true;
     if (hitsStashPending) return true;
     if (state.mode !== 'done' && state.mode !== 'building') return false;
     const rect = canvas.getBoundingClientRect();
@@ -833,14 +916,20 @@ export async function createBuildingSystem(opts) {
   });
 
   function selectCamp(on) {
+    if (on && hitsBenchPending) {
+      selectBench(true);
+      return;
+    }
     if (on && hitsStashPending) {
       selectStash(true);
       return;
     }
     if (!on) selectStash(false);
+    if (!on) selectBench(false);
     selectedType = 'camp';
     state.selected = on;
     inventoryPanel.close(false);
+    salvagePanel.close(false);
     if (!on || (state.mode !== 'done' && state.mode !== 'building')) {
       cardEl.hidden = true;
       audio.stopSelectedFire();
@@ -950,6 +1039,7 @@ export async function createBuildingSystem(opts) {
 
     updateDrop(dt);
     updateStash(dt);
+    updateBench(dt);
     if (state.mode === 'done' && state.fireLit < 1 && !(dropT >= 0 && !dropImpacted)) {
       state.fireLit = Math.min(1, state.fireLit + dt * 1.4);
     }
@@ -1175,7 +1265,7 @@ export async function createBuildingSystem(opts) {
   }
 
   function enterStashPlacement(fromMove) {
-    if (state.mode === 'placing') return;
+    if (state.mode === 'placing' || bench.mode === 'placing') return;
     audio.stopSelectedFire();
     placingType = 'stash';
     stash.moving = !!fromMove;
@@ -1313,6 +1403,7 @@ export async function createBuildingSystem(opts) {
     }
     selectedType = 'stash';
     state.selected = false;
+    salvagePanel.close(false);
     audio.stopSelectedFire();
     const spec = levelDef('stash', stash.level);
     cardName.textContent = spec.name;
@@ -1374,7 +1465,7 @@ export async function createBuildingSystem(opts) {
 
   function refreshBuildMenu() {
     const campReady = state.mode === 'done';
-    const busy = state.mode === 'placing' || stash.mode === 'placing';
+    const busy = state.mode === 'placing' || stash.mode === 'placing' || bench.mode === 'placing';
     buildMenuBtn.hidden = !campReady || busy;
     if (!campReady || busy) buildMenu.hidden = true;
     menuCamp.disabled = true;
@@ -1388,6 +1479,16 @@ export async function createBuildingSystem(opts) {
     } else {
       menuStash.disabled = false;
       menuStash.textContent = 'Supply stack';
+    }
+    if (bench.mode === 'done') {
+      menuBench.disabled = true;
+      menuBench.textContent = 'Salvage Bench · Built';
+    } else if (bench.mode === 'building') {
+      menuBench.disabled = true;
+      menuBench.textContent = 'Salvage Bench · Building';
+    } else {
+      menuBench.disabled = stash.mode !== 'done';
+      menuBench.textContent = 'Salvage Bench';
     }
   }
 
@@ -1441,11 +1542,432 @@ export async function createBuildingSystem(opts) {
   }
   refreshBuildMenu();
 
+  const benchKit = await loadKitAsset(levelDef('salvageBench', 1).model, { sharedUniforms, waterY, wetStrength: 1.0 });
+  const benchRoot = new THREE.Group();
+  benchRoot.name = 'salvage_bench';
+  benchRoot.visible = false;
+  // Supply stack fills the 5x2 container footprint; it stays axis-aligned (rotation 0)
+  // like the shipping containers so every corner stays inside the reserved plot.
+  benchRoot.add(benchKit.group);
+  const benchReadable = new Set();
+  benchKit.group.traverse((o) => {
+    if (!o.isMesh || !o.material || Array.isArray(o.material) || benchReadable.has(o.material)) return;
+    benchReadable.add(o.material);
+    const mat = o.material;
+    const previous = mat.onBeforeCompile;
+    mat.aoMapIntensity = 0.84;
+    mat.envMapIntensity = 1.15;
+    if (mat.normalScale) mat.normalScale.multiplyScalar(1.05);
+    mat.onBeforeCompile = (shader, renderer) => {
+      if (previous) previous.call(mat, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', [
+        '#include <lights_fragment_end>',
+        'float benchNonMetal = 1.0 - clamp(metalnessFactor * 3.0, 0.0, 1.0);',
+        'reflectedLight.indirectSpecular *= mix(1.0, 0.32, benchNonMetal);',
+        'reflectedLight.directSpecular *= mix(1.0, 0.40, benchNonMetal);'
+      ].join('\n'));
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', [
+        'vec3 benchView = normalize(vViewPosition);',
+        'vec3 benchNormal = normalize(normal);',
+        'float benchFacing = clamp(abs(dot(benchNormal, benchView)), 0.0, 1.0);',
+        'float benchRim = pow(1.0 - benchFacing, 2.6);',
+        'vec3 benchWorldN = normalize(vObsWNrm);',
+        'float benchSheen = pow(max(dot(benchWorldN, normalize(vec3(0.25, 0.85, 0.45))), 0.0), 3.0);',
+        'outgoingLight += diffuseColor.rgb * vec3(0.50, 0.49, 0.46);',
+        'outgoingLight += vec3(0.16, 0.20, 0.22) * benchRim * 0.20;',
+        'outgoingLight += vec3(0.12, 0.15, 0.16) * benchSheen * (0.015 + 0.25 * benchRim);',
+        'float benchMetal = clamp(metalnessFactor, 0.0, 1.0);',
+        'float benchGlint = pow(max(dot(benchWorldN, normalize(vec3(0.35, 0.90, 0.55))), 0.0), 4.0);',
+        'outgoingLight += diffuseColor.rgb * benchMetal * (0.16 + 0.30 * benchGlint + 0.35 * benchRim);',
+        'outgoingLight += diffuseColor.rgb * smoothstep(0.32, 0.60, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.12;',
+        '#include <opaque_fragment>'
+      ].join('\n'));
+    };
+    mat.customProgramCacheKey = () => 'fc-salvage-bench-readable-v1';
+    mat.needsUpdate = true;
+  });
+  benchRoot.traverse((o) => { o.matrixAutoUpdate = true; });
+  scene.add(benchRoot);
+
+  const benchScaffold = scaffold.clone(true);
+  benchScaffold.name = 'bench_scaffold';
+  benchScaffold.visible = false;
+  benchScaffold.scale.set(bw / fw, 0.64, bh / fh);
+  scene.add(benchScaffold);
+
+  const benchMeshes = [];
+  const benchMats = [];
+  benchRoot.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    benchMeshes.push({ mesh: o, material: o.material, castShadow: o.castShadow });
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const mat of mats) benchMats.push({ mat, transparent: mat.transparent, opacity: mat.opacity, depthWrite: mat.depthWrite });
+  });
+  let benchLook = -1;
+  function setBenchGhost(on, opacity, placement = false) {
+    const next = !on ? 0 : placement ? 1 : 2;
+    if (next === benchLook) return;
+    benchLook = next;
+    for (let i = 0; i < benchMeshes.length; i++) {
+      const m = benchMeshes[i];
+      m.mesh.material = placement && on ? ghostMat : m.material;
+      m.mesh.castShadow = next === 0 ? m.castShadow : false;
+    }
+    for (let i = 0; i < benchMats.length; i++) {
+      const st = benchMats[i];
+      if (next === 2) {
+        st.mat.transparent = true;
+        st.mat.opacity = opacity;
+        st.mat.depthWrite = false;
+      } else {
+        st.mat.transparent = st.transparent;
+        st.mat.opacity = st.opacity;
+        st.mat.depthWrite = st.depthWrite;
+      }
+      st.mat.needsUpdate = true;
+    }
+  }
+
+  let benchBaseX = 0, benchBaseY = 0, benchBaseZ = 0;
+  let benchTargetX = 0, benchTargetZ = 0;
+  let benchDropT = -1;
+  let benchDropImpacted = false;
+  let benchDropKind = 0;
+
+  function writeBenchTransform(height = 0, sy = 1) {
+    const sxz = 1 + (1 - sy) * 0.55;
+    benchBaseY = getTerrainHeight(benchBaseX, benchBaseZ);
+    benchRoot.position.set(benchBaseX, benchBaseY + height, benchBaseZ);
+    benchRoot.rotation.y = 0;
+    benchRoot.scale.set(sxz, sy, sxz);
+    benchScaffold.position.set(benchBaseX, benchBaseY + height, benchBaseZ);
+    benchScaffold.scale.set((bw / fw) * sxz, 0.62 * sy, (bh / fh) * sxz);
+    if (placingType === 'salvageBench') overlay.position.set(benchBaseX, 0, benchBaseZ);
+  }
+
+  function placeBenchModel(ox, oz) {
+    benchBaseX = benchTargetX = ox + bw * 0.5;
+    benchBaseZ = benchTargetZ = oz + bh * 0.5;
+    benchDropT = -1;
+    writeBenchTransform();
+  }
+
+  function startBenchDrop(kind) {
+    benchDropT = 0;
+    benchDropKind = kind;
+    benchDropImpacted = false;
+    writeBenchTransform(1.15, 1.04);
+  }
+
+  function benchSoundLevel() {
+    const tx = opts.camState ? opts.camState.target.x : camera.position.x - 37;
+    const tz = opts.camState ? opts.camState.target.z : camera.position.z - 37;
+    const dx = tx - benchBaseX, dz = tz - benchBaseZ;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    const zoom = camera.zoom || 1;
+    const distanceFade = 1 / (1 + (dist * dist) / 100);
+    const zoomFade = Math.max(0.18, Math.min(1, 0.25 + (zoom - 0.6) / 2.2));
+    return distanceFade * zoomFade;
+  }
+
+  function landBench() {
+    impactFX.burst(benchBaseX, benchBaseY, benchBaseZ, bw * 0.5, bh * 0.5, benchDropKind === 2 ? 1 : 0.8);
+    groundRippleT = 0;
+    if (groundImpact) groundImpact.value.set(benchBaseX, benchBaseZ, 1, 0);
+    if (benchDropKind === 2) audio.play('camp-settle', 1.0 * (0.3 + 0.7 * benchSoundLevel()), 1.0);
+    else audio.play('wood-thunk', 0.62 * (0.3 + 0.7 * benchSoundLevel()), 1.0);
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function finishBenchVisual() {
+    benchRoot.visible = true;
+    benchScaffold.visible = false;
+    setBenchGhost(false);
+    placeBenchModel(bench.ox, bench.oz);
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function chooseBenchSpot() {
+    const candidates = [
+      [state.ox + fw, state.oz + 1],
+      [state.ox - bw, state.oz + 1],
+      [state.ox + 1, state.oz + fh],
+      [state.ox + 1, state.oz - bh],
+      [state.ox, state.oz + fh],
+    ];
+    placingType = 'salvageBench';
+    for (let i = 0; i < candidates.length; i++) {
+      bench.ox = candidates[i][0];
+      bench.oz = candidates[i][1];
+      let ok = true;
+      for (let z = 0; z < bh && ok; z++) for (let x = 0; x < bw; x++) if (tileBlocked(bench.ox + x, bench.oz + z)) ok = false;
+      if (ok) return;
+    }
+    bench.ox = state.ox + fw;
+    bench.oz = state.oz + 1;
+  }
+
+  function enterBenchPlacement(fromMove) {
+    if (state.mode === 'placing' || stash.mode === 'placing') return;
+    audio.stopSelectedFire();
+    inventoryPanel.close(false);
+    salvagePanel.close(false);
+    placingType = 'salvageBench';
+    bench.moving = !!fromMove;
+    bench.prevOx = bench.ox;
+    bench.prevOz = bench.oz;
+    if (!fromMove) chooseBenchSpot();
+    bench.mode = 'placing';
+    bench.selected = false;
+    state.selected = false;
+    cardEl.hidden = true;
+    buildMenu.hidden = true;
+    timerEl.hidden = true;
+    showPrompt(false);
+    actionsEl.hidden = false;
+    overlay.visible = true;
+    benchScaffold.visible = false;
+    benchRoot.visible = true;
+    setBenchGhost(true, 0.7, true);
+    placeBenchModel(bench.ox, bench.oz);
+    refreshOverlay();
+    refreshBuildMenu();
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function cancelBenchPlacement() {
+    bench.dragging = false;
+    actionsEl.hidden = true;
+    overlay.visible = false;
+    if (bench.moving) {
+      bench.ox = bench.prevOx;
+      bench.oz = bench.prevOz;
+      bench.moving = false;
+      finishBenchVisual();
+      bench.mode = 'done';
+      placingType = 'camp';
+      refreshBuildMenu();
+      return;
+    }
+    benchRoot.visible = false;
+    benchScaffold.visible = false;
+    bench.mode = 'none';
+    placingType = 'camp';
+    setBenchGhost(false);
+    refreshBuildMenu();
+  }
+
+  function startBenchConstruction() {
+    const spec = levelDef('salvageBench', 1);
+    bench.level = 1;
+    bench.mode = 'building';
+    bench.moving = false;
+    bench.finishAt = Date.now() + spec.buildTime * 1000;
+    actionsEl.hidden = true;
+    overlay.visible = false;
+    benchRoot.visible = true;
+    benchScaffold.visible = true;
+    setBenchGhost(true, 0.32);
+    placeBenchModel(bench.ox, bench.oz);
+    timerEl.hidden = false;
+    startBenchDrop(1);
+    save();
+    refreshBuildMenu();
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function completeBenchConstruction() {
+    bench.mode = 'done';
+    timerEl.hidden = true;
+    finishBenchVisual();
+    startBenchDrop(2);
+    save();
+    refreshBuildMenu();
+  }
+
+  function confirmBenchPlacement() {
+    if (!bench.valid) return;
+    if (bench.moving) {
+      bench.moving = false;
+      bench.mode = 'done';
+      actionsEl.hidden = true;
+      overlay.visible = false;
+      finishBenchVisual();
+      startBenchDrop(3);
+      placingType = 'camp';
+      save();
+      refreshBuildMenu();
+      return;
+    }
+    startBenchConstruction();
+  }
+
+  function hitsBenchGhost(clientX, clientY) {
+    if (bench.mode !== 'placing' || !benchRoot.visible) return false;
+    const rect = canvas.getBoundingClientRect();
+    ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObject(benchRoot, true);
+    if (hits.length) return true;
+    if (!screenToGround(clientX, clientY)) return false;
+    return Math.abs(hit.x - (bench.ox + bw * 0.5)) <= bw * 0.5 + 0.15 && Math.abs(hit.z - (bench.oz + bh * 0.5)) <= bh * 0.5 + 0.15;
+  }
+
+  function snapBench(gx, gz) {
+    const ox = Math.round(gx - bw * 0.5);
+    const oz = Math.round(gz - bh * 0.5);
+    if (ox === bench.ox && oz === bench.oz) return;
+    bench.ox = ox;
+    bench.oz = oz;
+    benchTargetX = ox + bw * 0.5;
+    benchTargetZ = oz + bh * 0.5;
+    refreshOverlay();
+  }
+
+  function hitsBench(clientX, clientY) {
+    if (bench.mode !== 'done' && bench.mode !== 'building') return false;
+    const rect = canvas.getBoundingClientRect();
+    ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, camera);
+    if (benchRoot.visible) {
+      const hits = raycaster.intersectObject(benchRoot, true);
+      if (hits.length) return true;
+    }
+    if (!screenToGround(clientX, clientY)) return false;
+    return Math.abs(hit.x - (bench.ox + bw * 0.5)) <= bw * 0.5 && Math.abs(hit.z - (bench.oz + bh * 0.5)) <= bh * 0.5;
+  }
+
+  function selectBench(on) {
+    bench.selected = on;
+    if (!on || (bench.mode !== 'done' && bench.mode !== 'building')) {
+      if (selectedType === 'salvageBench') cardEl.hidden = true;
+      inventoryPanel.close(false);
+      salvagePanel.close(false);
+      return;
+    }
+    selectedType = 'salvageBench';
+    state.selected = false;
+    audio.stopSelectedFire();
+    const spec = levelDef('salvageBench', bench.level);
+    cardName.textContent = spec.name;
+    
+    document.getElementById('campMove').hidden = bench.mode !== 'done';
+    if (bench.mode === 'done') {
+      cardEl.hidden = true;
+      buildMenu.hidden = true;
+      inventoryPanel.close(false);
+      salvagePanel.open();
+      return;
+    }
+    cardEl.hidden = false;
+  }
+
+  function updateBenchDrop(dt) {
+    if (benchDropT < 0) return;
+    benchDropT += dt;
+    const t = benchDropT;
+    if (t < DROP_FALL) {
+      const f = t / DROP_FALL;
+      writeBenchTransform(1.15 * (1 - f * f), 1.04 + 0.09 * f);
+      return;
+    }
+    if (!benchDropImpacted) {
+      benchDropImpacted = true;
+      landBench();
+    }
+    if (t >= DROP_TIME) {
+      benchDropT = -1;
+      writeBenchTransform();
+      audio.play('wood-creak', 0.28 * (0.3 + 0.7 * benchSoundLevel()));
+      renderer.shadowMap.needsUpdate = true;
+      return;
+    }
+    const u = t - DROP_FALL;
+    let h = 0, sy = 1;
+    if (u < 0.055) {
+      sy = 1.13 + (0.80 - 1.13) * (u / 0.055);
+    } else if (u < 0.16) {
+      const f = (u - 0.055) / 0.105;
+      const e = f * f * (3 - 2 * f);
+      sy = 0.80 + (1.045 - 0.80) * e;
+      h = 0.13 * Math.sin(f * Math.PI * 0.5);
+    } else {
+      const f = (u - 0.16) / (DROP_TIME - DROP_FALL - 0.16);
+      sy = 1 + 0.045 * Math.cos(f * Math.PI * 1.5) * (1 - f);
+      h = 0.13 * Math.max(0, Math.cos(f * Math.PI * 0.5)) * (1 - f) * (1 - f);
+    }
+    writeBenchTransform(h, sy);
+  }
+
+  function updateBench(dt) {
+    if (bench.mode === 'building') {
+      const spec = levelDef('salvageBench', bench.level);
+      const remain = Math.max(0, (bench.finishAt - Date.now()) / 1000);
+      if (remain <= 0) completeBenchConstruction();
+      else if (state.mode !== 'building') {
+        const seconds = Math.ceil(remain);
+        timerText.textContent = TIMER_LABELS[seconds] || (seconds + 's');
+        const progress = Math.round(Math.max(0, Math.min(1, 1 - remain / spec.buildTime)) * 100);
+        barFill.style.width = progress + '%';
+      }
+    }
+    if (bench.mode === 'placing' && (benchBaseX !== benchTargetX || benchBaseZ !== benchTargetZ)) {
+      const ease = 1 - Math.exp(-22 * dt);
+      benchBaseX += (benchTargetX - benchBaseX) * ease;
+      benchBaseZ += (benchTargetZ - benchBaseZ) * ease;
+      if (Math.abs(benchTargetX - benchBaseX) < 0.002 && Math.abs(benchTargetZ - benchBaseZ) < 0.002) {
+        benchBaseX = benchTargetX;
+        benchBaseZ = benchTargetZ;
+      }
+      writeBenchTransform();
+    }
+    updateBenchDrop(dt);
+    if (bench.mode === 'placing') positionUI(0, benchBaseX, 0.2, benchBaseZ + bh * 0.5 + 0.15);
+    if (bench.mode === 'building') positionUI(1, benchBaseX, 3.0, benchBaseZ);
+    if (bench.selected && !cardEl.hidden) positionUI(2, benchBaseX, 0.1, benchBaseZ + bh * 0.5 + 0.2);
+  }
+
+
+  if (saved && saved.bench) {
+    const ss = saved.bench;
+    bench.ox = ss.ox | 0;
+    bench.oz = ss.oz | 0;
+    bench.level = ss.level || 1;
+    bench.finishAt = ss.finishAt || 0;
+    if (ss.state === 'building' && Date.now() < bench.finishAt) {
+      bench.mode = 'building';
+      benchRoot.visible = true;
+      benchScaffold.visible = true;
+      setBenchGhost(true, 0.32);
+      placeBenchModel(bench.ox, bench.oz);
+      if (state.mode !== 'building') timerEl.hidden = false;
+    } else {
+      bench.mode = 'done';
+      finishBenchVisual();
+      if (ss.state === 'building') save();
+    }
+  }
+  refreshBuildMenu();
+
+
+  var salvagePanel = createSalvagePanel({
+    onMove() {
+      if (bench.mode === 'done') enterBenchPlacement(true);
+    },
+    onClose() {
+      bench.selected = false;
+    },
+  });
+
   function keepDynamic() {
     camp.root.traverse((o) => { o.matrixAutoUpdate = true; });
     scaffold.traverse((o) => { o.matrixAutoUpdate = true; });
     stashRoot.traverse((o) => { o.matrixAutoUpdate = true; });
     stashScaffold.traverse((o) => { o.matrixAutoUpdate = true; });
+    benchRoot.traverse((o) => { o.matrixAutoUpdate = true; });
+    benchScaffold.traverse((o) => { o.matrixAutoUpdate = true; });
     overlay.matrixAutoUpdate = true;
     // Dynamic neighbour groups are created after the initial freeze.
     neighbours.root.traverse((o) => { o.matrixAutoUpdate = true; });
@@ -1461,7 +1983,7 @@ export async function createBuildingSystem(opts) {
     cancelDrag,
     hitsCamp,
     selectCamp,
-    isPlacing: () => state.mode === 'placing' || stash.mode === 'placing',
+    isPlacing: () => state.mode === 'placing' || stash.mode === 'placing' || bench.mode === 'placing',
     mode: () => state.mode,
     neighbours,
     audio,
