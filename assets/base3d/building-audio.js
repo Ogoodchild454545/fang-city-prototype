@@ -1,5 +1,5 @@
 // Original synthesized sound effects. Audio starts only after a user gesture.
-const NAMES = ['wood-thunk', 'wood-creak', 'fire-ignite', 'fire-select'];
+const NAMES = ['wood-thunk', 'wood-creak', 'fire-ignite', 'fire-select', 'camp-settle'];
 const MUTE_KEY = 'fang-city-starting-map-muted-v1';
 
 export function createBuildingAudio(button) {
@@ -47,8 +47,8 @@ export function createBuildingAudio(button) {
     const now = ctx.currentTime;
     const duration = Math.min(3.0, src.buffer.duration);
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(0.42, now + 0.12);
-    gain.gain.setValueAtTime(0.42, now + Math.max(0.12, duration - 1.2));
+    gain.gain.linearRampToValueAtTime(0.19, now + 0.12);
+    gain.gain.setValueAtTime(0.19, now + Math.max(0.12, duration - 1.2));
     gain.gain.linearRampToValueAtTime(0, now + duration);
     src.connect(gain);
     gain.connect(master);
@@ -80,7 +80,7 @@ export function createBuildingAudio(button) {
         master.gain.value = muted ? 0 : 0.65;
         master.connect(ctx.destination);
         for (const name of NAMES) {
-          fetch(new URL('./sfx/' + name + '.m4a?v=2', import.meta.url))
+          fetch(new URL('./sfx/' + name + '.m4a?v=3', import.meta.url))
             .then((r) => {
               if (!r.ok) throw new Error('Sound unavailable: ' + name);
               return r.arrayBuffer();

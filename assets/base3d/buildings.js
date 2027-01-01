@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OBSTACLES, obstacleWorldCenter, buildStarterCamp } from './obstacles.js?v=trail-20261231';
+import { loadKitAsset } from '../kit/kit.js?v=stash-20261231';
 import { createImpactFX } from './building-fx.js?v=camp-fx-20261231';
 import { createBuildingAudio } from './building-audio.js?v=trail-20261231';
 import { createBuildingNeighbours } from './building-neighbours.js?v=trail-20261231';
@@ -19,6 +20,17 @@ export const BUILDINGS = {
       { level: 1, name: 'Camp (Level 1)', model: 'starter-camp', buildTime: 10 },
       { level: 2, name: 'Camp (Level 2)', model: null, buildTime: 30, comingSoon: true },
       { level: 3, name: 'Town Centre', model: null, buildTime: 60, comingSoon: true },
+    ],
+  },
+  stash: {
+    id: 'stash',
+    name: 'Stash Crate',
+    role: 'storage',
+    footprint: [2, 2],
+    levels: [
+      { level: 1, name: 'Stash Crate (Level 1)', model: 'stash-crate', buildTime: 6 },
+      { level: 2, name: 'Shipping Container', model: null, buildTime: 20, comingSoon: true },
+      { level: 3, name: 'Storage Building', model: null, buildTime: 40, comingSoon: true },
     ],
   },
 };
@@ -238,6 +250,12 @@ export async function createBuildingSystem(opts) {
     '<button type="button" id="campMove">Move</button>',
     '</div>',
     '<button type="button" id="buildMute" class="build-cream">Sound: on</button>',
+    '<button type="button" id="buildMenuBtn" class="build-cream" hidden>Build</button>',
+    '<div id="buildMenu" class="build-cream" hidden>',
+    '<div class="build-menu-title">Build</div>',
+    '<button type="button" id="menuCamp" disabled>Camp · Built</button>',
+    '<button type="button" id="menuStash">Stash crate</button>',
+    '</div>',
   ].join('');
   document.body.appendChild(ui);
   const audio = createBuildingAudio(document.getElementById('buildMute'));
@@ -251,6 +269,36 @@ export async function createBuildingSystem(opts) {
   const barFill = document.getElementById('buildBarFill');
   const cardEl = document.getElementById('campCard');
   const cardName = document.getElementById('campCardName');
+  const buildMenuBtn = document.getElementById('buildMenuBtn');
+  const buildMenu = document.getElementById('buildMenu');
+  const menuCamp = document.getElementById('menuCamp');
+  const menuStash = document.getElementById('menuStash');
+  let selectedType = 'camp';
+  let hitsStashPending = false;
+
+  let placingType = 'camp';
+  const stash = {
+    mode: 'none',
+    ox: 6,
+    oz: 11,
+    valid: false,
+    level: 1,
+    finishAt: 0,
+    moving: false,
+    prevOx: 6,
+    prevOz: 11,
+    selected: false,
+    dragging: false,
+    dragId: -1,
+    grabDX: 0,
+    grabDZ: 0,
+  };
+  function campOccupies() {
+    return state.mode === 'building' || state.mode === 'done' || (state.mode === 'placing' && state.moving);
+  }
+  function stashOccupies() {
+    return stash.mode === 'building' || stash.mode === 'done' || (stash.mode === 'placing' && stash.moving);
+  }
 
   const state = {
     mode: 'idle', // idle, placing, building, done
@@ -280,19 +328,31 @@ export async function createBuildingSystem(opts) {
     for (let i = 0; i < blockers.length; i++) {
       if (overlaps(rect, blockers[i])) return true;
     }
+    if (placingType !== 'camp' && campOccupies()) {
+      const campRect = { minX: state.ox, maxX: state.ox + fw, minZ: state.oz, maxZ: state.oz + fh };
+      if (overlaps(rect, campRect)) return true;
+    }
+    if (placingType !== 'stash' && stashOccupies()) {
+      const stashRect = { minX: stash.ox, maxX: stash.ox + 2, minZ: stash.oz, maxZ: stash.oz + 2 };
+      if (overlaps(rect, stashRect)) return true;
+    }
     return false;
   }
 
   function refreshOverlay() {
+    const place = placingType === 'stash' ? stash : state;
+    const pw = placingType === 'stash' ? 2 : fw;
+    const ph = placingType === 'stash' ? 2 : fh;
+    overlay.count = pw * ph;
     let all = true;
     let i = 0;
-    for (let z = 0; z < fh; z++) {
-      for (let x = 0; x < fw; x++) {
-        const tx = state.ox + x;
-        const tz = state.oz + z;
+    for (let z = 0; z < ph; z++) {
+      for (let x = 0; x < pw; x++) {
+        const tx = place.ox + x;
+        const tz = place.oz + z;
         const blocked = tileBlocked(tx, tz);
         if (blocked) all = false;
-        dummy.position.set(x + 0.5 - fw * 0.5, getTerrainHeight(tx + 0.5, tz + 0.5) + 0.045, z + 0.5 - fh * 0.5);
+        dummy.position.set(x + 0.5 - pw * 0.5, getTerrainHeight(tx + 0.5, tz + 0.5) + 0.045, z + 0.5 - ph * 0.5);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -303,10 +363,10 @@ export async function createBuildingSystem(opts) {
     }
     overlay.instanceMatrix.needsUpdate = true;
     overlay.instanceColor.needsUpdate = true;
-    state.valid = all;
+    place.valid = all;
     ghostColor.value.copy(all ? green : red);
     if (!all) {
-      for (let k = 0; k < fw * fh; k++) overlay.setColorAt(k, red);
+      for (let k = 0; k < pw * ph; k++) overlay.setColorAt(k, red);
     }
     confirmBtn.disabled = !all;
     confirmBtn.classList.toggle('bad', !all);
@@ -347,21 +407,32 @@ export async function createBuildingSystem(opts) {
   }
 
   function save() {
-    if (state.mode !== 'building' && state.mode !== 'done') {
-      try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
-      return;
-    }
-    const data = {
-      buildings: [{
+    const buildings = [];
+    if (state.mode === 'building' || state.mode === 'done') {
+      buildings.push({
         type: 'camp',
         level: state.level,
         ox: state.ox,
         oz: state.oz,
         state: state.mode === 'building' ? 'building' : 'done',
         finishAt: state.finishAt,
-      }],
-    };
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (_) {}
+      });
+    }
+    if (stash.mode === 'building' || stash.mode === 'done') {
+      buildings.push({
+        type: 'stash',
+        level: stash.level,
+        ox: stash.ox,
+        oz: stash.oz,
+        state: stash.mode === 'building' ? 'building' : 'done',
+        finishAt: stash.finishAt,
+      });
+    }
+    if (!buildings.length) {
+      try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+      return;
+    }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ buildings })); } catch (_) {}
   }
 
   function load() {
@@ -369,9 +440,13 @@ export async function createBuildingSystem(opts) {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return null;
       const data = JSON.parse(raw);
-      const b = data && data.buildings && data.buildings[0];
-      if (!b || b.type !== 'camp') return null;
-      return b;
+      const list = data && data.buildings;
+      if (!Array.isArray(list)) return null;
+      const campSave = list.find((b) => b && b.type === 'camp') || null;
+      const stashSave = list.find((b) => b && b.type === 'stash') || null;
+      if (!campSave) return stashSave ? { stash: stashSave } : null;
+      campSave.stash = stashSave;
+      return campSave;
     } catch (_) {
       return null;
     }
@@ -409,6 +484,7 @@ export async function createBuildingSystem(opts) {
   }
 
   function enterPlacement(fromMove) {
+    placingType = 'camp';
     audio.stopSelectedFire();
     state.moving = !!fromMove;
     state.prevOx = state.ox;
@@ -434,6 +510,10 @@ export async function createBuildingSystem(opts) {
   }
 
   function cancelPlacement() {
+    if (placingType === 'stash') {
+      cancelStashPlacement();
+      return;
+    }
     state.dragging = false;
     actionsEl.hidden = true;
     overlay.visible = false;
@@ -485,6 +565,7 @@ export async function createBuildingSystem(opts) {
 
   function completeConstruction() {
     state.mode = 'done';
+    refreshBuildMenu();
     timerEl.hidden = true;
     finishVisual(false);
     startDrop(2);
@@ -495,10 +576,14 @@ export async function createBuildingSystem(opts) {
     impactFX.burst(baseX, baseY, baseZ, fw * 0.5, fh * 0.5, dropKind === 2 ? 1 : 0.8);
     groundRippleT = 0;
     if (groundImpact) groundImpact.value.set(baseX, baseZ, Math.max(fw, fh) * 0.5, 0);
-    audio.play('wood-thunk', 0.62 * (0.3 + 0.7 * soundLevel()), 1.0);
+    if (dropKind === 2) {
+      // Finished camp: quiet settle, not the placement thud.
+      audio.play('camp-settle', 1.0 * (0.3 + 0.7 * soundLevel()), 1.0);
+    } else {
+      audio.play('wood-thunk', 0.62 * (0.3 + 0.7 * soundLevel()), 1.0);
+    }
     if (dropKind === 2) {
       setFireVisible(true);
-      audio.play('fire-ignite', 0.36 * (0.3 + 0.7 * soundLevel()));
       growNeighbours(false);
     }
     if (dropKind === 3) growNeighbours(false);
@@ -506,6 +591,10 @@ export async function createBuildingSystem(opts) {
   }
 
   function confirmPlacement() {
+    if (placingType === 'stash') {
+      confirmStashPlacement();
+      return;
+    }
     if (!state.valid) return;
     if (state.moving) {
       state.moving = false;
@@ -528,8 +617,21 @@ export async function createBuildingSystem(opts) {
   confirmBtn.addEventListener('click', confirmPlacement);
   cancelBtn.addEventListener('click', cancelPlacement);
   document.getElementById('campMove').addEventListener('click', () => {
+    if (selectedType === 'stash') {
+      if (stash.mode !== 'done') return;
+      enterStashPlacement(true);
+      return;
+    }
     if (state.mode !== 'done') return;
     enterPlacement(true);
+  });
+  buildMenuBtn.addEventListener('click', () => {
+    buildMenu.hidden = !buildMenu.hidden;
+  });
+  menuStash.addEventListener('click', () => {
+    if (stash.mode !== 'none' || state.mode !== 'done') return;
+    buildMenu.hidden = true;
+    enterStashPlacement(false);
   });
 
   function screenToGround(clientX, clientY) {
@@ -565,6 +667,15 @@ export async function createBuildingSystem(opts) {
   }
 
   function pointerDown(e, pointerCount) {
+    if (pointerCount === 1 && stash.mode === 'placing') {
+      if (!hitsStashGhost(e.clientX, e.clientY)) return false;
+      if (!screenToGround(e.clientX, e.clientY)) return false;
+      stash.dragging = true;
+      stash.dragId = e.pointerId;
+      stash.grabDX = (stash.ox + 1) - hit.x;
+      stash.grabDZ = (stash.oz + 1) - hit.z;
+      return true;
+    }
     if (pointerCount !== 1 || state.mode !== 'placing') return false;
     if (!hitsGhost(e.clientX, e.clientY)) return false;
     if (!screenToGround(e.clientX, e.clientY)) return false;
@@ -577,6 +688,11 @@ export async function createBuildingSystem(opts) {
   }
 
   function pointerMove(e) {
+    if (stash.dragging && e.pointerId === stash.dragId) {
+      if (!screenToGround(e.clientX, e.clientY)) return true;
+      snapStash(hit.x + stash.grabDX, hit.z + stash.grabDZ);
+      return true;
+    }
     if (!state.dragging || e.pointerId !== state.dragId) return false;
     if (!screenToGround(e.clientX, e.clientY)) return true;
     snapFromGround(hit.x + state.grabDX, hit.z + state.grabDZ);
@@ -584,6 +700,11 @@ export async function createBuildingSystem(opts) {
   }
 
   function pointerUp(e) {
+    if (stash.dragging && (!e || e.pointerId === stash.dragId)) {
+      stash.dragging = false;
+      stash.dragId = -1;
+      return true;
+    }
     if (!state.dragging || (e && e.pointerId !== state.dragId)) return false;
     state.dragging = false;
     state.dragId = -1;
@@ -593,9 +714,13 @@ export async function createBuildingSystem(opts) {
   function cancelDrag() {
     state.dragging = false;
     state.dragId = -1;
+    stash.dragging = false;
+    stash.dragId = -1;
   }
 
   function hitsCamp(clientX, clientY) {
+    hitsStashPending = hitsStash(clientX, clientY);
+    if (hitsStashPending) return true;
     if (state.mode !== 'done' && state.mode !== 'building') return false;
     const rect = canvas.getBoundingClientRect();
     ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
@@ -611,6 +736,12 @@ export async function createBuildingSystem(opts) {
   }
 
   function selectCamp(on) {
+    if (on && hitsStashPending) {
+      selectStash(true);
+      return;
+    }
+    if (!on) selectStash(false);
+    selectedType = 'camp';
     state.selected = on;
     if (!on || (state.mode !== 'done' && state.mode !== 'building')) {
       cardEl.hidden = true;
@@ -717,6 +848,7 @@ export async function createBuildingSystem(opts) {
     }
 
     updateDrop(dt);
+    updateStash(dt);
     if (state.mode === 'done' && state.fireLit < 1 && !(dropT >= 0 && !dropImpacted)) {
       state.fireLit = Math.min(1, state.fireLit + dt * 1.4);
     }
@@ -744,7 +876,7 @@ export async function createBuildingSystem(opts) {
 
   // Restore
   const saved = load();
-  if (saved) {
+  if (saved && saved.type === 'camp') {
     state.ox = saved.ox | 0;
     state.oz = saved.oz | 0;
     state.level = saved.level || 1;
@@ -769,9 +901,412 @@ export async function createBuildingSystem(opts) {
     showPrompt(true);
   }
 
+
+  const stashKit = await loadKitAsset('stash-crate', { sharedUniforms, waterY, wetStrength: 1.0 });
+  const stashRoot = new THREE.Group();
+  stashRoot.name = 'stash_crate';
+  stashRoot.visible = false;
+  stashRoot.add(stashKit.group);
+  const stashReadable = new Set();
+  stashKit.group.traverse((o) => {
+    if (!o.isMesh || !o.material || Array.isArray(o.material) || stashReadable.has(o.material)) return;
+    stashReadable.add(o.material);
+    const mat = o.material;
+    const previous = mat.onBeforeCompile;
+    mat.aoMapIntensity = 0.84;
+    mat.envMapIntensity = 1.15;
+    mat.onBeforeCompile = (shader, renderer) => {
+      if (previous) previous.call(mat, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', [
+        'vec3 stashView = normalize(vViewPosition);',
+        'vec3 stashNormal = normalize(normal);',
+        'float stashFacing = clamp(abs(dot(stashNormal, stashView)), 0.0, 1.0);',
+        'float stashRim = pow(1.0 - stashFacing, 2.6);',
+        'outgoingLight += diffuseColor.rgb * vec3(0.055, 0.048, 0.040);',
+        'outgoingLight += vec3(0.16, 0.20, 0.22) * stashRim * 0.22;',
+        '#include <opaque_fragment>'
+      ].join('\n'));
+    };
+    mat.customProgramCacheKey = () => 'fc-stash-crate-readable-v1';
+    mat.needsUpdate = true;
+  });
+  stashRoot.traverse((o) => { o.matrixAutoUpdate = true; });
+  scene.add(stashRoot);
+
+  const stashScaffold = scaffold.clone(true);
+  stashScaffold.name = 'stash_scaffold';
+  stashScaffold.visible = false;
+  stashScaffold.scale.set(0.52, 0.62, 0.52);
+  scene.add(stashScaffold);
+
+  const stashMeshes = [];
+  const stashMats = [];
+  stashRoot.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    stashMeshes.push({ mesh: o, material: o.material, castShadow: o.castShadow });
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const mat of mats) stashMats.push({ mat, transparent: mat.transparent, opacity: mat.opacity, depthWrite: mat.depthWrite });
+  });
+  let stashLook = -1;
+  function setStashGhost(on, opacity, placement = false) {
+    const next = !on ? 0 : placement ? 1 : 2;
+    if (next === stashLook) return;
+    stashLook = next;
+    for (let i = 0; i < stashMeshes.length; i++) {
+      const m = stashMeshes[i];
+      m.mesh.material = placement && on ? ghostMat : m.material;
+      m.mesh.castShadow = next === 0 ? m.castShadow : false;
+    }
+    for (let i = 0; i < stashMats.length; i++) {
+      const st = stashMats[i];
+      if (next === 2) {
+        st.mat.transparent = true;
+        st.mat.opacity = opacity;
+        st.mat.depthWrite = false;
+      } else {
+        st.mat.transparent = st.transparent;
+        st.mat.opacity = st.opacity;
+        st.mat.depthWrite = st.depthWrite;
+      }
+      st.mat.needsUpdate = true;
+    }
+  }
+
+  let stashBaseX = 0, stashBaseY = 0, stashBaseZ = 0;
+  let stashTargetX = 0, stashTargetZ = 0;
+  let stashDropT = -1;
+  let stashDropImpacted = false;
+  let stashDropKind = 0;
+
+  function writeStashTransform(height = 0, sy = 1) {
+    const sxz = 1 + (1 - sy) * 0.55;
+    stashBaseY = getTerrainHeight(stashBaseX, stashBaseZ);
+    stashRoot.position.set(stashBaseX, stashBaseY + height, stashBaseZ);
+    stashRoot.rotation.y = 0.15;
+    stashRoot.scale.set(sxz, sy, sxz);
+    stashScaffold.position.set(stashBaseX, stashBaseY + height, stashBaseZ);
+    stashScaffold.scale.set(0.52 * sxz, 0.62 * sy, 0.52 * sxz);
+    if (placingType === 'stash') overlay.position.set(stashBaseX, 0, stashBaseZ);
+  }
+
+  function placeStashModel(ox, oz) {
+    stashBaseX = stashTargetX = ox + 1;
+    stashBaseZ = stashTargetZ = oz + 1;
+    stashDropT = -1;
+    writeStashTransform();
+  }
+
+  function startStashDrop(kind) {
+    stashDropT = 0;
+    stashDropKind = kind;
+    stashDropImpacted = false;
+    writeStashTransform(1.15, 1.04);
+  }
+
+  function stashSoundLevel() {
+    const tx = opts.camState ? opts.camState.target.x : camera.position.x - 37;
+    const tz = opts.camState ? opts.camState.target.z : camera.position.z - 37;
+    const dx = tx - stashBaseX, dz = tz - stashBaseZ;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    const zoom = camera.zoom || 1;
+    const distanceFade = 1 / (1 + (dist * dist) / 100);
+    const zoomFade = Math.max(0.18, Math.min(1, 0.25 + (zoom - 0.6) / 2.2));
+    return distanceFade * zoomFade;
+  }
+
+  function landStash() {
+    impactFX.burst(stashBaseX, stashBaseY, stashBaseZ, 1, 1, stashDropKind === 2 ? 1 : 0.8);
+    groundRippleT = 0;
+    if (groundImpact) groundImpact.value.set(stashBaseX, stashBaseZ, 1, 0);
+    if (stashDropKind === 2) audio.play('camp-settle', 1.0 * (0.3 + 0.7 * stashSoundLevel()), 1.0);
+    else audio.play('wood-thunk', 0.62 * (0.3 + 0.7 * stashSoundLevel()), 1.0);
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function finishStashVisual() {
+    stashRoot.visible = true;
+    stashScaffold.visible = false;
+    setStashGhost(false);
+    placeStashModel(stash.ox, stash.oz);
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function chooseStashSpot() {
+    const candidates = [
+      [state.ox + fw, state.oz + 1],
+      [state.ox - 2, state.oz + 1],
+      [state.ox + 1, state.oz + fh],
+      [state.ox + 1, state.oz - 2],
+      [state.ox + fw, state.oz + fh - 2],
+    ];
+    placingType = 'stash';
+    for (let i = 0; i < candidates.length; i++) {
+      stash.ox = candidates[i][0];
+      stash.oz = candidates[i][1];
+      let ok = true;
+      for (let z = 0; z < 2 && ok; z++) for (let x = 0; x < 2; x++) if (tileBlocked(stash.ox + x, stash.oz + z)) ok = false;
+      if (ok) return;
+    }
+    stash.ox = state.ox + fw;
+    stash.oz = state.oz + 1;
+  }
+
+  function enterStashPlacement(fromMove) {
+    if (state.mode === 'placing') return;
+    audio.stopSelectedFire();
+    placingType = 'stash';
+    stash.moving = !!fromMove;
+    stash.prevOx = stash.ox;
+    stash.prevOz = stash.oz;
+    if (!fromMove) chooseStashSpot();
+    stash.mode = 'placing';
+    stash.selected = false;
+    state.selected = false;
+    cardEl.hidden = true;
+    buildMenu.hidden = true;
+    timerEl.hidden = true;
+    showPrompt(false);
+    actionsEl.hidden = false;
+    overlay.visible = true;
+    stashScaffold.visible = false;
+    stashRoot.visible = true;
+    setStashGhost(true, 0.7, true);
+    placeStashModel(stash.ox, stash.oz);
+    refreshOverlay();
+    refreshBuildMenu();
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function cancelStashPlacement() {
+    stash.dragging = false;
+    actionsEl.hidden = true;
+    overlay.visible = false;
+    if (stash.moving) {
+      stash.ox = stash.prevOx;
+      stash.oz = stash.prevOz;
+      stash.moving = false;
+      finishStashVisual();
+      stash.mode = 'done';
+      placingType = 'camp';
+      refreshBuildMenu();
+      return;
+    }
+    stashRoot.visible = false;
+    stashScaffold.visible = false;
+    stash.mode = 'none';
+    placingType = 'camp';
+    setStashGhost(false);
+    refreshBuildMenu();
+  }
+
+  function startStashConstruction() {
+    const spec = levelDef('stash', 1);
+    stash.level = 1;
+    stash.mode = 'building';
+    stash.moving = false;
+    stash.finishAt = Date.now() + spec.buildTime * 1000;
+    actionsEl.hidden = true;
+    overlay.visible = false;
+    stashRoot.visible = true;
+    stashScaffold.visible = true;
+    setStashGhost(true, 0.32);
+    placeStashModel(stash.ox, stash.oz);
+    timerEl.hidden = false;
+    startStashDrop(1);
+    save();
+    refreshBuildMenu();
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function completeStashConstruction() {
+    stash.mode = 'done';
+    timerEl.hidden = true;
+    finishStashVisual();
+    startStashDrop(2);
+    save();
+    refreshBuildMenu();
+  }
+
+  function confirmStashPlacement() {
+    if (!stash.valid) return;
+    if (stash.moving) {
+      stash.moving = false;
+      stash.mode = 'done';
+      actionsEl.hidden = true;
+      overlay.visible = false;
+      finishStashVisual();
+      startStashDrop(3);
+      placingType = 'camp';
+      save();
+      refreshBuildMenu();
+      return;
+    }
+    startStashConstruction();
+  }
+
+  function hitsStashGhost(clientX, clientY) {
+    if (stash.mode !== 'placing' || !stashRoot.visible) return false;
+    const rect = canvas.getBoundingClientRect();
+    ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObject(stashRoot, true);
+    if (hits.length) return true;
+    if (!screenToGround(clientX, clientY)) return false;
+    return Math.abs(hit.x - (stash.ox + 1)) <= 1.15 && Math.abs(hit.z - (stash.oz + 1)) <= 1.15;
+  }
+
+  function snapStash(gx, gz) {
+    const ox = Math.round(gx - 1);
+    const oz = Math.round(gz - 1);
+    if (ox === stash.ox && oz === stash.oz) return;
+    stash.ox = ox;
+    stash.oz = oz;
+    stashTargetX = ox + 1;
+    stashTargetZ = oz + 1;
+    refreshOverlay();
+  }
+
+  function hitsStash(clientX, clientY) {
+    if (stash.mode !== 'done' && stash.mode !== 'building') return false;
+    const rect = canvas.getBoundingClientRect();
+    ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, camera);
+    if (stashRoot.visible) {
+      const hits = raycaster.intersectObject(stashRoot, true);
+      if (hits.length) return true;
+    }
+    if (!screenToGround(clientX, clientY)) return false;
+    return Math.abs(hit.x - (stash.ox + 1)) <= 1 && Math.abs(hit.z - (stash.oz + 1)) <= 1;
+  }
+
+  function selectStash(on) {
+    stash.selected = on;
+    if (!on || (stash.mode !== 'done' && stash.mode !== 'building')) {
+      if (selectedType === 'stash') cardEl.hidden = true;
+      return;
+    }
+    selectedType = 'stash';
+    state.selected = false;
+    audio.stopSelectedFire();
+    const spec = levelDef('stash', stash.level);
+    cardName.textContent = spec.name;
+    cardEl.hidden = false;
+    document.getElementById('campMove').hidden = stash.mode !== 'done';
+  }
+
+  function updateStashDrop(dt) {
+    if (stashDropT < 0) return;
+    stashDropT += dt;
+    const t = stashDropT;
+    if (t < DROP_FALL) {
+      const f = t / DROP_FALL;
+      writeStashTransform(1.15 * (1 - f * f), 1.04 + 0.09 * f);
+      return;
+    }
+    if (!stashDropImpacted) {
+      stashDropImpacted = true;
+      landStash();
+    }
+    if (t >= DROP_TIME) {
+      stashDropT = -1;
+      writeStashTransform();
+      audio.play('wood-creak', 0.28 * (0.3 + 0.7 * stashSoundLevel()));
+      renderer.shadowMap.needsUpdate = true;
+      return;
+    }
+    const u = t - DROP_FALL;
+    let h = 0, sy = 1;
+    if (u < 0.055) {
+      sy = 1.13 + (0.80 - 1.13) * (u / 0.055);
+    } else if (u < 0.16) {
+      const f = (u - 0.055) / 0.105;
+      const e = f * f * (3 - 2 * f);
+      sy = 0.80 + (1.045 - 0.80) * e;
+      h = 0.13 * Math.sin(f * Math.PI * 0.5);
+    } else {
+      const f = (u - 0.16) / (DROP_TIME - DROP_FALL - 0.16);
+      sy = 1 + 0.045 * Math.cos(f * Math.PI * 1.5) * (1 - f);
+      h = 0.13 * Math.max(0, Math.cos(f * Math.PI * 0.5)) * (1 - f) * (1 - f);
+    }
+    writeStashTransform(h, sy);
+  }
+
+  function refreshBuildMenu() {
+    const campReady = state.mode === 'done';
+    const busy = state.mode === 'placing' || stash.mode === 'placing';
+    buildMenuBtn.hidden = !campReady || busy;
+    if (!campReady || busy) buildMenu.hidden = true;
+    menuCamp.disabled = true;
+    menuCamp.textContent = state.mode === 'done' ? 'Camp · Built' : 'Camp';
+    if (stash.mode === 'done') {
+      menuStash.disabled = true;
+      menuStash.textContent = 'Stash crate · Built';
+    } else if (stash.mode === 'building') {
+      menuStash.disabled = true;
+      menuStash.textContent = 'Stash crate · Building';
+    } else {
+      menuStash.disabled = false;
+      menuStash.textContent = 'Stash crate';
+    }
+  }
+
+  function updateStash(dt) {
+    if (stash.mode === 'building') {
+      const spec = levelDef('stash', stash.level);
+      const remain = Math.max(0, (stash.finishAt - Date.now()) / 1000);
+      if (remain <= 0) completeStashConstruction();
+      else if (state.mode !== 'building') {
+        const seconds = Math.ceil(remain);
+        timerText.textContent = TIMER_LABELS[seconds] || (seconds + 's');
+        const progress = Math.round(Math.max(0, Math.min(1, 1 - remain / spec.buildTime)) * 100);
+        barFill.style.width = progress + '%';
+      }
+    }
+    if (stash.mode === 'placing' && (stashBaseX !== stashTargetX || stashBaseZ !== stashTargetZ)) {
+      const ease = 1 - Math.exp(-22 * dt);
+      stashBaseX += (stashTargetX - stashBaseX) * ease;
+      stashBaseZ += (stashTargetZ - stashBaseZ) * ease;
+      if (Math.abs(stashTargetX - stashBaseX) < 0.002 && Math.abs(stashTargetZ - stashBaseZ) < 0.002) {
+        stashBaseX = stashTargetX;
+        stashBaseZ = stashTargetZ;
+      }
+      writeStashTransform();
+    }
+    updateStashDrop(dt);
+    if (stash.mode === 'placing') positionUI(0, stashBaseX, 0.2, stashBaseZ + 1.15);
+    if (stash.mode === 'building') positionUI(1, stashBaseX, 1.7, stashBaseZ);
+    if (stash.selected && !cardEl.hidden) positionUI(2, stashBaseX, 0.1, stashBaseZ + 1.2);
+  }
+
+
+  if (saved && saved.stash) {
+    const ss = saved.stash;
+    stash.ox = ss.ox | 0;
+    stash.oz = ss.oz | 0;
+    stash.level = ss.level || 1;
+    stash.finishAt = ss.finishAt || 0;
+    if (ss.state === 'building' && Date.now() < stash.finishAt) {
+      stash.mode = 'building';
+      stashRoot.visible = true;
+      stashScaffold.visible = true;
+      setStashGhost(true, 0.32);
+      placeStashModel(stash.ox, stash.oz);
+      if (state.mode !== 'building') timerEl.hidden = false;
+    } else {
+      stash.mode = 'done';
+      finishStashVisual();
+      if (ss.state === 'building') save();
+    }
+  }
+  refreshBuildMenu();
+
   function keepDynamic() {
     camp.root.traverse((o) => { o.matrixAutoUpdate = true; });
     scaffold.traverse((o) => { o.matrixAutoUpdate = true; });
+    stashRoot.traverse((o) => { o.matrixAutoUpdate = true; });
+    stashScaffold.traverse((o) => { o.matrixAutoUpdate = true; });
     overlay.matrixAutoUpdate = true;
     // Dynamic neighbour groups are created after the initial freeze.
     neighbours.root.traverse((o) => { o.matrixAutoUpdate = true; });
@@ -787,11 +1322,12 @@ export async function createBuildingSystem(opts) {
     cancelDrag,
     hitsCamp,
     selectCamp,
-    isPlacing: () => state.mode === 'placing',
+    isPlacing: () => state.mode === 'placing' || stash.mode === 'placing',
     mode: () => state.mode,
     neighbours,
     audio,
     debug: state,
+    stash,
     effects: {
       impact: impactFX.mesh,
       camp: camp.root,

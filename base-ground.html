@@ -273,6 +273,29 @@
   }
   #campCard button { border-radius: 8px; padding: 5px 8px; font-size: 11px; background: #fff8e9; }
   #campUpgrade:disabled { opacity: 0.7; cursor: default; }
+  #buildMenuBtn {
+    position: fixed; left: 50%; bottom: calc(var(--sab) + 42px); z-index: 18;
+    transform: translateX(-50%);
+    appearance: none; cursor: pointer;
+    padding: 8px 16px; border-radius: 12px;
+    font: inherit; font-size: 14px; font-weight: 750; color: #28251f;
+  }
+  #buildMenuBtn[hidden], #buildMenu[hidden] { display: none !important; }
+  #buildMenu {
+    position: fixed; left: 50%; bottom: calc(var(--sab) + 88px); z-index: 18;
+    transform: translateX(-50%);
+    display: flex; flex-direction: column; gap: 6px;
+    min-width: 190px; padding: 8px; border-radius: 14px;
+  }
+  .build-menu-title { font-size: 13px; font-weight: 750; color: #28251f; padding: 2px 4px; }
+  #buildMenu button {
+    appearance: none; cursor: pointer; text-align: left;
+    background: #fff8e9; color: #28251f;
+    border: 1px solid rgba(40, 37, 31, 0.22);
+    border-radius: 10px; padding: 8px 10px;
+    font: inherit; font-size: 14px; font-weight: 750;
+  }
+  #buildMenu button:disabled { opacity: 0.62; cursor: default; }
   #buildMute {
     position: fixed; top: calc(var(--sat) + 76px); left: var(--sal); z-index: 18;
     appearance: none; cursor: pointer; border-radius: 10px;
@@ -373,10 +396,10 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { OBSTACLES, obstacleWorldCenter, buildObstaclesSystem, buildStarterCamp } from './assets/base3d/obstacles.js?v=trail-20261231';
-import { createBuildingSystem } from './assets/base3d/buildings.js?v=trail-20261231';
+import { createBuildingSystem } from './assets/base3d/buildings.js?v=stash-20261231';
 import { createTrailUniforms } from './assets/base3d/building-trails.js?v=trail-20261231';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { configureKitTextures } from './assets/kit/kit.js?v=camp-20261231d';
+import { configureKitTextures } from './assets/kit/kit.js?v=stash-20261231';
 
 // ============================================================================
 // 1. RENDERER & SCENE SETUP
